@@ -9,6 +9,13 @@
 - `Content/Levels/` — меню, лобби, стартовая карта сервера и карты Develop. Вложенный каталог `Content/Levels/StalkerLevels/` — отдельный Git-подмодуль с картами Бар и Затон, материалами, текстурами и звуками. Карты используют классы и Blueprints основного проекта.
 - `../Stalker-Multiplayer-Assets/` — отдельный репозиторий исходных материалов и инструментов импорта. Единственный подмодуль в `.gitmodules` — StalkerLevels. Сборка C++ не запускает импорт из Assets.
 
+## Графика и производительность
+
+В [статье автора исходного проекта на Хабре](https://habr.com/ru/articles/598699/) описаны оптимизации Затона в UE 4.25 и эксперимент с UE5 и Nanite. Автор замерял FPS в собранной игре. Для сравнения изменений используй собранный клиент, одинаковые настройки графики, положение и направление камеры, погоду и время суток.
+
+- Если после правок геометрии Затона объекты вдали выглядят иначе или пропадают, проверь переходы между исходными мешами и их упрощёнными представлениями (HLOD). Ресурсы HLOD лежат в `Content/Levels/StalkerLevels/Level_Zaton/HLOD/`.
+- При сравнении освещения учитывай, что в `Config/DefaultEngine.ini` автоэкспозиция по умолчанию отключена (`r.DefaultFeature.AutoExposure=False`).
+
 ## Исходники и импорт из Assets
 
 Пути в этом разделе указаны от корня [Stalker-Multiplayer-Assets](https://github.com/Stalker-Multiplayer/Stalker-Multiplayer-Assets). Для работы с исходниками клонируй его рядом с основным проектом и выполни в нём `git lfs pull`. В LFS хранятся крупные FBX уровней и анимаций.
@@ -21,11 +28,13 @@
 
 ## Сборка и запуск
 
-- Цели UnrealBuildTool в `Source/*.Target.cs` — `StalkerMP` (игра), `StalkerMPEditor` (редактор), `StalkerMPServer` (выделенный сервер). Зависимости модуля перечислены в `Source/StalkerMP/StalkerMP.Build.cs`. В `StalkerMP.code-workspace` указаны локальные пути автора к UE и сгенерированным заголовкам.
+- Цели UnrealBuildTool в `Source/*.Target.cs` — `StalkerMP` (игра), `StalkerMPEditor` (редактор), `StalkerMPServer` (выделенный сервер). Зависимости модуля перечислены в `Source/StalkerMP/StalkerMP.Build.cs`. Для VS Code запусти `GenerateVSCode.bat`. Он создаёт локальный `StalkerMP.code-workspace` и конфигурацию IntelliSense.
 - В `StalkerMP.uproject` включены OnlineSubsystemSteam, PythonScriptPlugin и EditorScriptingUtilities. В `Config/DefaultEngine.ini` выбран Steam с `SteamDevAppId=480`. Там же заданы GameInstance, стартовые карты клиента и сервера.
-- На Windows запускай `StartClient.bat` и один из `StartServer_BR.bat`, `StartServer_DM.bat`, `StartServer_Test.bat` из корня проекта. Им нужен `UE4Editor.exe` в PATH. Серверные скрипты используют `-server`, порт 7778 и QueryPort 27017.
+- Для одиночной проверки запусти `StartLocal.bat Bar`. Вместо Bar можно указать Zaton или Develop. Карта откроется в режиме Test без Steam. Сначала управляешь наблюдателем. Подлети к земле и нажми **P**, чтобы выбрать персонажа. См. [README.md](README.md).
+- Для сетевой проверки на Windows запускай `StartClient.bat` и один из `StartServer_BR.bat`, `StartServer_DM.bat`, `StartServer_Test.bat` из корня проекта. Им нужен `UE4Editor.exe` в PATH. Серверные скрипты используют `-server`, порт 7778 и QueryPort 27017.
 - `GameFiles/ConfigExamples/` содержит образцы. Проверь фактический путь настроек перед запуском. В `StalkerMPGameInstance.h` значение `SaveDirectory` по умолчанию равно `../../Config`. Параметр `-ServerConfig` задаёт имя файла, по умолчанию `Server.cfg`.
 - `GameModes/ServerStartLevel/ServerStartLevelGameMode.cpp` читает `Maps` и `GameMode`, открывает первую карту и формирует путь к Blueprint режима. В примерах BR использует Zaton, DM — Bar, Test — Develop, Zaton и Bar.
+- Если матч не начинается с одним клиентом, проверь порог в активном конфиге. В примерах `Server_BR.cfg` и `Server_DM.cfg` заданы `BR_MinPlayersToStart=2` и `DM_MinPlayersToStart=2` соответственно. Инструкция со `StartServer.bat` и портом 27016 в статье относится к старой сборке.
 
 ## Git и проверка изменений
 
