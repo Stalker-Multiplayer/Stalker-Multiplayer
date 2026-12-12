@@ -37,9 +37,11 @@ private:
 	const FString DEFAULT_STRAFE_RIGHT_SECONDARY = "None,False,False,False,False";
 	const FString DEFAULT_SPRINT = "LeftShift,False,False,False,False";
 	const FString DEFAULT_SPRINT_SECONDARY = "None,False,False,False,False";
+	const FString DEFAULT_WALK = "LeftAlt,False,False,False,False";
+	const FString DEFAULT_WALK_SECONDARY = "None,False,False,False,False";
 	const FString DEFAULT_JUMP = "SpaceBar,False,False,False,False";
 	const FString DEFAULT_JUMP_SECONDARY = "None,False,False,False,False";
-	const FString DEFAULT_CROUCH = "C,False,False,False,False";
+	const FString DEFAULT_CROUCH = "LeftControl,False,False,False,False";
 	const FString DEFAULT_CROUCH_SECONDARY = "None,False,False,False,False";
 
 	// Firing
