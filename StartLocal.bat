@@ -10,7 +10,7 @@ if not defined MAP (
     exit /b 1
 )
 if not exist "%~dp0Content/Levels/%MAP%.umap" (
-    echo Missing Content/Levels/%MAP%.umap. Check submodules and Git LFS.
+    echo Missing Content/Levels/%MAP%.umap. Check your checkout and run git lfs pull.
     exit /b 1
 )
 rem SHIFT does not change %%*. Strip the map and preserve quoted UE options.

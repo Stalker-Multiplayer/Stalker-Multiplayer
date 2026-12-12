@@ -26,7 +26,7 @@ open /Game/Levels/StalkerLevels/Level_Bar/Bar?game=/Game/GameModes/Test/Logic/Te
 
 ## Сборка и отладка в VS Code
 
-1. Для свежей копии загрузи подмодуль и Git LFS по инструкции в [AGENTS.md](AGENTS.md). Понадобятся UE 4.25, MSVC из Build Tools 2019 и Windows 10 SDK.
+1. Установи Git LFS и выполни `git lfs pull` из корня проекта. Карты Бар и Затон входят в основной репозиторий. Для запуска игры отдельный репозиторий Assets не нужен. Понадобятся UE 4.25, MSVC из Build Tools 2019 и Windows 10 SDK.
 2. Запусти `GenerateVSCode.bat`. Скрипты ищут UE 4.25 в реестре. Для другой установки задай переменную среды `UE425_ROOT` с путём к каталогу, содержащему `Engine`.
 3. Открой созданный `StalkerMP.code-workspace` в VS Code и установи расширения Microsoft C/C++ и C#.
 4. Закрой редактор Unreal перед пересборкой модуля. В VS Code нажми **Ctrl+Shift+B** и выбери **StalkerMPEditor Win64 Development Build**. Для запуска редактора под отладчиком выбери **StalkerMPEditor (Development)** и нажми **F5**.
