@@ -60,6 +60,11 @@ const FString ABasePlayerController::FOLIAGE_DISTANCE_SETTING_KEY = "FoliageDist
 const int ABasePlayerController::DEFAULT_FOLIAGE_DISTANCE = 2;
 const FString ABasePlayerController::SHOW_FPS_SETTING_KEY = "ShowFPS";
 const int ABasePlayerController::DEFAULT_SHOW_FPS = 0;
+const FString ABasePlayerController::FPS_LIMIT_SETTING_KEY = "FPSLimit";
+const int ABasePlayerController::DEFAULT_FPS_LIMIT = 0;
+const TArray<int> ABasePlayerController::FPS_LIMIT_OPTIONS = { 30, 60, 90, 120, 144, 165, 240, 0 };
+const FString ABasePlayerController::VSYNC_SETTING_KEY = "VSync";
+const int ABasePlayerController::DEFAULT_VSYNC = 0;
 
 // Sound
 const FString ABasePlayerController::MASTER_VOLUME_SETTING_KEY = "MasterVolume";
@@ -138,7 +143,6 @@ void ABasePlayerController::BeginPlay()
 		SetInputMode(FInputModeGameOnly());
 		bShowMouseCursor = false;
 
-		ConsoleCommand("t.MaxFPS 0");
 		ConsoleCommand("ShowFlag.ScreenSpaceReflections 0");
 
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
@@ -167,6 +171,8 @@ void ABasePlayerController::BeginPlay()
 			OnIntSettingUpdated(FOLIAGE_DENSITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, FOLIAGE_DENSITY_SETTING_KEY, DEFAULT_FOLIAGE_DENSITY));
 			OnIntSettingUpdated(FOLIAGE_DISTANCE_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, FOLIAGE_DISTANCE_SETTING_KEY, DEFAULT_FOLIAGE_DISTANCE));
 			OnIntSettingUpdated(SHOW_FPS_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, SHOW_FPS_SETTING_KEY, DEFAULT_SHOW_FPS));
+			OnIntSettingUpdated(FPS_LIMIT_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, FPS_LIMIT_SETTING_KEY, DEFAULT_FPS_LIMIT));
+			OnIntSettingUpdated(VSYNC_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, VSYNC_SETTING_KEY, DEFAULT_VSYNC));
 		}
 
 		OnFloatSettingValueUpdatedDelegate.BindUFunction(this, "OnFloatSettingUpdated");
@@ -439,6 +445,11 @@ void ABasePlayerController::OnFloatSettingUpdated(FString Key, float Value)
 	}
 }
 
+int ABasePlayerController::NormalizeFPSLimit(int Value)
+{
+	return FPS_LIMIT_OPTIONS.Contains(Value) ? Value : DEFAULT_FPS_LIMIT;
+}
+
 void ABasePlayerController::OnIntSettingUpdated(FString Key, int Value)
 {
 	if (Key.Equals(SCREEN_PERCENTAGE_SETTING_KEY))
@@ -499,6 +510,19 @@ void ABasePlayerController::OnIntSettingUpdated(FString Key, int Value)
 	{
 		FString Command = FString::Printf(TEXT("sg.ViewDistanceQuality %d"), Value);
 		ConsoleCommand(*Command);
+	}
+	else if (Key.Equals(FPS_LIMIT_SETTING_KEY))
+	{
+		int Limit = NormalizeFPSLimit(Value);
+		if (IsMenuOrLobby() && (Limit == 0 || Limit > 60))
+		{
+			Limit = 60;
+		}
+		ConsoleCommand(FString::Printf(TEXT("t.MaxFPS %d"), Limit));
+	}
+	else if (Key.Equals(VSYNC_SETTING_KEY))
+	{
+		ConsoleCommand(Value == 1 ? TEXT("r.VSync 1") : TEXT("r.VSync 0"));
 	}
 	else if (Key.Equals(SHOW_FPS_SETTING_KEY) && GEngine && GEngine->GameViewport)
 	{

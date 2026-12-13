@@ -4,11 +4,14 @@
 
 #include "CoreMinimal.h"
 
+#include "Components/ComboBoxString.h"
 #include "StalkerMP/UI/GameMenu/BaseMenuUI.h"
 
 #include "VideoSettingsUI.generated.h"
 
+class UCheckBox;
 class UGameUserSettings;
+class UStalkerMPGameInstance;
 
 /**
  * 
@@ -42,6 +45,20 @@ private:
 
 	UPROPERTY()
 		FIntPoint CurrentResolution;
+
+	UPROPERTY(Transient)
+		UComboBoxString* FPSLimitComboBox;
+
+	UPROPERTY(Transient)
+		UCheckBox* VSyncCheckBox;
+
+	void InitializeFrameRateSettings(UStalkerMPGameInstance* Settings);
+
+	UFUNCTION()
+		void OnFPSLimitChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
+
+	UFUNCTION()
+		void OnVSyncChanged(bool bChecked);
 
 
 

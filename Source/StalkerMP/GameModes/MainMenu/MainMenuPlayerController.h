@@ -41,6 +41,7 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual bool IsMenuOrLobby() const override { return true; }
 
 	virtual void OnNetworkFailure(ENetworkFailure::Type FailureType, FString ErrorString) override;
 	virtual bool IsAnyMenuVisible() override;

@@ -19,8 +19,6 @@ void AMainMenuPlayerController::BeginPlay()
 
 	if (IsLocalController())
 	{
-		ConsoleCommand("t.MaxFPS 60");
-
 		SetInputMode(FInputModeGameAndUI());
 		bShowMouseCursor = true;
 

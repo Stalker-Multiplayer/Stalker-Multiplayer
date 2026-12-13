@@ -5,6 +5,12 @@
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
+#include "Blueprint/WidgetTree.h"
+#include "Components/CheckBox.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Templates/UnrealTemplate.h"
@@ -135,6 +141,84 @@ void UVideoSettingsUI::NativeConstruct()
 		ESettingsType::Video,
 		ABasePlayerController::SHOW_FPS_SETTING_KEY,
 		ABasePlayerController::DEFAULT_SHOW_FPS) > 0);
+
+	InitializeFrameRateSettings(Settings);
+}
+
+void UVideoSettingsUI::InitializeFrameRateSettings(UStalkerMPGameInstance* Settings)
+{
+	if (!FPSLimitComboBox)
+	{
+		// Append to the existing Advanced list in VideoSettingsUIBP, after Show FPS.
+		UWidget* ShowFPS = GetWidgetFromName(TEXT("CheckBox_showFPS"));
+		UPanelWidget* Row = ShowFPS ? ShowFPS->GetParent() : nullptr;
+		UVerticalBox* List = Row ? Cast<UVerticalBox>(Row->GetParent()) : nullptr;
+		if (!ensure(List))
+		{
+			return;
+		}
+
+		auto AddRow = [this, List](const FText& Caption, UWidget* Control)
+		{
+			UHorizontalBox* NewRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			Label->SetText(Caption);
+			UHorizontalBoxSlot* LabelSlot = NewRow->AddChildToHorizontalBox(Label);
+			LabelSlot->SetPadding(FMargin(16.f));
+			FSlateChildSize LabelSize(ESlateSizeRule::Fill);
+			LabelSize.Value = 0.7f;
+			LabelSlot->SetSize(LabelSize);
+			UHorizontalBoxSlot* ControlSlot = NewRow->AddChildToHorizontalBox(Control);
+			List->AddChildToVerticalBox(NewRow);
+			return ControlSlot;
+		};
+
+		FPSLimitComboBox = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass());
+		for (int Limit : ABasePlayerController::FPS_LIMIT_OPTIONS)
+		{
+			FPSLimitComboBox->AddOption(Limit == 0
+				? NSLOCTEXT("VideoSettings", "Unlimited", "Unlimited").ToString()
+				: FString::FromInt(Limit));
+		}
+		FPSLimitComboBox->SetToolTipText(NSLOCTEXT("VideoSettings", "FPSLimitHint", "The main menu and lobby are capped at 60 FPS."));
+		UHorizontalBoxSlot* LimitSlot = AddRow(NSLOCTEXT("VideoSettings", "FPSLimit", "FPS Limit"), FPSLimitComboBox);
+		FSlateChildSize LimitSize(ESlateSizeRule::Fill);
+		LimitSize.Value = 0.3f;
+		LimitSlot->SetSize(LimitSize);
+		LimitSlot->SetPadding(FMargin(0.f, 16.f, 16.f, 16.f));
+
+		VSyncCheckBox = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass());
+		AddRow(NSLOCTEXT("VideoSettings", "VSync", "VSync"), VSyncCheckBox)->SetVerticalAlignment(VAlign_Center);
+
+		FPSLimitComboBox->OnSelectionChanged.AddDynamic(this, &UVideoSettingsUI::OnFPSLimitChanged);
+		VSyncCheckBox->OnCheckStateChanged.AddDynamic(this, &UVideoSettingsUI::OnVSyncChanged);
+	}
+
+	const int Limit = ABasePlayerController::NormalizeFPSLimit(Settings->GetIntSettingValue(
+		ESettingsType::Video, ABasePlayerController::FPS_LIMIT_SETTING_KEY, ABasePlayerController::DEFAULT_FPS_LIMIT));
+	const bool bVSync = Settings->GetIntSettingValue(
+		ESettingsType::Video, ABasePlayerController::VSYNC_SETTING_KEY, ABasePlayerController::DEFAULT_VSYNC) == 1;
+	FPSLimitComboBox->SetSelectedIndex(ABasePlayerController::FPS_LIMIT_OPTIONS.IndexOfByKey(Limit));
+	VSyncCheckBox->SetIsChecked(bVSync);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::FPS_LIMIT_SETTING_KEY, Limit);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::VSYNC_SETTING_KEY, bVSync ? 1 : 0);
+}
+
+void UVideoSettingsUI::OnFPSLimitChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
+{
+	const int Index = FPSLimitComboBox->FindOptionIndex(SelectedItem);
+	if (!bIsInitializing && ABasePlayerController::FPS_LIMIT_OPTIONS.IsValidIndex(Index))
+	{
+		ApplyIntSetting(ESettingsType::Video, ABasePlayerController::FPS_LIMIT_SETTING_KEY, ABasePlayerController::FPS_LIMIT_OPTIONS[Index]);
+	}
+}
+
+void UVideoSettingsUI::OnVSyncChanged(bool bChecked)
+{
+	if (!bIsInitializing)
+	{
+		ApplyIntSetting(ESettingsType::Video, ABasePlayerController::VSYNC_SETTING_KEY, bChecked ? 1 : 0);
+	}
 }
 
 void UVideoSettingsUI::SetFullscreenMode(int WindowMode)

@@ -84,6 +84,11 @@ public:
 	static const int DEFAULT_FOLIAGE_DISTANCE;
 	static const FString SHOW_FPS_SETTING_KEY;
 	static const int DEFAULT_SHOW_FPS;
+	static const FString FPS_LIMIT_SETTING_KEY;
+	static const int DEFAULT_FPS_LIMIT;
+	static const TArray<int> FPS_LIMIT_OPTIONS;
+	static const FString VSYNC_SETTING_KEY;
+	static const int DEFAULT_VSYNC;
 
 	// Sound
 	static const FString MASTER_VOLUME_SETTING_KEY;
@@ -274,6 +279,8 @@ protected:
 
 	// Settings
 
+	virtual bool IsMenuOrLobby() const { return false; }
+
 	UFUNCTION()
 		void OnFloatSettingUpdated(FString Key, float Value);
 
@@ -302,6 +309,8 @@ public:
 
 
 	// Settings
+
+	static int NormalizeFPSLimit(int Value);
 
 	UFUNCTION()
 		void SetHorizontalSensitivity(float Sensitivity) { HorizontalSensitivity = Sensitivity; }

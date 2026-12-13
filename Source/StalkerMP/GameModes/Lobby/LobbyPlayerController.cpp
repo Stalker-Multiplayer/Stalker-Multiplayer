@@ -21,8 +21,6 @@ void ALobbyPlayerController::BeginPlay()
 
 	if (IsLocalController())
 	{
-		ConsoleCommand("t.MaxFPS 60");
-
 		LobbyUI = LobbyUIClass ? CreateWidget<ULobbyUI>(this, LobbyUIClass) : nullptr;
 		if (LobbyUI)
 		{
