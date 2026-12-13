@@ -31,7 +31,13 @@ void ABaseGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
-	GetGameInstance<UStalkerMPGameInstance>()->UpdateSession(GetGameModeName(), UGameplayStatics::GetCurrentLevelName(GetWorld(), true));
+	if (GetNetMode() != NM_Standalone)
+	{
+		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+		{
+			Instance->UpdateSession(GetGameModeName(), UGameplayStatics::GetCurrentLevelName(GetWorld(), true));
+		}
+	}
 
 	for (TActorIterator<APlayerStartPIE> ActorItr(GetWorld()); ActorItr; ++ActorItr)
 	{
@@ -65,25 +71,42 @@ void ABaseGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ABaseGameMode::HandleStartingNewPlayer_Implementation(APlayerController* PlayerController)
 {
-	//Super::HandleStartingNewPlayer_Implementation(PlayerController);
-
-	GetGameState<ABaseGameState>()->SetJoinedPlayersCount(GameState->PlayerArray.Num());
+	if (ABaseGameState* BaseGameState = GetGameState<ABaseGameState>())
+	{
+		BaseGameState->SetJoinedPlayersCount(BaseGameState->PlayerArray.Num());
+	}
 }
 
 void ABaseGameMode::Logout(AController* Exiting)
 {
+	if (!Exiting)
+	{
+		return;
+	}
+
 	Super::Logout(Exiting);
 
-	if (ABasePlayerController* PlayerController = dynamic_cast<ABasePlayerController*>(Exiting))
+	ABasePlayerController* PlayerController = Cast<ABasePlayerController>(Exiting);
+	ABaseGameState* BaseGameState = GetGameState<ABaseGameState>();
+	if (PlayerController && BaseGameState)
 	{
-		GetGameState<ABaseGameState>()->RemovePlayerState(PlayerController->GetPlayerState<ABasePlayerState>());
-		GetGameState<ABaseGameState>()->SetJoinedPlayersCount(GameState->PlayerArray.Num());
+		if (ABasePlayerState* ExitingState = PlayerController->GetPlayerState<ABasePlayerState>())
+		{
+			BaseGameState->RemovePlayerState(ExitingState);
+		}
+		BaseGameState->SetJoinedPlayersCount(BaseGameState->PlayerArray.Num());
 	}
 }
 
 APawn* ABaseGameMode::RespawnAsPawn(ABasePlayerController* PlayerController, TSubclassOf<APawn> PawnClass, FTransform SpawnTransform, bool AutoPossess, bool DestroyOldPawn)
 {
-	if (DestroyOldPawn && PlayerController->GetPawn()) {
+	if (!IsValid(PlayerController) || !PawnClass)
+	{
+		return nullptr;
+	}
+
+	if (DestroyOldPawn && PlayerController->GetPawn())
+	{
 		PlayerController->GetPawn()->Destroy();
 	}
 
@@ -91,7 +114,7 @@ APawn* ABaseGameMode::RespawnAsPawn(ABasePlayerController* PlayerController, TSu
 	APawn* Pawn = GetWorld()->SpawnActor<APawn>(
 		PawnClass, SpawnTransform.GetLocation(), FRotator(0, SpawnTransform.Rotator().Yaw, 0), SpawnInfo);
 
-	if (AutoPossess)
+	if (AutoPossess && IsValid(Pawn))
 	{
 		PlayerController->Possess(Pawn);
 		PlayerController->ClientSetRotation(SpawnTransform.Rotator());
@@ -114,8 +137,11 @@ void ABaseGameMode::StartGame()
 {
 	for (APlayerState* PlayerState : GetGameState<ABaseGameState>()->PlayerArray)
 	{
-		((ABasePlayerState*)PlayerState)->KillCount = 0;
-		((ABasePlayerState*)PlayerState)->DeathCount = 0;
+		if (ABasePlayerState* BasePlayerState = Cast<ABasePlayerState>(PlayerState))
+		{
+			BasePlayerState->KillCount = 0;
+			BasePlayerState->DeathCount = 0;
+		}
 	}
 
 	// Destroying spectators
@@ -146,12 +172,18 @@ void ABaseGameMode::RestartGame()
 
 void ABaseGameMode::OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser, ADeadBodyBackpack* DeadBodyBackpack)
 {
-	if (InstigatedBy)
+	if (InstigatedBy && InstigatedBy != Controller)
 	{
-		InstigatedBy->GetPlayerState<ABasePlayerState>()->KillCount++;
+		if (ABasePlayerState* KillerState = InstigatedBy->GetPlayerState<ABasePlayerState>())
+		{
+			++KillerState->KillCount;
+		}
 	}
 	if (Controller)
 	{
-		Controller->GetPlayerState<ABasePlayerState>()->DeathCount++;
+		if (ABasePlayerState* VictimState = Controller->GetPlayerState<ABasePlayerState>())
+		{
+			++VictimState->DeathCount;
+		}
 	}
 }

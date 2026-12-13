@@ -15,8 +15,14 @@
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet/GameplayStatics.h"
+#include "Components/InputComponent.h"
 #include "GameFramework/InputSettings.h"
-#include "Engine.h"
+#include "GameFramework/PlayerState.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "UnrealClient.h"
 
 
 // Video
@@ -127,90 +133,80 @@ void ABasePlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
-	SetInputMode(FInputModeGameOnly());
-	bShowMouseCursor = false;
-
 	if (IsLocalController())
 	{
-		UStalkerMPGameInstance::FOnNetworkFailureDelegate OnNetworkFailureDelegate = UStalkerMPGameInstance::FOnNetworkFailureDelegate::CreateUObject(this, &ABasePlayerController::OnNetworkFailure);
-		OnNetworkFailureDelegateHandle = GetGameInstance<UStalkerMPGameInstance>()->AddOnNetworkFailureDelegate_Handle(OnNetworkFailureDelegate);
+		SetInputMode(FInputModeGameOnly());
+		bShowMouseCursor = false;
 
 		ConsoleCommand("t.MaxFPS 0");
 		ConsoleCommand("ShowFlag.ScreenSpaceReflections 0");
-		
-		OnFloatSettingUpdated(HORIZONTAL_SENSITIVITY_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetFloatSettingValue(ESettingsType::Controls, HORIZONTAL_SENSITIVITY_SETTING_KEY, DEFAULT_MASTER_VOLUME));
-		OnFloatSettingUpdated(VERTICAL_SENSITIVITY_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetFloatSettingValue(ESettingsType::Controls, VERTICAL_SENSITIVITY_SETTING_KEY, DEFAULT_MASTER_VOLUME));
 
-		OnFloatSettingUpdated(MASTER_VOLUME_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetFloatSettingValue(ESettingsType::Sound, MASTER_VOLUME_SETTING_KEY, DEFAULT_MASTER_VOLUME));
-		OnFloatSettingUpdated(GAME_VOLUME_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetFloatSettingValue(ESettingsType::Sound, GAME_VOLUME_SETTING_KEY, DEFAULT_GAME_VOLUME));
-		OnFloatSettingUpdated(MUSIC_VOLUME_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetFloatSettingValue(ESettingsType::Sound, MUSIC_VOLUME_SETTING_KEY, DEFAULT_MUSIC_VOLUME));
+		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+		{
+			UStalkerMPGameInstance::FOnNetworkFailureDelegate OnNetworkFailureDelegate = UStalkerMPGameInstance::FOnNetworkFailureDelegate::CreateUObject(this, &ABasePlayerController::OnNetworkFailure);
+			OnNetworkFailureDelegateHandle = Instance->AddOnNetworkFailureDelegate_Handle(OnNetworkFailureDelegate);
 
-		OnIntSettingUpdated(SCREEN_PERCENTAGE_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, SCREEN_PERCENTAGE_SETTING_KEY, DEFAULT_SCREEN_PERCENTAGE));
-		OnFloatSettingUpdated(BRIGHTNESS_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetFloatSettingValue(ESettingsType::Video, BRIGHTNESS_SETTING_KEY, DEFAULT_BRIGHTNESS));
-		OnIntSettingUpdated(ANTIALIASING_METHOD_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, ANTIALIASING_METHOD_SETTING_KEY, DEFAULT_ANTIALIASING_METHOD));
-		OnIntSettingUpdated(ANTIALIASING_QUALITY_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, ANTIALIASING_QUALITY_SETTING_KEY, DEFAULT_ANTIALIASING_QUALITY));
-		OnIntSettingUpdated(EFFECTS_QUALITY_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, EFFECTS_QUALITY_SETTING_KEY, DEFAULT_EFFECTS_QUALITY));
-		OnIntSettingUpdated(POST_PROCESS_QUALITY_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, POST_PROCESS_QUALITY_SETTING_KEY, DEFAULT_POST_PROCESS_QUALITY));
-		OnIntSettingUpdated(SHADOW_QUALITY_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, SHADOW_QUALITY_SETTING_KEY, DEFAULT_SHADOW_QUALITY));
-		OnIntSettingUpdated(TEXTURE_QUALITY_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, TEXTURE_QUALITY_SETTING_KEY, DEFAULT_TEXTURE_QUALITY));
-		OnIntSettingUpdated(AMBIENT_OCCLUSION_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, AMBIENT_OCCLUSION_SETTING_KEY, DEFAULT_AMBIENT_OCCLUSION));
-		OnIntSettingUpdated(BLOOM_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, BLOOM_SETTING_KEY, DEFAULT_BLOOM));
-		OnIntSettingUpdated(PARALLAX_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, PARALLAX_SETTING_KEY, DEFAULT_PARALLAX));
-		OnIntSettingUpdated(FOLIAGE_DENSITY_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, FOLIAGE_DENSITY_SETTING_KEY, DEFAULT_FOLIAGE_DENSITY));
-		OnIntSettingUpdated(FOLIAGE_DISTANCE_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, FOLIAGE_DISTANCE_SETTING_KEY, DEFAULT_FOLIAGE_DISTANCE));
-		OnIntSettingUpdated(SHOW_FPS_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-			->GetIntSettingValue(ESettingsType::Video, SHOW_FPS_SETTING_KEY, DEFAULT_SHOW_FPS));
+			OnFloatSettingUpdated(HORIZONTAL_SENSITIVITY_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Controls, HORIZONTAL_SENSITIVITY_SETTING_KEY, DEFAULT_HORIZONTAL_SENSITIVITY));
+			OnFloatSettingUpdated(VERTICAL_SENSITIVITY_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Controls, VERTICAL_SENSITIVITY_SETTING_KEY, DEFAULT_VERTICAL_SENSITIVITY));
+
+			OnFloatSettingUpdated(MASTER_VOLUME_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Sound, MASTER_VOLUME_SETTING_KEY, DEFAULT_MASTER_VOLUME));
+			OnFloatSettingUpdated(GAME_VOLUME_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Sound, GAME_VOLUME_SETTING_KEY, DEFAULT_GAME_VOLUME));
+			OnFloatSettingUpdated(MUSIC_VOLUME_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Sound, MUSIC_VOLUME_SETTING_KEY, DEFAULT_MUSIC_VOLUME));
+
+			OnIntSettingUpdated(SCREEN_PERCENTAGE_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, SCREEN_PERCENTAGE_SETTING_KEY, DEFAULT_SCREEN_PERCENTAGE));
+			OnFloatSettingUpdated(BRIGHTNESS_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Video, BRIGHTNESS_SETTING_KEY, DEFAULT_BRIGHTNESS));
+			OnIntSettingUpdated(ANTIALIASING_METHOD_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, ANTIALIASING_METHOD_SETTING_KEY, DEFAULT_ANTIALIASING_METHOD));
+			OnIntSettingUpdated(ANTIALIASING_QUALITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, ANTIALIASING_QUALITY_SETTING_KEY, DEFAULT_ANTIALIASING_QUALITY));
+			OnIntSettingUpdated(EFFECTS_QUALITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, EFFECTS_QUALITY_SETTING_KEY, DEFAULT_EFFECTS_QUALITY));
+			OnIntSettingUpdated(POST_PROCESS_QUALITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, POST_PROCESS_QUALITY_SETTING_KEY, DEFAULT_POST_PROCESS_QUALITY));
+			OnIntSettingUpdated(SHADOW_QUALITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, SHADOW_QUALITY_SETTING_KEY, DEFAULT_SHADOW_QUALITY));
+			OnIntSettingUpdated(TEXTURE_QUALITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, TEXTURE_QUALITY_SETTING_KEY, DEFAULT_TEXTURE_QUALITY));
+			OnIntSettingUpdated(AMBIENT_OCCLUSION_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, AMBIENT_OCCLUSION_SETTING_KEY, DEFAULT_AMBIENT_OCCLUSION));
+			OnIntSettingUpdated(BLOOM_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, BLOOM_SETTING_KEY, DEFAULT_BLOOM));
+			OnIntSettingUpdated(PARALLAX_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, PARALLAX_SETTING_KEY, DEFAULT_PARALLAX));
+			OnIntSettingUpdated(FOLIAGE_DENSITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, FOLIAGE_DENSITY_SETTING_KEY, DEFAULT_FOLIAGE_DENSITY));
+			OnIntSettingUpdated(FOLIAGE_DISTANCE_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, FOLIAGE_DISTANCE_SETTING_KEY, DEFAULT_FOLIAGE_DISTANCE));
+			OnIntSettingUpdated(SHOW_FPS_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, SHOW_FPS_SETTING_KEY, DEFAULT_SHOW_FPS));
+		}
 
 		OnFloatSettingValueUpdatedDelegate.BindUFunction(this, "OnFloatSettingUpdated");
 		UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.AddUnique(OnFloatSettingValueUpdatedDelegate);
 		OnIntSettingValueUpdatedDelegate.BindUFunction(this, "OnIntSettingUpdated");
 		UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.AddUnique(OnIntSettingValueUpdatedDelegate);
 
-		GameMenuUI = CreateWidget<UGameMenuUI>(this, GameMenuUIClass);
-		GameMenuUI->SetPlayerController(this);
-		GameMenuUI->AddToViewport(GAME_MENU_ZORDER);
-		GameMenuUI->SetVisibility(ESlateVisibility::Collapsed);
-
-		SettingsUI = CreateWidget<USettingsUI>(this, SettingsUIClass);
-		SettingsUI->SetPlayerController(this);
-		SettingsUI->AddToViewport(SETTINGS_ZORDER);
-		SettingsUI->SetVisibility(ESlateVisibility::Collapsed);
-
-		if (CustomGameStartingUIClass.Get())
+		GameMenuUI = GameMenuUIClass ? CreateWidget<UGameMenuUI>(this, GameMenuUIClass) : nullptr;
+		if (GameMenuUI)
 		{
-			CustomGameStartingUI = CreateWidget<UUserWidget>(this, CustomGameStartingUIClass);
+			GameMenuUI->SetPlayerController(this);
+			GameMenuUI->AddToViewport(GAME_MENU_ZORDER);
+			GameMenuUI->SetVisibility(ESlateVisibility::Collapsed);
+		}
+
+		SettingsUI = SettingsUIClass ? CreateWidget<USettingsUI>(this, SettingsUIClass) : nullptr;
+		if (SettingsUI)
+		{
+			SettingsUI->SetPlayerController(this);
+			SettingsUI->AddToViewport(SETTINGS_ZORDER);
+			SettingsUI->SetVisibility(ESlateVisibility::Collapsed);
+		}
+
+		CustomGameStartingUI = CustomGameStartingUIClass ? CreateWidget<UUserWidget>(this, CustomGameStartingUIClass) : nullptr;
+		if (CustomGameStartingUI)
+		{
 			CustomGameStartingUI->AddToViewport(CUSTOM_GAME_STARTING_UI_ZORDER);
 			CustomGameStartingUI->SetVisibility(ESlateVisibility::Visible);
 		}
 
-		if (CustomGameUIClass.Get())
+		CustomGameUI = CustomGameUIClass ? CreateWidget<UUserWidget>(this, CustomGameUIClass) : nullptr;
+		if (CustomGameUI)
 		{
-			CustomGameUI = CreateWidget<UUserWidget>(this, CustomGameUIClass);
 			CustomGameUI->AddToViewport(CUSTOM_GAME_UI_ZORDER);
 			CustomGameUI->SetVisibility(ESlateVisibility::Collapsed);
 		}
 
-		if (CustomGameEndedUIClass.Get())
+		CustomGameEndedUI = CustomGameEndedUIClass ? CreateWidget<UUserWidget>(this, CustomGameEndedUIClass) : nullptr;
+		if (CustomGameEndedUI)
 		{
-			CustomGameEndedUI = CreateWidget<UUserWidget>(this, CustomGameEndedUIClass);
 			CustomGameEndedUI->AddToViewport(CUSTOM_GAME_UI_ZORDER);
 			CustomGameEndedUI->SetVisibility(ESlateVisibility::Collapsed);
 		}
@@ -228,9 +224,13 @@ void ABasePlayerController::BeginPlay()
 			ABaseLevelDataActor::GamemodeLevelLoadedDelegate.AddUnique(OnGamemodeLevelLoadedDelegate);
 		}
 
-		GetWorld()->GetGameState<ABaseGameState>()->AddLocalPlayer(this);
+		if (ABaseGameState* BaseGameState = GetWorld()->GetGameState<ABaseGameState>())
+		{
+			BaseGameState->AddLocalPlayer(this);
+		}
 	}
-	else if (HasAuthority())
+
+	if (HasAuthority())
 	{
 		OnPlayerCharacterDiedDelegate.BindUFunction(this, "OnPlayerCharacterDied");
 		APlayerCharacter::OnPlayerCharacterDiedDelegate.AddUnique(OnPlayerCharacterDiedDelegate);
@@ -239,17 +239,28 @@ void ABasePlayerController::BeginPlay()
 
 void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	GetGameInstance<UStalkerMPGameInstance>()->DisconnectFromServer();
-
 	if (IsLocalController())
 	{
-		GetGameInstance<UStalkerMPGameInstance>()->ClearOnNetworkFailureDelegate_Handle(OnNetworkFailureDelegateHandle);
+		if (ABaseGameState* BaseGameState = GetWorld()->GetGameState<ABaseGameState>())
+		{
+			BaseGameState->RemoveLocalPlayer(this);
+		}
+
+		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+		{
+			Instance->ClearOnNetworkFailureDelegate_Handle(OnNetworkFailureDelegateHandle);
+			if (EndPlayReason == EEndPlayReason::Quit)
+			{
+				Instance->DisconnectFromServer();
+			}
+		}
 
 		UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.Remove(OnFloatSettingValueUpdatedDelegate);
 		UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.Remove(OnIntSettingValueUpdatedDelegate);
 		ABaseLevelDataActor::GamemodeLevelLoadedDelegate.Remove(OnGamemodeLevelLoadedDelegate);
 	}
-	else if (HasAuthority())
+
+	if (HasAuthority())
 	{
 		APlayerCharacter::OnPlayerCharacterDiedDelegate.Remove(OnPlayerCharacterDiedDelegate);
 	}
@@ -266,10 +277,10 @@ void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		SettingsUI = nullptr;
 	}
 
-	if (CustomGameUI)
+	if (IsValid(BaseGameUI))
 	{
-		CustomGameUI->RemoveFromParent();
-		CustomGameUI = nullptr;
+		BaseGameUI->RemoveFromParent();
+		BaseGameUI = nullptr;
 	}
 
 	if (CustomGameStartingUI)
@@ -312,13 +323,21 @@ void ABasePlayerController::OnGamemodeLevelLoaded()
 	if (BaseGameUIClass.Get())
 	{
 		BaseGameUI = CreateWidget<UGameUI>(this, BaseGameUIClass);
-		BaseGameUI->AddToViewport(BASE_GAME_UI_ZORDER);
-		BaseGameUI->SetPlayerController(this);
+		if (BaseGameUI)
+		{
+			BaseGameUI->AddToViewport(BASE_GAME_UI_ZORDER);
+			BaseGameUI->SetPlayerController(this);
+		}
 	}
 }
 
 void ABasePlayerController::OnNetworkFailure(ENetworkFailure::Type FailureType, FString ErrorString)
 {
+	if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Instance->DisconnectFromServer();
+	}
+
 	UGameplayStatics::OpenLevel(GetWorld(), "MainMenu");
 }
 
@@ -340,7 +359,6 @@ void ABasePlayerController::OnMatchStateUpdated(EMatchState NewMatchState)
 	switch (NewMatchState)
 	{
 	case EMatchState::InLobby:
-		break;
 	case EMatchState::Starting:
 		if (CustomGameStartingUI)
 		{
@@ -362,20 +380,20 @@ void ABasePlayerController::OnMatchStateUpdated(EMatchState NewMatchState)
 	}
 }
 
-void ABasePlayerController::OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser)
+void ABasePlayerController::OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser, ADeadBodyBackpack* DeadBodyBackpack)
 {
-	FString DiedPlayerName = PlayerCharacter->GetPlayerName();
+	if (!PlayerCharacter || (InstigatedBy != this && Controller != this))
+	{
+		return;
+	}
+
 	FString KillerName;
-	if (InstigatedBy)
+	if (InstigatedBy && InstigatedBy->PlayerState)
 	{
 		KillerName = InstigatedBy->PlayerState->GetPlayerName();
 	}
-	else
-	{
-		KillerName = "";
-	}
 
-	Client_OnPlayerDied(DiedPlayerName, KillerName, InstigatedBy == this, Controller == this);
+	Client_OnPlayerDied(PlayerCharacter->GetPlayerName(), KillerName, InstigatedBy == this, Controller == this);
 }
 
 void ABasePlayerController::Client_OnPlayerDied_Implementation(const FString &PlayerName, const FString &KillerName, bool KilledByMe, bool MeDied)
@@ -482,13 +500,12 @@ void ABasePlayerController::OnIntSettingUpdated(FString Key, int Value)
 		FString Command = FString::Printf(TEXT("sg.ViewDistanceQuality %d"), Value);
 		ConsoleCommand(*Command);
 	}
-	else if (Key.Equals(SHOW_FPS_SETTING_KEY))
+	else if (Key.Equals(SHOW_FPS_SETTING_KEY) && GEngine && GEngine->GameViewport)
 	{
 		bool FPSShown = GEngine->GameViewport->IsStatEnabled("FPS");
 		if ((Value <= 0 && FPSShown) || (Value > 0 && !FPSShown))
 		{
-			FString Command = FString::Printf(TEXT("stat FPS"), Value);
-			ConsoleCommand(*Command);
+			ConsoleCommand(TEXT("stat FPS"));
 		}
 	}
 }
@@ -502,21 +519,21 @@ void ABasePlayerController::SetKeyActionBinding(FName ActionName, FInputChord In
 		InputChord_secondary = FInputChord();
 	}
 
-	const UInputSettings* InputSettings = GetDefault<UInputSettings>();
+	UInputSettings* InputSettings = UInputSettings::GetInputSettings();
 
 	if (InputChord_primary.Key != EKeys::Invalid)
 	{
 		FInputActionKeyMapping InputActionKeyMapping = FInputActionKeyMapping(ActionName, InputChord_primary.Key, InputChord_primary.bShift, InputChord_primary.bCtrl, InputChord_primary.bAlt, InputChord_primary.bCmd);
-		((UInputSettings*)InputSettings)->AddActionMapping(InputActionKeyMapping, true);
+		InputSettings->AddActionMapping(InputActionKeyMapping, true);
 	}
 
 	if (InputChord_secondary.Key != EKeys::Invalid)
 	{
 		FInputActionKeyMapping InputActionKeyMapping = FInputActionKeyMapping(ActionName, InputChord_secondary.Key, InputChord_secondary.bShift, InputChord_secondary.bCtrl, InputChord_secondary.bAlt, InputChord_secondary.bCmd);
-		((UInputSettings*)InputSettings)->AddActionMapping(InputActionKeyMapping, true);
+		InputSettings->AddActionMapping(InputActionKeyMapping, true);
 	}
 
-	((UInputSettings*)InputSettings)->SaveKeyMappings();
+	InputSettings->SaveKeyMappings();
 }
 
 void ABasePlayerController::SetKeyAxisBinding(FName ActionName, int AxisValue, FInputChord InputChord_primary, FInputChord InputChord_secondary)
@@ -528,53 +545,53 @@ void ABasePlayerController::SetKeyAxisBinding(FName ActionName, int AxisValue, F
 		InputChord_secondary = FInputChord();
 	}
 
-	const UInputSettings* InputSettings = GetDefault<UInputSettings>();
+	UInputSettings* InputSettings = UInputSettings::GetInputSettings();
 
 	if (InputChord_primary.Key != EKeys::Invalid)
 	{
 		FInputAxisKeyMapping InputAxisKeyMapping = FInputAxisKeyMapping(ActionName, InputChord_primary.Key, AxisValue);
-		((UInputSettings*)InputSettings)->AddAxisMapping(InputAxisKeyMapping, true);
+		InputSettings->AddAxisMapping(InputAxisKeyMapping, true);
 	}
 
 	if (InputChord_secondary.Key != EKeys::Invalid)
 	{
 		FInputAxisKeyMapping InputAxisKeyMapping = FInputAxisKeyMapping(ActionName, InputChord_secondary.Key, AxisValue);
-		((UInputSettings*)InputSettings)->AddAxisMapping(InputAxisKeyMapping, true);
+		InputSettings->AddAxisMapping(InputAxisKeyMapping, true);
 	}
 
-	((UInputSettings*)InputSettings)->SaveKeyMappings();
+	InputSettings->SaveKeyMappings();
 }
 
 void ABasePlayerController::RemoveKeyActionBinding(FName ActionName)
 {
-	const UInputSettings* InputSettings = GetDefault<UInputSettings>();
+	UInputSettings* InputSettings = UInputSettings::GetInputSettings();
 
 	// Saving as an action
 	TArray<FInputActionKeyMapping> AllAssignedActions;
-	((UInputSettings*)InputSettings)->GetActionMappingByName(ActionName, AllAssignedActions);
+	InputSettings->GetActionMappingByName(ActionName, AllAssignedActions);
 
 	for (FInputActionKeyMapping AssignedAction : AllAssignedActions)
 	{
-		((UInputSettings*)InputSettings)->RemoveActionMapping(AssignedAction, true);
+		InputSettings->RemoveActionMapping(AssignedAction, true);
 	}
 
-	((UInputSettings*)InputSettings)->SaveKeyMappings();
+	InputSettings->SaveKeyMappings();
 }
 
 void ABasePlayerController::RemoveKeyAxisBinding(FName ActionName)
 {
-	const UInputSettings* InputSettings = GetDefault<UInputSettings>();
+	UInputSettings* InputSettings = UInputSettings::GetInputSettings();
 
 	// Saving as an axis
 	TArray<FInputAxisKeyMapping> AllAssignedAxis;
-	((UInputSettings*)InputSettings)->GetAxisMappingByName(ActionName, AllAssignedAxis);
+	InputSettings->GetAxisMappingByName(ActionName, AllAssignedAxis);
 
 	for (FInputAxisKeyMapping AssignedAction : AllAssignedAxis)
 	{
-		((UInputSettings*)InputSettings)->RemoveAxisMapping(AssignedAction, true);
+		InputSettings->RemoveAxisMapping(AssignedAction, true);
 	}
 
-	((UInputSettings*)InputSettings)->SaveKeyMappings();
+	InputSettings->SaveKeyMappings();
 }
 
 void ABasePlayerController::OnMenuButtonPressed()
@@ -608,7 +625,7 @@ void ABasePlayerController::OnMouseWheelDown()
 bool ABasePlayerController::IsAnyMenuVisible()
 {
 	bool CustomUIVisible = false;
-	if (APlayerCharacter* PlayerCharacter = dynamic_cast<APlayerCharacter*>(GetPawn())) {
+	if (APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn())) {
 		CustomUIVisible = PlayerCharacter->IsCustomUIVisible();
 	}
 
@@ -630,7 +647,7 @@ void ABasePlayerController::HideAllUI(bool HideCustom)
 	ShowGameUI(false);
 
 	if (HideCustom) {
-		if (APlayerCharacter* PlayerCharacter = dynamic_cast<APlayerCharacter*>(GetPawn())) {
+		if (APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn())) {
 			PlayerCharacter->HideCustomUI();
 		}
 	}
@@ -650,48 +667,46 @@ void ABasePlayerController::UpdateMouseControl()
 
 void ABasePlayerController::SetMouseVisible(bool Visible)
 {
-	if (bShowMouseCursor != Visible)
+	if (!IsLocalController() || bShowMouseCursor == Visible)
 	{
-		if (Visible)
-		{
-			SetInputMode(FInputModeGameAndUI());
-			bShowMouseCursor = true;
-
-			FViewport* Vieport = CastChecked<ULocalPlayer>(this->Player)->ViewportClient->Viewport;
-			Vieport->SetMouse(Vieport->GetSizeXY().X / 2, Vieport->GetSizeXY().Y / 2);
-		}
-		else
-		{
-			SetInputMode(FInputModeGameOnly());
-			bShowMouseCursor = false;
-		}
+		return;
 	}
+
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	if (!LocalPlayer || !LocalPlayer->ViewportClient || !LocalPlayer->ViewportClient->Viewport)
+	{
+		return;
+	}
+
+	FViewport* Viewport = LocalPlayer->ViewportClient->Viewport;
+	if (Visible)
+	{
+		SetInputMode(FInputModeGameAndUI());
+		Viewport->SetMouse(Viewport->GetSizeXY().X / 2, Viewport->GetSizeXY().Y / 2);
+	}
+	else
+	{
+		SetInputMode(FInputModeGameOnly());
+	}
+	bShowMouseCursor = Visible;
 }
 
 void ABasePlayerController::ShowGameMenuUI(bool Show)
 {
-	if (Show)
+	if (GameMenuUI)
 	{
-		GameMenuUI->SetVisibility(ESlateVisibility::Visible);
+		GameMenuUI->SetVisibility(Show ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		UpdateMouseControl();
 	}
-	else
-	{
-		GameMenuUI->SetVisibility(ESlateVisibility::Collapsed);
-	}
-	UpdateMouseControl();
 }
 
 void ABasePlayerController::ShowSettingsUI(bool Show)
 {
-	if (Show)
+	if (SettingsUI)
 	{
-		SettingsUI->SetVisibility(ESlateVisibility::Visible);
+		SettingsUI->SetVisibility(Show ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		UpdateMouseControl();
 	}
-	else
-	{
-		SettingsUI->SetVisibility(ESlateVisibility::Collapsed);
-	}
-	UpdateMouseControl();
 }
 
 void ABasePlayerController::ToggleMapUI()
@@ -715,7 +730,7 @@ void ABasePlayerController::ShowGameUI(bool Show)
 	{
 		if (Show)
 		{
-			if (APlayerCharacter* PlayerCharacter = dynamic_cast<APlayerCharacter*>(GetPawn())) {
+			if (APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn())) {
 				PlayerCharacter->HideCustomUI();
 			}
 			BaseGameUI->ShowMap();
@@ -730,11 +745,29 @@ void ABasePlayerController::ShowGameUI(bool Show)
 
 void ABasePlayerController::ExitToMainMenu()
 {
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Instance->DisconnectFromServer();
+	}
+
 	UGameplayStatics::OpenLevel(GetWorld(), "MainMenu");
 }
 
 void ABasePlayerController::QuitToDesktop()
 {
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Instance->DisconnectFromServer();
+	}
+
 	UKismetSystemLibrary::QuitGame(GetWorld(), nullptr, EQuitPreference::Quit, false);
 }
 

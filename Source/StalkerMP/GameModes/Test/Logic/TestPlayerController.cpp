@@ -6,8 +6,12 @@
 #include "StalkerMP/GameModes/Test/UI/TestMenuUI.h"
 #include "StalkerMP/Levels/WeatherActor.h"
 
-#include "Engine.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/InputComponent.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/InputSettings.h"
+#include "GameFramework/PlayerInput.h"
 
 const FName ATestPlayerController::ACTION_SHOW_TEST_MENU = "ShowTestMenu";
 
@@ -18,24 +22,46 @@ void ATestPlayerController::BeginPlay()
 
 	if (IsLocalController())
 	{
-		SetKeyActionBinding(ACTION_SHOW_TEST_MENU, FInputChord(FKey("P"), false, false, false, false), FInputChord());
+		if (UInputSettings* InputSettings = UInputSettings::GetInputSettings())
+		{
+			TArray<FInputActionKeyMapping> Existing;
+			InputSettings->GetActionMappingByName(ACTION_SHOW_TEST_MENU, Existing);
+			if (Existing.Num() == 0)
+			{
+				InputSettings->AddActionMapping(FInputActionKeyMapping(ACTION_SHOW_TEST_MENU, EKeys::P), true);
+			}
+		}
 
-		TestMenuUI = CreateWidget<UTestMenuUI>(this, TestMenuUIClass);
-		TestMenuUI->SetPlayerController(this);
-		TestMenuUI->AddToViewport(TEST_MENU_ZORDER);
-		TestMenuUI->SetVisibility(ESlateVisibility::Collapsed);
+		TestMenuUI = TestMenuUIClass ? CreateWidget<UTestMenuUI>(this, TestMenuUIClass) : nullptr;
+		if (TestMenuUI)
+		{
+			TestMenuUI->SetPlayerController(this);
+			TestMenuUI->AddToViewport(TEST_MENU_ZORDER);
+			TestMenuUI->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 
 	for (TActorIterator<AWeatherActor> ActorItr(GetWorld()); ActorItr; ++ActorItr)
 	{
 		WeatherActor = *ActorItr;
-		if (IsLocalController())
+		if (TestMenuUI && IsValid(WeatherActor))
 		{
 			TestMenuUI->SetNormalWeatherTypes(WeatherActor->GetNormalWeatherTypes());
 			TestMenuUI->SetSpecialWeatherTypes(WeatherActor->GetSpecialWeathersTypes());
 		}
 		break;
 	}
+}
+
+void ATestPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (TestMenuUI)
+	{
+		TestMenuUI->RemoveFromParent();
+		TestMenuUI = nullptr;
+	}
+
+	Super::EndPlay(EndPlayReason);
 }
 
 // Called to bind functionality to input
@@ -66,29 +92,34 @@ void ATestPlayerController::ToggleTestMenu()
 
 bool ATestPlayerController::IsAnyMenuVisible()
 {
-	if (!Super::IsAnyMenuVisible() && TestMenuUI) {
-		return TestMenuUI->GetVisibility() == ESlateVisibility::Visible;
-	}
-
-	return Super::IsAnyMenuVisible();
+	return Super::IsAnyMenuVisible() || (TestMenuUI && TestMenuUI->GetVisibility() == ESlateVisibility::Visible);
 }
 
 void ATestPlayerController::HideAllUI(bool HideCustom)
 {
 	Super::HideAllUI(HideCustom);
 
-	TestMenuUI->SetVisibility(ESlateVisibility::Collapsed);
-	UpdateMouseControl();
+	if (TestMenuUI)
+	{
+		TestMenuUI->SetVisibility(ESlateVisibility::Collapsed);
+		UpdateMouseControl();
+	}
 }
 
 void ATestPlayerController::RespawnAsPawn(TSubclassOf<APawn> PawnClass)
 {
-	Server_RespawnAsPawn(PlayerCameraManager->GetActorTransform(), PawnClass);
+	if (IsLocalController() && IsValid(PlayerCameraManager) && PawnClass)
+	{
+		Server_RespawnAsPawn(PlayerCameraManager->GetActorTransform(), PawnClass);
+	}
 }
 
 void ATestPlayerController::Server_RespawnAsPawn_Implementation(FTransform Transform, TSubclassOf<APawn> PawnClass)
 {
-	GetWorld()->GetAuthGameMode<ATestGameMode>()->RespawnAsPawn(this, PawnClass, Transform, true, true);
+	if (ATestGameMode* TestGameMode = GetWorld()->GetAuthGameMode<ATestGameMode>())
+	{
+		TestGameMode->RespawnAsPawn(this, PawnClass, Transform, true, true);
+	}
 }
 
 bool ATestPlayerController::Server_RespawnAsPawn_Validate(FTransform Transform, TSubclassOf<APawn> PawnClass)
@@ -103,7 +134,7 @@ void ATestPlayerController::SetTimeOfDay(FTimecode FinalTime, int SecondsForChan
 
 void ATestPlayerController::Server_SetTimeOfDay_Implementation(FTimecode FinalTime, int SecondsForChange)
 {
-	if (WeatherActor)
+	if (IsValid(WeatherActor))
 	{
 		WeatherActor->SetTimeOfDay(FinalTime, SecondsForChange, false);
 	}
@@ -121,7 +152,7 @@ void ATestPlayerController::AddTime(FTimecode Time, int SecondsForChange)
 
 void ATestPlayerController::Server_AddTime_Implementation(FTimecode Time, int SecondsForChange)
 {
-	if (WeatherActor)
+	if (IsValid(WeatherActor))
 	{
 		WeatherActor->AddTime(Time, SecondsForChange);
 	}
@@ -139,7 +170,7 @@ void ATestPlayerController::SetAllowedWeathers(const TArray<FString> &AllowedWea
 
 void ATestPlayerController::Server_SetAllowedWeathers_Implementation(const TArray<FString> &AllowedWeathers)
 {
-	if (WeatherActor)
+	if (IsValid(WeatherActor))
 	{
 		WeatherActor->SetAllowedWeathers(AllowedWeathers);
 	}
@@ -157,7 +188,7 @@ void ATestPlayerController::OverrideWeatherNormal(FString WeatherType, FTimecode
 
 void ATestPlayerController::Server_OverrideWeatherNormal_Implementation(const FString &WeatherType, FTimecode StartTime, FTimecode StartTimeFull, FTimecode EndTimeFull, FTimecode EndTime)
 {
-	if (WeatherActor)
+	if (IsValid(WeatherActor))
 	{
 		TArray<FString> BetweenWeatherTypes;
 		TArray<FTimecode> BetweenStartTimes;
@@ -181,7 +212,7 @@ void ATestPlayerController::OverrideWeatherSpecial(FString WeatherType, FTimecod
 
 void ATestPlayerController::Server_OverrideWeatherSpecial_Implementation(const FString &WeatherType, FTimecode StartTime, FTimecode StartTimeFull, FTimecode EndTimeFull, FTimecode EndTime)
 {
-	if (WeatherActor)
+	if (IsValid(WeatherActor))
 	{
 		WeatherActor->OverrideWeatherSpecial(WeatherType, StartTime, StartTimeFull, EndTimeFull, EndTime);
 	}

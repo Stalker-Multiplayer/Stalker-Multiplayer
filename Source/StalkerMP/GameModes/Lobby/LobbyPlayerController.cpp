@@ -10,7 +10,8 @@
 #include "Engine/Public/TimerManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
-#include "AudioDevice.h"
+#include "Components/AudioComponent.h"
+#include "Engine/World.h"
 
 
 // Called when the game starts or when spawned
@@ -22,10 +23,13 @@ void ALobbyPlayerController::BeginPlay()
 	{
 		ConsoleCommand("t.MaxFPS 60");
 
-		LobbyUI = CreateWidget<ULobbyUI>(this, LobbyUIClass);
-		LobbyUI->AddToViewport(LOBBY_UI_ZORDER);
-
-		GetWorld()->GetGameState<ALobbyGameState>()->SetLobbyUI(LobbyUI);
+		LobbyUI = LobbyUIClass ? CreateWidget<ULobbyUI>(this, LobbyUIClass) : nullptr;
+		if (LobbyUI)
+		{
+			LobbyUI->AddToViewport(LOBBY_UI_ZORDER);
+			UpdateMouseControl();
+			RefreshLobbyUI();
+		}
 
 		UGameplayStatics::PlaySound2D(GetWorld(), BackgroundAudio, 1);
 		PlayRandomGuitarTrack();
@@ -44,10 +48,33 @@ void ALobbyPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (LoadingUI)
 	{
 		LoadingUI->RemoveFromParent();
-		LobbyUI = nullptr;
+		LoadingUI = nullptr;
 	}
 
 	Super::EndPlay(EndPlayReason);
+}
+
+void ALobbyPlayerController::UpdateMouseControl()
+{
+	SetMouseVisible(LobbyUI || IsAnyMenuVisible());
+}
+
+void ALobbyPlayerController::RefreshLobbyUI()
+{
+	if (!LobbyUI)
+	{
+		return;
+	}
+
+	if (ALobbyGameState* LobbyGameState = GetWorld()->GetGameState<ALobbyGameState>())
+	{
+		GetWorldTimerManager().ClearTimer(LobbyRegistrationTimer);
+		LobbyGameState->SetLobbyUI(LobbyUI);
+	}
+	else if (!HasAuthority() && !GetWorld()->GetGameState())
+	{
+		GetWorldTimerManager().SetTimer(LobbyRegistrationTimer, this, &ALobbyPlayerController::RefreshLobbyUI, 0.1f, false);
+	}
 }
 
 void ALobbyPlayerController::WaitToPlayGuitar()
@@ -58,13 +85,24 @@ void ALobbyPlayerController::WaitToPlayGuitar()
 
 void ALobbyPlayerController::PlayRandomGuitarTrack()
 {
-	UAudioComponent* GuitarTrack = UGameplayStatics::SpawnSound2D(GetWorld(), GuitarTracks[UKismetMathLibrary::RandomInteger(GuitarTracks.Num())], 1);
-	GuitarTrack->OnAudioFinished.AddDynamic(this, &ALobbyPlayerController::WaitToPlayGuitar);
+	if (GuitarTracks.Num() == 0)
+	{
+		return;
+	}
+
+	USoundBase* Track = GuitarTracks[UKismetMathLibrary::RandomInteger(GuitarTracks.Num())];
+	if (UAudioComponent* GuitarTrack = UGameplayStatics::SpawnSound2D(GetWorld(), Track, 1))
+	{
+		GuitarTrack->OnAudioFinished.AddDynamic(this, &ALobbyPlayerController::WaitToPlayGuitar);
+	}
 }
 
 void ALobbyPlayerController::Server_ToggleReady_Implementation()
 {
-	GetPlayerState<ALobbyPlayerState>()->ToggleReady();
+	if (ALobbyPlayerState* LobbyPlayerState = GetPlayerState<ALobbyPlayerState>())
+	{
+		LobbyPlayerState->ToggleReady();
+	}
 }
 
 bool ALobbyPlayerController::Server_ToggleReady_Validate()
@@ -80,13 +118,18 @@ void ALobbyPlayerController::Client_NotifyLoading_Implementation()
 		LobbyUI = nullptr;
 	}
 
-	LoadingUI = CreateWidget<ULoadingUI>(this, LoadingUIClass);
-	LoadingUI->AddToViewport(LOADING_UI_ZORDER);
+	UpdateMouseControl();
+	LoadingUI = LoadingUIClass ? CreateWidget<ULoadingUI>(this, LoadingUIClass) : nullptr;
+	if (LoadingUI)
+	{
+		LoadingUI->AddToViewport(LOADING_UI_ZORDER);
+	}
 }
 
 void ALobbyPlayerController::ToggleReady()
 {
-	Server_ToggleReady();
-
-	GetPlayerState<ALobbyPlayerState>()->ToggleReady();
+	if (IsLocalController())
+	{
+		Server_ToggleReady();
+	}
 }

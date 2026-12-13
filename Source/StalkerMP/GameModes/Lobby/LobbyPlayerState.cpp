@@ -3,10 +3,10 @@
 #include "LobbyPlayerState.h"
 
 #include "StalkerMP/GameModes/Lobby/LobbyGameMode.h"
-#include "StalkerMP/GameModes/Lobby/LobbyGameState.h"
+#include "StalkerMP/GameModes/Lobby/LobbyPlayerController.h"
 
 #include "Net/UnrealNetwork.h"
-#include "EngineUtils.h"
+#include "Engine/World.h"
 
 
 void ALobbyPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -18,19 +18,42 @@ void ALobbyPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 
 void ALobbyPlayerState::ToggleReady()
 {
-	IsReady = !IsReady;
+	if (!HasAuthority())
+	{
+		Server_ToggleReady();
+		return;
+	}
 
-	Server_ToggleReady();
+	IsReady = !IsReady;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_IsReady();
+	}
+
+	if (IsReady)
+	{
+		if (ALobbyGameMode* LobbyGameMode = GetWorld()->GetAuthGameMode<ALobbyGameMode>())
+		{
+			LobbyGameMode->OnPlayerReady(this);
+		}
+	}
+}
+
+void ALobbyPlayerState::OnRep_IsReady()
+{
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		ALobbyPlayerController* LobbyController = Cast<ALobbyPlayerController>(It->Get());
+		if (LobbyController && LobbyController->IsLocalController())
+		{
+			LobbyController->RefreshLobbyUI();
+		}
+	}
 }
 
 void ALobbyPlayerState::Server_ToggleReady_Implementation()
 {
-	IsReady = !IsReady;
-
-	if (IsReady)
-	{
-		GetWorld()->GetAuthGameMode<ALobbyGameMode>()->OnPlayerReady(this);
-	}
+	ToggleReady();
 }
 
 bool ALobbyPlayerState::Server_ToggleReady_Validate()

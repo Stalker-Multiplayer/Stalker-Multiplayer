@@ -10,7 +10,7 @@
 
 class ULobbyUI;
 class ULoadingUI;
-class UAudioComponent;
+class USoundBase;
 
 /**
  * 
@@ -38,6 +38,7 @@ public:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void UpdateMouseControl() override;
 
 
 
@@ -47,6 +48,8 @@ public:
 private:
 
 	// HUD
+
+	FTimerHandle LobbyRegistrationTimer;
 
 	UPROPERTY()
 		class ULobbyUI* LobbyUI;
@@ -101,6 +104,8 @@ private:
 
 
 public:
+
+	void RefreshLobbyUI();
 
 	UFUNCTION(Client, Reliable)
 		void Client_NotifyLoading();

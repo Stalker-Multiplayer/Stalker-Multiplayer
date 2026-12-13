@@ -9,6 +9,9 @@
 #include "GameFramework/PlayerController.h"
 #include "BasePlayerController.generated.h"
 
+class APlayerCharacter;
+class ADeadBodyBackpack;
+class UUserWidget;
 class UGameMenuUI;
 class USettingsUI;
 class UGameUI;
@@ -263,7 +266,7 @@ protected:
 		virtual void OnNetworkFailure(ENetworkFailure::Type FailureType, FString ErrorString);
 
 	UFUNCTION()
-		void OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser);
+		void OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser, ADeadBodyBackpack* DeadBodyBackpack = nullptr);
 
 	UFUNCTION(Client, Reliable)
 		void Client_OnPlayerDied(const FString &PlayerName, const FString &KillerName, bool KilledByMe, bool MeDied);

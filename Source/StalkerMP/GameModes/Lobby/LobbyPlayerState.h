@@ -21,7 +21,7 @@ class STALKERMP_API ALobbyPlayerState : public APlayerState
 
 private:
 
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_IsReady)
 		bool IsReady = false;
 	
 
@@ -30,6 +30,9 @@ private:
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
 private:
+
+	UFUNCTION()
+		void OnRep_IsReady();
 
 	UFUNCTION(Server, Reliable, WithValidation)
 		void Server_ToggleReady();

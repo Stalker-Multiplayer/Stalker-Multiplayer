@@ -38,30 +38,27 @@ void ATestGameMode::HandleStartingNewPlayer_Implementation(APlayerController* Pl
 {
 	Super::HandleStartingNewPlayer_Implementation(PlayerController);
 
-	if (!PlayerStartPIE)
+	APlayerStart* PlayerStart = PlayerStartPIE;
+	if (!IsValid(PlayerStart) && AllPlayerStarts.Num() > 0)
 	{
-		if (AllPlayerStarts.Num() > 0)
-		{
-			APlayerStart* PlayerStart = Cast<APlayerStart>(AllPlayerStarts[UKismetMathLibrary::RandomInteger(AllPlayerStarts.Num())]);
+		PlayerStart = Cast<APlayerStart>(AllPlayerStarts[UKismetMathLibrary::RandomInteger(AllPlayerStarts.Num())]);
+	}
 
-			RespawnAsPawn((ATestPlayerController*)PlayerController, DefaultPawnClass, PlayerStart->GetTransform());
-		}
-		else
-		{
-			RespawnAsPawn((ATestPlayerController*)PlayerController, DefaultPawnClass, FTransform());
-		}
-	}
-	else
-	{
-		RespawnAsPawn((ATestPlayerController*)PlayerController, DefaultPawnClass, PlayerStartPIE->GetTransform());
-	}
+	const FTransform SpawnTransform = IsValid(PlayerStart) ? PlayerStart->GetTransform() : FTransform::Identity;
+	RespawnAsPawn(Cast<ATestPlayerController>(PlayerController), DefaultPawnClass, SpawnTransform);
 }
 
 void ATestGameMode::Logout(AController* Exiting)
 {
+	if (!Exiting)
+	{
+		return;
+	}
+
 	Super::Logout(Exiting);
 
-	if (Exiting->GetPawn()) {
-		Exiting->GetPawn()->Destroy();
+	if (APawn* ExitingPawn = Exiting->GetPawn())
+	{
+		ExitingPawn->Destroy();
 	}
 }

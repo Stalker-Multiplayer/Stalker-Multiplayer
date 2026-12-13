@@ -25,6 +25,7 @@ class STALKERMP_API ABaseGameState : public AGameStateBase
 
 protected:
 
+	virtual void BeginPlay() override;
 	virtual void AddPlayerState(APlayerState* PlayerState) override;
 
 
@@ -60,7 +61,7 @@ protected:
 public:
 
 	UFUNCTION()
-		virtual void AddLocalPlayer(ABasePlayerController* LocalPlayer) { LocalPlayers.AddUnique(LocalPlayer); }
+		virtual void AddLocalPlayer(ABasePlayerController* LocalPlayer);
 
 	UFUNCTION()
 		virtual void RemoveLocalPlayer(ABasePlayerController* LocalPlayer) { LocalPlayers.Remove(LocalPlayer); }
@@ -69,13 +70,13 @@ public:
 		virtual void OnPlayerStateUpdated(ABasePlayerState* PlayerState);
 
 	UFUNCTION()
-		void SetMatchState(EMatchState NewMatchState) { MatchState = NewMatchState; }
+		void SetMatchState(EMatchState NewMatchState);
 
 	UFUNCTION()
 		EMatchState GetMatchState() { return MatchState; }
 
 	UFUNCTION()
-		void SetJoinedPlayersCount(int NewCount) { JoinedPlayersCount = NewCount; }
+		void SetJoinedPlayersCount(int NewCount);
 
 	
 };
