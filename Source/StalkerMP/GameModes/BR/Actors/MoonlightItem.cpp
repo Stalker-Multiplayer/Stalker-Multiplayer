@@ -24,16 +24,12 @@ AMoonlightItem::AMoonlightItem()
 	PointLightComponent->SetupAttachment(RootComponent);
 }
 
-void AMoonlightItem::FillItemDetails()
+void AMoonlightItem::AddItemDetailArguments(FFormatNamedArguments& Args) const
 {
-	Super::FillItemDetails();
-
-	FFormatNamedArguments Args;
+	Super::AddItemDetailArguments(Args);
 
 	Args.Add("SafeZoneSize", SafeZoneSize);
 	Args.Add("SecondsLast", SafeZoneShrinkTime);
-
-	ItemDetails = FText::Format(ItemDetails, Args);
 }
 
 void AMoonlightItem::BeforeUse()

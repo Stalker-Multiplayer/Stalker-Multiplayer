@@ -29,8 +29,6 @@ public:
 	// Sets default values for this actor's properties
 	ABaseItem();
 
-	virtual void BeginPlay() override;
-
 
 
 
@@ -102,8 +100,7 @@ private:
 
 protected:
 
-	UFUNCTION()
-		virtual void FillItemDetails();
+	virtual void AddItemDetailArguments(FFormatNamedArguments& Args) const {}
 
 	UFUNCTION()
 		virtual void BeforeUse();
@@ -118,7 +115,7 @@ public:
 		FText GetItemName() { return ItemName; }
 
 	UFUNCTION()
-		FText GetItemDetails() { return ItemDetails; }
+		FText GetItemDetails() const;
 
 	UFUNCTION()
 		void SetInventoryComponent(UInventoryComponent* TheInventoryComponent) { InventoryComponent = TheInventoryComponent; }

@@ -11,17 +11,13 @@ AArmorItem::AArmorItem()
 	CanBeUsed = true;
 }
 
-void AArmorItem::FillItemDetails()
+void AArmorItem::AddItemDetailArguments(FFormatNamedArguments& Args) const
 {
-	Super::FillItemDetails();
-
-	FFormatNamedArguments Args;
+	Super::AddItemDetailArguments(Args);
 
 	Args.Add("BulletDamageReduction", BulletDamageReduction * 100);
 	Args.Add("IncludesHelmet", IncludesHelmet ? FText::FromString("Has helmet") : FText::FromString("Doesn't have helmet"));
 	Args.Add("FallVelocityReduction", FallVelocityReduction);
-
-	ItemDetails = FText::Format(ItemDetails, Args);
 }
 
 float AArmorItem::GetBulletDamageReduction(EBodyPart BodyPart) {

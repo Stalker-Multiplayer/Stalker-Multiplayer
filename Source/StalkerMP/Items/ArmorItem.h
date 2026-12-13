@@ -23,7 +23,7 @@ class STALKERMP_API AArmorItem : public ABaseStaticMeshItem
 
 protected:
 
-	virtual void FillItemDetails() override;
+	virtual void AddItemDetailArguments(FFormatNamedArguments& Args) const override;
 
 
 public:

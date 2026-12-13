@@ -258,6 +258,11 @@ void APlayerCharacter::Tick(float DeltaSeconds)
 
 	if (IsLocallyControlled())
 	{
+		if (!IsDead && IsValid(FirearmWeaponItem) && FirearmWeaponItem == WeaponItem)
+		{
+			FirearmWeaponItem->UpdateLocalEquipment(DeltaSeconds, *this);
+		}
+
 		if (OpenDeadBodyBackpack)
 		{
 			if (!InventoryUI || !ActionSphere->IsOverlappingActor(OpenDeadBodyBackpack))
@@ -1127,7 +1132,6 @@ void APlayerCharacter::OnRep_WeaponItem()
 
 		if (IsLocallyControlled())
 		{
-			BeforeReplicateWeaponItem->SetActorTickEnabled(false);
 			BeforeReplicateWeaponItem->GetMesh()->bCastHiddenShadow = false;
 			BeforeReplicateWeaponItem->GetMesh()->SetVisibility(true);
 			BeforeReplicateWeaponItem->GetFPPMesh()->SetComponentTickEnabled(false);
@@ -1145,7 +1149,6 @@ void APlayerCharacter::OnRep_WeaponItem()
 
 		if (IsLocallyControlled())
 		{
-			WeaponItem->SetActorTickEnabled(true);
 			WeaponItem->GetMesh()->SetVisibility(false);
 			WeaponItem->GetMesh()->bCastHiddenShadow = true;
 			WeaponItem->GetFPPMesh()->SetComponentTickEnabled(true);

@@ -41,9 +41,8 @@ private:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-	virtual void Tick(float DeltaSeconds) override;
 
-	virtual void FillItemDetails() override;
+	virtual void AddItemDetailArguments(FFormatNamedArguments& Args) const override;
 	virtual void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter) override;
 	virtual void OnUnequipped() override;
 	virtual void OnPossess() override;
@@ -65,8 +64,9 @@ private:
 
 	// Firing
 
-	UPROPERTY()
-		int FireRoundMode;
+	// The first configured mode is available even before client BeginPlay.
+	UPROPERTY(Transient)
+		int32 FireRoundModeIndex = 0;
 
 	UPROPERTY()
 		int ShootsLeftInFireRound = 0;
@@ -82,17 +82,7 @@ private:
 	UPROPERTY()
 		float CurrentHorizontalRecoil = 0;
 
-	UPROPERTY()
-		float MaxBulletSpreadRad = 0.01; // 1 meter spread at 100 meters distance
-
-	UPROPERTY()
-		float StandingInaccuracyRad = 0.25;
-
-	UPROPERTY()
-		float RunningInaccuracyRad = 1;
-
-	UPROPERTY()
-		float TargetInaccuracyRad = 1;
+	float GetMaxBulletSpreadRad() const;
 
 	UPROPERTY()
 		float CurrentInaccuracyRad = 0;
@@ -106,8 +96,6 @@ private:
 	UPROPERTY()
 		UAudioComponent* ReloadAudioComponent;
 
-	UPROPERTY()
-		FText AmmoName;
 
 
 
@@ -233,11 +221,8 @@ private:
 	UFUNCTION()
 		void AddRecoil();
 
-	UFUNCTION()
-		void UpdateRecoil(float DeltaSeconds);
-
-	UFUNCTION()
-		void UpdateInaccuracy(float DeltaSeconds);
+	void UpdateRecoil(float DeltaSeconds, APlayerController& LocalController);
+	void UpdateInaccuracy(float DeltaSeconds, APlayerCharacter& Character);
 
 	UFUNCTION(Client, Reliable)
 		void Client_UpdateAmmo(int NewAmmo);
@@ -287,13 +272,18 @@ protected:
 
 public:
 
+	void UpdateLocalEquipment(float DeltaSeconds, APlayerCharacter& Character);
+
 	// Firing
 
 	UFUNCTION(BlueprintCallable)
 		void SwitchFireRoundMode();
 
 	UFUNCTION()
-		int GetFireRoundMode() { return FireRoundMode; }
+		int GetFireRoundMode() const
+		{
+			return FireRoundModes.IsValidIndex(FireRoundModeIndex) ? FireRoundModes[FireRoundModeIndex] : -1;
+		}
 
 	UFUNCTION()
 		float GetInaccuracyRad();

@@ -9,7 +9,6 @@
 #include "BaseSkeletalMeshItem.h"
 #include "BaseWeaponItem.generated.h"
 
-class ABasePlayerController;
 class UWeaponFPPAnimation;
 class UWeaponTPPAnimation;
 class UPlayerHandsAnimation;
@@ -45,9 +44,7 @@ public:
 
 	ABaseWeaponItem();
 
-	virtual void BeginPlay() override;
-
-	virtual void FillItemDetails() override;
+	virtual void AddItemDetailArguments(FFormatNamedArguments& Args) const override;
 	virtual void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter) override;
 
 
@@ -55,31 +52,16 @@ public:
 
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
-private:
-
-	UPROPERTY()
-		float DrawTime = 1;
-
-	UPROPERTY()
-		float HolsterTime = 1;
-
-
 protected:
 
-	UPROPERTY()
-		UWeaponFPPAnimation* FPPAnimation;
-
-	UPROPERTY()
-		UWeaponTPPAnimation* TPPAnimation;
+	UWeaponFPPAnimation* GetFPPAnimation() const;
+	UWeaponTPPAnimation* GetTPPAnimation() const;
 
 	UPROPERTY()
 		UPlayerHandsAnimation* HandsAnimation;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 		USkeletalMeshComponent* FPPMeshComponent;
-
-	UPROPERTY(BlueprintReadOnly, Replicated)
-		ABasePlayerController* PlayerController;
 
 
 	// Parts
@@ -96,8 +78,8 @@ protected:
 	UPROPERTY()
 		bool IsInDelay = false;
 
-	UPROPERTY()
-		float ShootDelay = 1.0;
+	float GetShootDelay() const { return 60.0f / FMath::Max(1, ShotsPerMinute); }
+	float GetHandling() const { return FMath::Max(Handling, KINDA_SMALL_NUMBER); }
 
 	UPROPERTY(BlueprintReadOnly)
 		bool IsFiring = false;
@@ -227,9 +209,9 @@ public:
 		EWeaponAnimState GetAnimState() { return AnimState; }
 
 	UFUNCTION()
-		float GetDrawTime() { return DrawTime; }
+		float GetDrawTime() const { return DRAW_TIME_SCALE / GetHandling(); }
 
 	UFUNCTION()
-		float GetHolsterTime() { return HolsterTime; }
+		float GetHolsterTime() const { return HOLSTER_TIME_SCALE / GetHandling(); }
 
 };

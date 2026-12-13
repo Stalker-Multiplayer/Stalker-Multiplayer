@@ -26,13 +26,6 @@ ABaseItem::ABaseItem()
 	//bReplicateMovement = true;
 }
 
-void ABaseItem::BeginPlay()
-{
-	Super::BeginPlay();
-
-	FillItemDetails();
-}
-
 void ABaseItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -47,9 +40,11 @@ void ABaseItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
-void ABaseItem::FillItemDetails()
+FText ABaseItem::GetItemDetails() const
 {
-	// Do nothing
+	FFormatNamedArguments Args;
+	AddItemDetailArguments(Args);
+	return Args.Num() ? FText::Format(ItemDetails, Args) : ItemDetails;
 }
 
 void ABaseItem::CreateItemWidget(UInventoryUI* InventoryUI)

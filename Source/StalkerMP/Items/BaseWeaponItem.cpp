@@ -2,7 +2,6 @@
 
 #include "BaseWeaponItem.h"
 
-#include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerHandsAnimation.h"
 #include "StalkerMP/Items/ArmorItem.h"
@@ -17,7 +16,6 @@
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Public/TimerManager.h"
-#include "Net/UnrealNetwork.h"
 
 
 
@@ -30,9 +28,6 @@ const float ABaseWeaponItem::HOLSTER_TIME_SCALE = 0.5;
 ABaseWeaponItem::ABaseWeaponItem()
 {
 	CanBeUsed = true;
-
-	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	FPPMeshComponent = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("FPPMeshComponent"));
 	FPPMeshComponent->PrimaryComponentTick.bStartWithTickEnabled = false;
@@ -50,43 +45,26 @@ ABaseWeaponItem::ABaseWeaponItem()
 	FPPMeshComponent->SetupAttachment(RootComponent);
 }
 
-void ABaseWeaponItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+UWeaponFPPAnimation* ABaseWeaponItem::GetFPPAnimation() const
 {
-	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-
-	DOREPLIFETIME_CONDITION(ABaseWeaponItem, PlayerController, COND_OwnerOnly);
+	return Cast<UWeaponFPPAnimation>(FPPMeshComponent->GetAnimInstance());
 }
 
-void ABaseWeaponItem::BeginPlay()
+UWeaponTPPAnimation* ABaseWeaponItem::GetTPPAnimation() const
 {
-	Super::BeginPlay();
-
-	if (GetNetMode() != NM_DedicatedServer)
-	{
-		FPPAnimation = Cast<UWeaponFPPAnimation>(FPPMeshComponent->GetAnimInstance());
-		TPPAnimation = Cast<UWeaponTPPAnimation>(SkeletalMeshComponent->GetAnimInstance());
-	}
-
-	ShootDelay = 60.0f / FMath::Max(1, ShotsPerMinute);
-	Handling = FMath::Max(Handling, KINDA_SMALL_NUMBER);
-	DrawTime = DRAW_TIME_SCALE / Handling;
-	HolsterTime = HOLSTER_TIME_SCALE / Handling;
+	return Cast<UWeaponTPPAnimation>(SkeletalMeshComponent->GetAnimInstance());
 }
 
-void ABaseWeaponItem::FillItemDetails()
+void ABaseWeaponItem::AddItemDetailArguments(FFormatNamedArguments& Args) const
 {
-	Super::FillItemDetails();
-
-	FFormatNamedArguments Args;
+	Super::AddItemDetailArguments(Args);
 
 	Args.Add("HeadDamage", BaseDamage * HeadDamageScale);
 	Args.Add("BodyDamage", BaseDamage);
 	Args.Add("ArmDamage", BaseDamage * ArmDamageScale);
 	Args.Add("LegDamage", BaseDamage * LegDamageScale);
 
-	Args.Add("Handling", Handling);
-
-	ItemDetails = FText::Format(ItemDetails, Args);
+	Args.Add("Handling", GetHandling());
 }
 
 void ABaseWeaponItem::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter)
@@ -96,21 +74,6 @@ void ABaseWeaponItem::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter)
 		OnUnequipped();
 	}
 	Super::SetPlayerCharacter(ThePlayerCharacter);
-
-	if (ThePlayerCharacter) {
-		if (HasAuthority() || ThePlayerCharacter->IsLocallyControlled())
-		{
-			PlayerController = ThePlayerCharacter->GetController<ABasePlayerController>();
-		}
-		else
-		{
-			PlayerController = nullptr;
-		}
-	}
-	else
-	{
-		PlayerController = nullptr;
-	}
 }
 
 void ABaseWeaponItem::OnUnequipped()
@@ -164,7 +127,7 @@ void ABaseWeaponItem::StartFiring()
 	if (!IsInDelay)
 	{
 		IsInDelay = true;
-		GetWorld()->GetTimerManager().SetTimer(ShootTimerHandle, this, &ABaseWeaponItem::FireOnce, ShootDelay, true, 0.0);
+		GetWorld()->GetTimerManager().SetTimer(ShootTimerHandle, this, &ABaseWeaponItem::FireOnce, GetShootDelay(), true, 0.0);
 	}
 }
 
@@ -313,7 +276,7 @@ void ABaseWeaponItem::CreateAttackEffects(bool PrimaryAttack)
 			FVector(0, 0, 0), FRotator(0, 0, 0), FVector(1, 1, 1), EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::None);
 		UGameplayStatics::SpawnSoundAttached(FireSound, FPPMeshComponent, GetFireEffectSocketName(),
 			FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-		if (FPPAnimation)
+		if (UWeaponFPPAnimation* FPPAnimation = GetFPPAnimation())
 		{
 			FPPAnimation->PlayAttackAnimation();
 		}
@@ -329,7 +292,7 @@ void ABaseWeaponItem::CreateAttackEffects(bool PrimaryAttack)
 			FVector(0, 0, 0), FRotator(0, 0, 0), FVector(1, 1, 1), EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::None);
 		UGameplayStatics::SpawnSoundAttached(FireSound, SkeletalMeshComponent, GetFireEffectSocketName(),
 			FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-		if (TPPAnimation)
+		if (UWeaponTPPAnimation* TPPAnimation = GetTPPAnimation())
 		{
 			TPPAnimation->PlayAttackAnimation();
 		}

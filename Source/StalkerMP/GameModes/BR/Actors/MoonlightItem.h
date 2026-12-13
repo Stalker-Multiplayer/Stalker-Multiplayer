@@ -25,7 +25,7 @@ class STALKERMP_API AMoonlightItem : public ABaseStaticMeshItem
 
 protected:
 
-	virtual void FillItemDetails() override;
+	virtual void AddItemDetailArguments(FFormatNamedArguments& Args) const override;
 	virtual void BeforeUse() override;
 	virtual void AfterUse() override;
 

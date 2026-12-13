@@ -5,13 +5,10 @@
 
 
 
-void ABaseStackableItem::FillItemDetails()
+void ABaseStackableItem::AddItemDetailArguments(FFormatNamedArguments& Args) const
 {
-	Super::FillItemDetails();
-
-	FFormatNamedArguments Args;
+	Super::AddItemDetailArguments(Args);
 	Args.Add("MaxStackSize", MaxStackSize);
-	ItemDetails = FText::Format(ItemDetails, Args);
 }
 
 void ABaseStackableItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

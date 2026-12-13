@@ -3,7 +3,7 @@
 
 #include "FirearmWeaponItem.h"
 
-#include "StalkerMP/GameModes/BasePlayerController.h"
+#include "GameFramework/PlayerController.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerHandsAnimation.h"
 #include "StalkerMP/Items/BaseStackableItem.h"
@@ -46,18 +46,7 @@ void AFirearmWeaponItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 
 void AFirearmWeaponItem::BeginPlay()
 {
-	if (GetNetMode() != NM_DedicatedServer)
-	{
-		AmmoName = AmmoItemClass ? AmmoItemClass->GetDefaultObject<ABaseItem>()->GetItemName() : FText::GetEmpty();
-	}
-
 	Super::BeginPlay();
-
-	FireRoundMode = FireRoundModes.Num() > 0 ? FireRoundModes[0] : -1;
-
-	MaxBulletSpreadRad = UKismetMathLibrary::Acos((20000 - HundredMetersBulletSpread * HundredMetersBulletSpread) / 20000);
-	StandingInaccuracyRad = UKismetMathLibrary::DegreesToRadians(StandingInaccuracyAngle);
-	RunningInaccuracyRad = UKismetMathLibrary::DegreesToRadians(RunningInaccuracyAngle);
 
 	if (GetNetMode() != NM_DedicatedServer)
 	{
@@ -73,23 +62,18 @@ void AFirearmWeaponItem::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void AFirearmWeaponItem::Tick(float DeltaSeconds)
+void AFirearmWeaponItem::UpdateLocalEquipment(float DeltaSeconds, APlayerCharacter& Character)
 {
-	if (GetNetMode() != NM_DedicatedServer && IsValid(PlayerController)
-		&& IsEquippedByLivingPlayer() && PlayerCharacter->IsLocallyControlled())
+	UpdateInaccuracy(DeltaSeconds, Character);
+	if (APlayerController* LocalController = Character.GetController<APlayerController>())
 	{
-		UpdateRecoil(DeltaSeconds);
-		UpdateInaccuracy(DeltaSeconds);
+		UpdateRecoil(DeltaSeconds, *LocalController);
 	}
-
-	Super::Tick(DeltaSeconds);
 }
 
-void AFirearmWeaponItem::FillItemDetails()
+void AFirearmWeaponItem::AddItemDetailArguments(FFormatNamedArguments& Args) const
 {
-	Super::FillItemDetails();
-
-	FFormatNamedArguments Args;
+	Super::AddItemDetailArguments(Args);
 
 	Args.Add("BulletSpeed", BulletSpeed / 100.0f);
 	Args.Add("MaxDistance", BulletSpeed / 100.0f * BulletLifeSpanSec);
@@ -106,9 +90,7 @@ void AFirearmWeaponItem::FillItemDetails()
 	Args.Add("RunningInaccuracy", StandingInaccuracyAngle + RunningInaccuracyAngle);
 	Args.Add("CrouchInaccuracy", StandingInaccuracyAngle * CrouchInaccuracyScale);
 
-	Args.Add("AmmoName", AmmoName);
-
-	ItemDetails = FText::Format(ItemDetails, Args);
+	Args.Add("AmmoName", AmmoItemClass ? AmmoItemClass->GetDefaultObject<ABaseItem>()->GetItemName() : FText::GetEmpty());
 }
 
 void AFirearmWeaponItem::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter)
@@ -127,14 +109,15 @@ void AFirearmWeaponItem::OnUnequipped()
 	ResetReload();
 	ShootsLeftInFireRound = 0;
 
-	if (GetNetMode() != NM_DedicatedServer && IsValid(PlayerController)
-		&& PlayerController->IsLocalController() && CurrentHorizontalRecoil != 0.0f)
+	APlayerController* LocalController = IsValid(PlayerCharacter) ? PlayerCharacter->GetController<APlayerController>() : nullptr;
+	if (IsValid(LocalController) && LocalController->IsLocalController() && CurrentHorizontalRecoil != 0.0f)
 	{
-		FRotator ControlRotation = PlayerController->GetControlRotation();
+		FRotator ControlRotation = LocalController->GetControlRotation();
 		ControlRotation.Roll = 0.0f;
-		PlayerController->SetControlRotation(ControlRotation);
+		LocalController->SetControlRotation(ControlRotation);
 	}
 
+	CurrentInaccuracyRad = 0.0f;
 	CurrentRecoilScale = 0.0f;
 	RecoilFrameRemaining = 0.0f;
 	CurrentVerticalRecoil = 0.0f;
@@ -246,9 +229,9 @@ void AFirearmWeaponItem::StartFiring()
 
 	if (!IsInDelay)
 	{
-		ShootsLeftInFireRound = FireRoundMode;
+		ShootsLeftInFireRound = GetFireRoundMode();
 		IsInDelay = true;
-		GetWorld()->GetTimerManager().SetTimer(ShootTimerHandle, this, &ABaseWeaponItem::FireOnce, ShootDelay, true, 0.0);
+		GetWorld()->GetTimerManager().SetTimer(ShootTimerHandle, this, &ABaseWeaponItem::FireOnce, GetShootDelay(), true, 0.0);
 	}
 }
 
@@ -266,26 +249,9 @@ void AFirearmWeaponItem::StopFiring()
 
 void AFirearmWeaponItem::SwitchFireRoundMode()
 {
-	if (IsFiring)
+	if (!IsFiring && FireRoundModes.Num() > 1)
 	{
-		return;
-	}
-
-	for (int i = 0; i < FireRoundModes.Num(); i++)
-	{
-		if (FireRoundModes[i] == FireRoundMode)
-		{
-			i++;
-
-			if (i >= FireRoundModes.Num())
-			{
-				i = 0;
-			}
-
-			FireRoundMode = FireRoundModes[i];
-
-			break;
-		}
+		FireRoundModeIndex = (FireRoundModeIndex + 1) % FireRoundModes.Num();
 	}
 }
 
@@ -347,6 +313,7 @@ void AFirearmWeaponItem::CreateProjectiles()
 	TArray<FTransform> SpawnTransforms;
 	TArray<int> attackIds;
 
+	const float MaxBulletSpreadRad = GetMaxBulletSpreadRad();
 	for (int i = 0; i < SingleShotBulletAmount; i++)
 	{
 		// Calculating bullet spread
@@ -392,7 +359,7 @@ void AFirearmWeaponItem::AddRecoil()
 	}
 }
 
-void AFirearmWeaponItem::UpdateRecoil(float DeltaSeconds)
+void AFirearmWeaponItem::UpdateRecoil(float DeltaSeconds, APlayerController& LocalController)
 {
 	if (CurrentRecoilScale <= 0.0f)
 	{
@@ -420,7 +387,7 @@ void AFirearmWeaponItem::UpdateRecoil(float DeltaSeconds)
 		RecoilFrameRemaining -= Step;
 		if (RecoilFrameRemaining <= 0.0f)
 		{
-			CurrentRecoilScale = FMath::Max(0.0f, CurrentRecoilScale - RECOIL_RECOVER / (ReferenceFPS * Handling));
+			CurrentRecoilScale = FMath::Max(0.0f, CurrentRecoilScale - RECOIL_RECOVER / (ReferenceFPS * GetHandling()));
 		}
 	}
 	if (CurrentRecoilScale <= 0.0f)
@@ -429,30 +396,24 @@ void AFirearmWeaponItem::UpdateRecoil(float DeltaSeconds)
 		CurrentHorizontalRecoil = 0.0f;
 	}
 
-	PlayerController->AddPitchInput(PitchInput);
-	PlayerController->AddYawInput(YawInput);
+	LocalController.AddPitchInput(PitchInput);
+	LocalController.AddYawInput(YawInput);
 
-	FRotator ControlRotation = PlayerController->GetControlRotation();
+	FRotator ControlRotation = LocalController.GetControlRotation();
 	ControlRotation.Roll = CurrentHorizontalRecoil * CAMERA_ROLL_SCALE;
-	PlayerController->SetControlRotation(ControlRotation);
+	LocalController.SetControlRotation(ControlRotation);
 }
 
-void AFirearmWeaponItem::UpdateInaccuracy(float DeltaSeconds)
+void AFirearmWeaponItem::UpdateInaccuracy(float DeltaSeconds, APlayerCharacter& Character)
 {
-	if (PlayerCharacter->GetMovingMode() != EMovingMode::Aimimg)
+	float TargetInaccuracyRad = 0.0f;
+	if (Character.GetMovingMode() != EMovingMode::Aimimg)
 	{
-		TargetInaccuracyRad = StandingInaccuracyRad
-			* ((PlayerCharacter->bIsCrouched) ? CrouchInaccuracyScale : 1);
-		TargetInaccuracyRad += RunningInaccuracyRad
-			* ((PlayerCharacter->bIsCrouched) ? CrouchInaccuracyScale : 1)
-			* PlayerCharacter->GetMovingSpeedScale();
-	}
-	else
-	{
-		TargetInaccuracyRad = 0;
+		const float Angle = StandingInaccuracyAngle + RunningInaccuracyAngle * Character.GetMovingSpeedScale();
+		TargetInaccuracyRad = FMath::DegreesToRadians(Angle) * (Character.bIsCrouched ? CrouchInaccuracyScale : 1.0f);
 	}
 
-	float Change = (TargetInaccuracyRad - CurrentInaccuracyRad) / (INACCURACY_UPDATE_SCALE / Handling) * DeltaSeconds;
+	float Change = (TargetInaccuracyRad - CurrentInaccuracyRad) / (INACCURACY_UPDATE_SCALE / GetHandling()) * DeltaSeconds;
 	if (UKismetMathLibrary::Abs(Change) < UKismetMathLibrary::Abs(CurrentInaccuracyRad - TargetInaccuracyRad))
 	{
 		CurrentInaccuracyRad += Change;
@@ -522,13 +483,13 @@ void AFirearmWeaponItem::OnRep_IsReloading()
 	{
 		PlayerCharacter->SetIsReloading(true);
 		PlayerCharacter->StopAttackAnimation();
-		if (TPPAnimation)
+		if (UWeaponTPPAnimation* TPPAnimation = GetTPPAnimation())
 		{
 			TPPAnimation->StopAttackAnimation();
 		}
 		if (PlayerCharacter->IsLocallyControlled())
 		{
-			if (FPPAnimation)
+			if (UWeaponFPPAnimation* FPPAnimation = GetFPPAnimation())
 			{
 				FPPAnimation->StopAttackAnimation();
 			}
@@ -693,9 +654,14 @@ void AFirearmWeaponItem::Client_UpdateAmmo_Implementation(int NewAmmo)
 	Ammo = NewAmmo;
 }
 
+float AFirearmWeaponItem::GetMaxBulletSpreadRad() const
+{
+	return UKismetMathLibrary::Acos((20000 - HundredMetersBulletSpread * HundredMetersBulletSpread) / 20000);
+}
+
 float AFirearmWeaponItem::GetInaccuracyRad()
 {
-	return CurrentInaccuracyRad + MaxBulletSpreadRad;
+	return CurrentInaccuracyRad + GetMaxBulletSpreadRad();
 }
 
 void AFirearmWeaponItem::SetAmmo(int NewAmmo)

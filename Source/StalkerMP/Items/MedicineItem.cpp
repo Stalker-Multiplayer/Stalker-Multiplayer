@@ -10,15 +10,11 @@ AMedicineItem::AMedicineItem()
 	CanBeUsed = true;
 }
 
-void AMedicineItem::FillItemDetails()
+void AMedicineItem::AddItemDetailArguments(FFormatNamedArguments& Args) const
 {
-	Super::FillItemDetails();
-
-	FFormatNamedArguments Args;
+	Super::AddItemDetailArguments(Args);
 
 	Args.Add("HealAmount", HealAmount);
-
-	ItemDetails = FText::Format(ItemDetails, Args);
 }
 
 void AMedicineItem::Server_Use_Implementation()
