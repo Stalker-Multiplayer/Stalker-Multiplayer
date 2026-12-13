@@ -8,25 +8,52 @@
 
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
-#include "Engine/Public/TimerManager.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+
+void UGameUI::NativeDestruct()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(KilledPlayerVisibleTimerHandler);
+	}
+
+	Super::NativeDestruct();
+}
 
 void UGameUI::SetPlayerController(ABasePlayerController* ThePlayerController)
 {
+	UCanvasPanel* Canvas = GetRootCanvas();
+	if (!IsValid(ThePlayerController) || !Canvas)
+	{
+		return;
+	}
+
 	if (ThePlayerController->MinimapWidgetClass.Get())
 	{
-		MinimapWidget = (UMinimapWidget*)CreateWidget(this, ThePlayerController->MinimapWidgetClass);
-		MinimapWidget->SetPlayerController(ThePlayerController);
-		UCanvasPanelSlot* MinimapSlot = GetRootCanvas()->AddChildToCanvas(MinimapWidget);
-		MinimapSlot->SetPosition(FVector2D(32, 32));
+		MinimapWidget = CreateWidget<UMinimapWidget>(this, ThePlayerController->MinimapWidgetClass);
+		if (MinimapWidget)
+		{
+			MinimapWidget->SetPlayerController(ThePlayerController);
+			if (UCanvasPanelSlot* MinimapSlot = Canvas->AddChildToCanvas(MinimapWidget))
+			{
+				MinimapSlot->SetPosition(FVector2D(32, 32));
+			}
+		}
 	}
 
 	if (ThePlayerController->MapWidgetClass.Get())
 	{
-		MapWidget = (UMapWidget*)CreateWidget(this, ThePlayerController->MapWidgetClass);
-		MapWidget->SetPlayerController(ThePlayerController);
-		UCanvasPanelSlot* MapSlot = GetRootCanvas()->AddChildToCanvas(MapWidget);
-		MapSlot->SetAlignment(FVector2D(0.5, 0.5));
-		MapSlot->SetAnchors(FAnchors(0.5, 0.5, 0.5, 0.5));
+		MapWidget = CreateWidget<UMapWidget>(this, ThePlayerController->MapWidgetClass);
+		if (MapWidget)
+		{
+			MapWidget->SetPlayerController(ThePlayerController);
+			if (UCanvasPanelSlot* MapSlot = Canvas->AddChildToCanvas(MapWidget))
+			{
+				MapSlot->SetAlignment(FVector2D(0.5, 0.5));
+				MapSlot->SetAnchors(FAnchors(0.5, 0.5, 0.5, 0.5));
+			}
+		}
 	}
 
 	HideMap();
@@ -86,7 +113,9 @@ void UGameUI::HideMap()
 
 void UGameUI::OnPlayerDied(FString PlayerName, FString KillerName, bool KilledByMe, bool MeDied)
 {
-	GetWorld()->GetTimerManager().ClearTimer(KilledPlayerVisibleTimerHandler);
-	GetWorld()->GetTimerManager().SetTimer(KilledPlayerVisibleTimerHandler, this, &UGameUI::HideDiedPlayer, KilledPlayerVisibilityTime, false);
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(KilledPlayerVisibleTimerHandler, this, &UGameUI::HideDiedPlayer, KilledPlayerVisibilityTime, false);
+	}
 	OnPlayerDiedBP(PlayerName, KillerName, KilledByMe, MeDied);
 }

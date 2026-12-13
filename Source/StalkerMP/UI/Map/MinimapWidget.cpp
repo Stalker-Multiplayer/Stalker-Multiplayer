@@ -9,6 +9,7 @@
 #include "Components/Image.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
+#include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 
 
@@ -16,12 +17,18 @@ void UMinimapWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Settings || !GetWorld())
+	{
+		return;
+	}
+
 	TArray<AActor*> FoundActors;
 	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ABaseLevelDataActor::StaticClass(), FoundActors);
 
-	if (FoundActors.Num() > 0)
+	if (FoundActors.Num() > 0 && IsValid(FoundActors[0]))
 	{
-		ABaseLevelDataActor* LevelDataActor = (ABaseLevelDataActor*) FoundActors[0];
+		ABaseLevelDataActor* LevelDataActor = CastChecked<ABaseLevelDataActor>(FoundActors[0]);
 
 		SetMaterial(LevelDataActor->MapMaterial);
 
@@ -29,19 +36,19 @@ void UMinimapWidget::NativeConstruct()
 		TextureSize = LevelDataActor->MapTextureSize;
 		TextureOffset = LevelDataActor->MapTextureOffset;
 
-		Size = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+		Size = Settings->GetIntSettingValue(
 			ESettingsType::General,
 			ABasePlayerController::MINIMAP_SIZE_SETTING_KEY,
 			ABasePlayerController::DEFAULT_MINIMAP_SIZE);
 		SetSize(Size);
 
-		Zoom = GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+		Zoom = Settings->GetFloatSettingValue(
 			ESettingsType::General,
 			ABasePlayerController::MINIMAP_ZOOM_SETTING_KEY,
 			ABasePlayerController::DEFAULT_MINIMAP_ZOOM);
 		SetZoom(Zoom);
 
-		SetIconsScale(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+		SetIconsScale(Settings->GetFloatSettingValue(
 			ESettingsType::General,
 			ABasePlayerController::MINIMAP_ICONS_SCALE_SETTING_KEY,
 			ABasePlayerController::DEFAULT_MINIMAP_ICONS_SIZE));
@@ -63,7 +70,7 @@ void UMinimapWidget::NativeDestruct()
 
 void UMinimapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
-	if (PlayerController->GetPawn())
+	if (IsValid(PlayerController) && IsValid(PlayerController->GetPawn()))
 	{
 		FVector PlayerPawnLocation = PlayerController->GetPawn()->GetActorLocation();
 
@@ -74,6 +81,11 @@ void UMinimapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 
 FVector2D UMinimapWidget::WorldPosToMinimapOffset(float PosX, float PosY)
 {
+	if (CmPerPixel <= 0 || TextureSize.X <= 0 || TextureSize.Y <= 0)
+	{
+		return FVector2D::ZeroVector;
+	}
+
 	return ((FVector2D(PosX, PosY)) * Zoom * Size
 		/ CmPerPixel
 		+ TextureOffset * Zoom * Size)

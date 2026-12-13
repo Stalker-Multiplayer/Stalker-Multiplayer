@@ -7,6 +7,7 @@
 #include "BaseMenuUI.generated.h"
 
 class ABasePlayerController;
+enum class ESettingsType : uint8;
 
 /**
  * 
@@ -26,10 +27,18 @@ protected:
 	UPROPERTY()
 		class ABasePlayerController* PlayerController;
 
+	bool bIsInitializing = false;
+
 
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
+
+protected:
+
+	void ApplyIntSetting(ESettingsType Type, const FString& Key, int Value);
+	void ApplyFloatSetting(ESettingsType Type, const FString& Key, float Value);
+
 
 public:
 

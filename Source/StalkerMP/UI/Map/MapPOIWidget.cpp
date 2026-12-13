@@ -6,25 +6,32 @@
 #include "StalkerMP/UI/TooltipWidget.h"
 
 #include "Components/Image.h"
+#include "GameFramework/PlayerController.h"
 
 void UMapPOIWidget::SetPOIActor(AMapPOIActor* TheMapPOIActor)
 {
 	MapPOIActor = TheMapPOIActor;
 
-	UTooltipWidget* TooltipWidget = CreateWidget<UTooltipWidget>(GetOwningPlayer(), MapPOIActor->TooltipWidgetClass.Get());
-	TooltipWidget->SetTexts(MapPOIActor->TooltipTitle, MapPOIActor->TooltipText);
-
-	GetImageWidget()->SetToolTip(TooltipWidget);
+	UImage* Image = GetImageWidget();
+	if (!IsValid(MapPOIActor) || !MapPOIActor->TooltipWidgetClass.Get() || !Image || !GetOwningPlayer())
+	{
+		return;
+	}
+	if (UTooltipWidget* TooltipWidget = CreateWidget<UTooltipWidget>(GetOwningPlayer(), MapPOIActor->TooltipWidgetClass.Get()))
+	{
+		TooltipWidget->SetTexts(MapPOIActor->TooltipTitle, MapPOIActor->TooltipText);
+		Image->SetToolTip(TooltipWidget);
+	}
 }
 
 FVector UMapPOIWidget::GetPOILocation()
 {
-	return MapPOIActor->GetActorLocation();
+	return IsValid(MapPOIActor) ? MapPOIActor->GetActorLocation() : FVector::ZeroVector;
 }
 
 float UMapPOIWidget::GetPOIRotationYaw()
 {
-	if (MapPOIActor->RotateAccordingToBox)
+	if (IsValid(MapPOIActor) && MapPOIActor->RotateAccordingToBox)
 	{
 		return MapPOIActor->GetActorRotation().Yaw;
 	}
@@ -36,5 +43,5 @@ float UMapPOIWidget::GetPOIRotationYaw()
 
 FVector UMapPOIWidget::GetPOISize()
 {
-	return MapPOIActor->GetScaledBoxSize();
+	return IsValid(MapPOIActor) ? MapPOIActor->GetScaledBoxSize() : FVector::ZeroVector;
 }

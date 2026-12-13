@@ -10,12 +10,18 @@ void UHideableWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Settings)
+	{
+		return;
+	}
+
 	OnIntSettingValueUpdatedDelegate.BindUFunction(this, "OnIntSettingUpdated");
 	UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.AddUnique(OnIntSettingValueUpdatedDelegate);
 
 	OnIntSettingUpdated(
 		ABasePlayerController::HIDE_UI_SETTING_KEY, 
-		GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+		Settings->GetIntSettingValue(
 			ESettingsType::General,
 			ABasePlayerController::HIDE_UI_SETTING_KEY,
 			ABasePlayerController::DEFAULT_HIDE_UI));

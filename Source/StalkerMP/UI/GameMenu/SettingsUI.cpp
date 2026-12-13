@@ -20,45 +20,68 @@ void USettingsUI::SetPlayerController(ABasePlayerController* ThePlayerController
 {
 	Super::SetPlayerController(ThePlayerController);
 
-	GetGeneralSettingsUI()->SetPlayerController(ThePlayerController);
-	GetVideoSettingsUI()->SetPlayerController(ThePlayerController);
-	GetSoundSettingsUI()->SetPlayerController(ThePlayerController);
-	GetControlsSettingsUI()->SetPlayerController(ThePlayerController);
+	UBaseMenuUI* Panels[] = { GetGeneralSettingsUI(), GetVideoSettingsUI(), GetSoundSettingsUI(), GetControlsSettingsUI() };
+	for (UBaseMenuUI* Panel : Panels)
+	{
+		if (IsValid(Panel))
+		{
+			Panel->SetPlayerController(ThePlayerController);
+		}
+	}
 }
 
 void USettingsUI::HideSubSettings()
 {
-	GetGeneralSettingsUI()->SetVisibility(ESlateVisibility::Collapsed);
-	GetVideoSettingsUI()->SetVisibility(ESlateVisibility::Collapsed);
-	GetSoundSettingsUI()->SetVisibility(ESlateVisibility::Collapsed);
-	GetControlsSettingsUI()->SetVisibility(ESlateVisibility::Collapsed);
+	UBaseMenuUI* Panels[] = { GetGeneralSettingsUI(), GetVideoSettingsUI(), GetSoundSettingsUI(), GetControlsSettingsUI() };
+	for (UBaseMenuUI* Panel : Panels)
+	{
+		if (IsValid(Panel))
+		{
+			Panel->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
 }
 
 void USettingsUI::ShowGeneralSettingsUI()
 {
 	HideSubSettings();
-	GetGeneralSettingsUI()->SetVisibility(ESlateVisibility::Visible);
+	if (UBaseMenuUI* Panel = GetGeneralSettingsUI())
+	{
+		Panel->SetVisibility(ESlateVisibility::Visible);
+	}
 }
 
 void USettingsUI::ShowVideoSettingsUI()
 {
 	HideSubSettings();
-	GetVideoSettingsUI()->SetVisibility(ESlateVisibility::Visible);
+	if (UBaseMenuUI* Panel = GetVideoSettingsUI())
+	{
+		Panel->SetVisibility(ESlateVisibility::Visible);
+	}
 }
 
 void USettingsUI::ShowSoundSettingsUI()
 {
 	HideSubSettings();
-	GetSoundSettingsUI()->SetVisibility(ESlateVisibility::Visible);
+	if (UBaseMenuUI* Panel = GetSoundSettingsUI())
+	{
+		Panel->SetVisibility(ESlateVisibility::Visible);
+	}
 }
 
 void USettingsUI::ShowControlsSettingsUI()
 {
 	HideSubSettings();
-	GetControlsSettingsUI()->SetVisibility(ESlateVisibility::Visible);
+	if (UBaseMenuUI* Panel = GetControlsSettingsUI())
+	{
+		Panel->SetVisibility(ESlateVisibility::Visible);
+	}
 }
 
 void USettingsUI::CloseSettings()
 {
-	PlayerController->ShowSettingsUI(false);
+	if (IsValid(PlayerController))
+	{
+		PlayerController->ShowSettingsUI(false);
+	}
 }

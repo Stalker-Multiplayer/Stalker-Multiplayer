@@ -21,20 +21,32 @@ FString UGameMenuUI::GetGameVersion()
 
 void UGameMenuUI::Resume()
 {
-	PlayerController->ShowGameMenuUI(false);
+	if (IsValid(PlayerController))
+	{
+		PlayerController->ShowGameMenuUI(false);
+	}
 }
 
 void UGameMenuUI::OpenSettings()
 {
-	PlayerController->ShowSettingsUI(true);
+	if (IsValid(PlayerController))
+	{
+		PlayerController->ShowSettingsUI(true);
+	}
 }
 
 void UGameMenuUI::ExitToMainMenu()
 {
-	PlayerController->ExitToMainMenu();
+	if (IsValid(PlayerController))
+	{
+		PlayerController->ExitToMainMenu();
+	}
 }
 
 void UGameMenuUI::QuitToDesktop()
 {
-	PlayerController->QuitToDesktop();
+	if (IsValid(PlayerController))
+	{
+		PlayerController->QuitToDesktop();
+	}
 }

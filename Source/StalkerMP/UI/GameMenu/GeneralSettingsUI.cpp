@@ -5,27 +5,35 @@
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
+#include "Templates/UnrealTemplate.h"
+
 
 void UGeneralSettingsUI::NativeConstruct()
 {
+	TGuardValue<bool> Initializing(bIsInitializing, true);
 	Super::NativeConstruct();
 
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Settings)
+	{
+		return;
+	}
 
 	// Crosshair
 
-	SetCrosshairLinesGap(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetCrosshairLinesGap(Settings->GetFloatSettingValue(
 		ESettingsType::General,
 		ABasePlayerController::CROSSHAIR_LINES_GAP_SETTING_KEY,
 		ABasePlayerController::DEFAULT_CROSSHAIR_LINES_GAP));
-	SetCrosshairLinesLength(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetCrosshairLinesLength(Settings->GetFloatSettingValue(
 		ESettingsType::General,
 		ABasePlayerController::CROSSHAIR_LINES_LENGTH_SETTING_KEY,
 		ABasePlayerController::DEFAULT_CROSSHAIR_LINES_LENGTH));
-	SetCrosshairLinesThickness(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetCrosshairLinesThickness(Settings->GetFloatSettingValue(
 		ESettingsType::General,
 		ABasePlayerController::CROSSHAIR_LINES_THICKNESS_SETTING_KEY,
 		ABasePlayerController::DEFAULT_CROSSHAIR_LINES_THICKNESS));
-	SetCrosshairInaccuracyScale(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetCrosshairInaccuracyScale(Settings->GetFloatSettingValue(
 		ESettingsType::General,
 		ABasePlayerController::CROSSHAIR_INACCURACY_SCALE_SETTING_KEY,
 		ABasePlayerController::DEFAULT_CROSSHAIR_INACCURACY_SCALE));
@@ -33,19 +41,19 @@ void UGeneralSettingsUI::NativeConstruct()
 
 	// Map and Minimap
 
-	SetMinimapSize(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetMinimapSize(Settings->GetIntSettingValue(
 		ESettingsType::General,
 		ABasePlayerController::MINIMAP_SIZE_SETTING_KEY,
 		ABasePlayerController::DEFAULT_MINIMAP_SIZE));
-	SetMinimapZoom(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetMinimapZoom(Settings->GetFloatSettingValue(
 		ESettingsType::General,
 		ABasePlayerController::MINIMAP_ZOOM_SETTING_KEY,
 		ABasePlayerController::DEFAULT_MINIMAP_ZOOM));
-	SetMinimapIconsScale(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetMinimapIconsScale(Settings->GetFloatSettingValue(
 		ESettingsType::General,
 		ABasePlayerController::MINIMAP_ICONS_SCALE_SETTING_KEY,
 		ABasePlayerController::DEFAULT_MINIMAP_ICONS_SIZE));
-	SetMapIconsScale(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetMapIconsScale(Settings->GetFloatSettingValue(
 		ESettingsType::General,
 		ABasePlayerController::MAP_ICONS_SCALE_SETTING_KEY,
 		ABasePlayerController::DEFAULT_MAP_ICONS_SIZE));
@@ -53,7 +61,7 @@ void UGeneralSettingsUI::NativeConstruct()
 
 	// Other
 
-	SetHideUI((bool) GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetHideUI((bool) Settings->GetIntSettingValue(
 		ESettingsType::General,
 		ABasePlayerController::HIDE_UI_SETTING_KEY,
 		ABasePlayerController::DEFAULT_HIDE_UI));
@@ -78,8 +86,7 @@ void UGeneralSettingsUI::SetCrosshairLinesGap(float Gap)
 	Gap = NormalizeCrosshairLinesGap(Gap);
 	OnCrosshairLinesGapUpdated(Gap);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::General, ABasePlayerController::CROSSHAIR_LINES_GAP_SETTING_KEY, Gap);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::General);
+	ApplyFloatSetting(ESettingsType::General, ABasePlayerController::CROSSHAIR_LINES_GAP_SETTING_KEY, Gap);
 }
 
 float UGeneralSettingsUI::NormalizeCrosshairLinesLength(float Length)
@@ -97,8 +104,7 @@ void UGeneralSettingsUI::SetCrosshairLinesLength(float Length)
 	Length = NormalizeCrosshairLinesLength(Length);
 	OnCrosshairLinesLengthUpdated(Length);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::General, ABasePlayerController::CROSSHAIR_LINES_LENGTH_SETTING_KEY, Length);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::General);
+	ApplyFloatSetting(ESettingsType::General, ABasePlayerController::CROSSHAIR_LINES_LENGTH_SETTING_KEY, Length);
 }
 
 float UGeneralSettingsUI::NormalizeCrosshairLinesThickness(float Thickness)
@@ -116,8 +122,7 @@ void UGeneralSettingsUI::SetCrosshairLinesThickness(float Thickness)
 	Thickness = NormalizeCrosshairLinesThickness(Thickness);
 	OnCrosshairLinesThicknessUpdated(Thickness);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::General, ABasePlayerController::CROSSHAIR_LINES_THICKNESS_SETTING_KEY, Thickness);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::General);
+	ApplyFloatSetting(ESettingsType::General, ABasePlayerController::CROSSHAIR_LINES_THICKNESS_SETTING_KEY, Thickness);
 }
 
 float UGeneralSettingsUI::NormalizeCrosshairInaccuracyScale(float Scale)
@@ -135,8 +140,7 @@ void UGeneralSettingsUI::SetCrosshairInaccuracyScale(float Scale)
 	Scale = NormalizeCrosshairInaccuracyScale(Scale);
 	OnCrosshairInaccuracyScaleUpdated(Scale);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::General, ABasePlayerController::CROSSHAIR_INACCURACY_SCALE_SETTING_KEY, Scale);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::General);
+	ApplyFloatSetting(ESettingsType::General, ABasePlayerController::CROSSHAIR_INACCURACY_SCALE_SETTING_KEY, Scale);
 }
 
 
@@ -158,8 +162,7 @@ void UGeneralSettingsUI::SetMinimapSize(int Size)
 	Size = NormalizeMinimapSize(Size);
 	OnMinimapSizeUpdated(Size);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::General, ABasePlayerController::MINIMAP_SIZE_SETTING_KEY, Size);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::General);
+	ApplyIntSetting(ESettingsType::General, ABasePlayerController::MINIMAP_SIZE_SETTING_KEY, Size);
 }
 
 float UGeneralSettingsUI::NormalizeMinimapZoom(float Zoom)
@@ -177,8 +180,7 @@ void UGeneralSettingsUI::SetMinimapZoom(float Zoom)
 	Zoom = NormalizeMinimapZoom(Zoom);
 	OnMinimapZoomUpdated(Zoom);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::General, ABasePlayerController::MINIMAP_ZOOM_SETTING_KEY, Zoom);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::General);
+	ApplyFloatSetting(ESettingsType::General, ABasePlayerController::MINIMAP_ZOOM_SETTING_KEY, Zoom);
 }
 
 float UGeneralSettingsUI::NormalizeMinimapIconsScale(float Scale)
@@ -196,8 +198,7 @@ void UGeneralSettingsUI::SetMinimapIconsScale(float Scale)
 	Scale = NormalizeMinimapIconsScale(Scale);
 	OnMinimapIconsScaleUpdated(Scale);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::General, ABasePlayerController::MINIMAP_ICONS_SCALE_SETTING_KEY, Scale);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::General);
+	ApplyFloatSetting(ESettingsType::General, ABasePlayerController::MINIMAP_ICONS_SCALE_SETTING_KEY, Scale);
 }
 
 float UGeneralSettingsUI::NormalizeMapIconsScale(float Scale)
@@ -215,14 +216,12 @@ void UGeneralSettingsUI::SetMapIconsScale(float Scale)
 	Scale = NormalizeMapIconsScale(Scale);
 	OnMapIconsScaleUpdated(Scale);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::General, ABasePlayerController::MAP_ICONS_SCALE_SETTING_KEY, Scale);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::General);
+	ApplyFloatSetting(ESettingsType::General, ABasePlayerController::MAP_ICONS_SCALE_SETTING_KEY, Scale);
 }
 
 void UGeneralSettingsUI::SetHideUI(bool HideUI)
 {
 	OnHideUIUpdated(HideUI);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::General, ABasePlayerController::HIDE_UI_SETTING_KEY, HideUI ? 1 : 0);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::General);
+	ApplyIntSetting(ESettingsType::General, ABasePlayerController::HIDE_UI_SETTING_KEY, HideUI ? 1 : 0);
 }

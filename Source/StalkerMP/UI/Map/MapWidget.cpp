@@ -14,29 +14,38 @@
 #include "Components/OverlaySlot.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
+#include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/UserInterfaceSettings.h"
-#include "Engine/RendererSettings.h"
-#include "Engine.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+#include "UnrealClient.h"
 
 void UMapWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Settings || !GetWorld())
+	{
+		return;
+	}
+
 	TArray<AActor*> FoundActors;
 	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ABaseLevelDataActor::StaticClass(), FoundActors);
 
-	if (FoundActors.Num() > 0)
+	if (FoundActors.Num() > 0 && IsValid(FoundActors[0]))
 	{
-		ABaseLevelDataActor* LevelDataActor = (ABaseLevelDataActor*)FoundActors[0];
+		ABaseLevelDataActor* LevelDataActor = CastChecked<ABaseLevelDataActor>(FoundActors[0]);
 
 		SetMaterial(LevelDataActor->MapMaterial, LevelDataActor->MapTextureSize);
 
 		CmPerPixel = LevelDataActor->MapCmPerPixel;
 		TextureSize = LevelDataActor->MapTextureSize;
 		TextureOffset = LevelDataActor->MapTextureOffset;
-		Zoom = LevelDataActor->MapDefaultZoom;
-		SetZoom(Zoom);
+		SetZoom(LevelDataActor->MapDefaultZoom);
 
 		UCanvasPanelSlot* CanvasPanelSlot = UWidgetLayoutLibrary::SlotAsCanvasSlot(this);
 		if (CanvasPanelSlot)
@@ -44,10 +53,10 @@ void UMapWidget::NativeConstruct()
 			CanvasPanelSlot->SetSize(TextureSize);
 		}
 
-		SetIconsScale(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+		SetIconsScale(Settings->GetFloatSettingValue(
 			ESettingsType::General,
 			ABasePlayerController::MAP_ICONS_SCALE_SETTING_KEY,
-			ABasePlayerController::DEFAULT_MINIMAP_ICONS_SIZE));
+			ABasePlayerController::DEFAULT_MAP_ICONS_SIZE));
 	}
 
 	GetWorld()->GetTimerManager().SetTimer(CreatePOIWidgetsTimerHandle, this, &UMapWidget::CreatePOIWidgets, 1, false, 0.0);
@@ -58,14 +67,25 @@ void UMapWidget::NativeConstruct()
 
 void UMapWidget::NativeDestruct()
 {
-	Super::NativeDestruct();
-
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(CreatePOIWidgetsTimerHandle);
+	}
+	for (UMapPOIWidget* POIWidget : POIWidgets)
+	{
+		if (IsValid(POIWidget))
+		{
+			POIWidget->RemoveFromParent();
+		}
+	}
+	POIWidgets.Reset();
 	UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.Remove(OnFloatSettingValueUpdatedDelegate);
+	Super::NativeDestruct();
 }
 
 void UMapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
-	if (PlayerController->GetPawn())
+	if (IsValid(PlayerController) && IsValid(PlayerController->GetPawn()))
 	{
 		FVector PlayerPawnLocation = PlayerController->GetPawn()->GetActorLocation();
 		FVector2D PlayerIconOffset = WorldCoordsToMapCoords(PlayerPawnLocation.X, PlayerPawnLocation.Y);
@@ -76,7 +96,12 @@ void UMapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 
 		for (UMapPOIWidget* POIWidget : POIWidgets)
 		{
-			POIWidget->SetRenderTranslation(WorldCoordsToMapCoords(POIWidget->GetPOILocation().X, POIWidget->GetPOILocation().Y));
+			if (!IsValid(POIWidget))
+			{
+				continue;
+			}
+			const FVector Location = POIWidget->GetPOILocation();
+			POIWidget->SetRenderTranslation(WorldCoordsToMapCoords(Location.X, Location.Y));
 			POIWidget->SetRenderScale(FVector2D(Zoom, Zoom));
 			POIWidget->SetRenderTransformAngle(POIWidget->GetPOIRotationYaw());
 		}
@@ -95,14 +120,15 @@ FReply UMapWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FP
 
 FReply UMapWidget::NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-	if (InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton))
+	if (InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton) && GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
 	{
-		const FVector2D ViewportSize = FVector2D(GEngine->GameViewport->Viewport->GetSizeXY());
-		const float ViewportScale = GetDefault<UUserInterfaceSettings>(UUserInterfaceSettings::StaticClass())->GetDPIScaleBasedOnSize(FIntPoint(ViewportSize.X, ViewportSize.Y));
-		
-		SetOffset(Offset + InMouseEvent.GetCursorDelta() / ViewportScale);
-
-		return UWidgetBlueprintLibrary::Handled().NativeReply;
+		const FIntPoint ViewportSize = GEngine->GameViewport->Viewport->GetSizeXY();
+		const float ViewportScale = GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(ViewportSize);
+		if (ViewportScale > 0)
+		{
+			SetOffset(Offset + InMouseEvent.GetCursorDelta() / ViewportScale);
+			return UWidgetBlueprintLibrary::Handled().NativeReply;
+		}
 	}
 
 	return UWidgetBlueprintLibrary::Unhandled().NativeReply;
@@ -110,26 +136,44 @@ FReply UMapWidget::NativeOnMouseMove(const FGeometry& InGeometry, const FPointer
 
 void UMapWidget::CreatePOIWidgets()
 {
+	UOverlay* Overlay = GetPOIWidgetsOverlay();
+	if (!Overlay || !GetWorld() || Zoom <= 0)
+	{
+		return;
+	}
+
 	TArray<AActor*> FoundActors;
 	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AMapPOIActor::StaticClass(), FoundActors);
 
 	for (AActor* Actor : FoundActors)
 	{
-		AMapPOIActor* MapPOIActor = (AMapPOIActor*)Actor;
+		AMapPOIActor* MapPOIActor = Cast<AMapPOIActor>(Actor);
+		if (!IsValid(MapPOIActor) || !MapPOIActor->POIWidgetClass.Get())
+		{
+			continue;
+		}
 
 		UMapPOIWidget* POIWidget = CreateWidget<UMapPOIWidget>(this, MapPOIActor->POIWidgetClass.Get());
+		if (!IsValid(POIWidget))
+		{
+			continue;
+		}
 		POIWidget->SetPOIActor(MapPOIActor);
 		if (MapPOIActor->MatchBoxSize)
 		{
-			POIWidget->GetImageWidget()->SetBrushSize(WorldCoordsToMapCoords(MapPOIActor->GetActorScale3D().X, MapPOIActor->GetActorScale3D().Y) / Zoom * 200);
+			if (UImage* Image = POIWidget->GetImageWidget())
+			{
+				const FVector Scale = MapPOIActor->GetActorScale3D();
+				Image->SetBrushSize(WorldCoordsToMapCoords(Scale.X, Scale.Y) / Zoom * 200);
+			}
 		}
 
-		GetPOIWidgetsOverlay()->AddChildToOverlay(POIWidget);
-		UOverlaySlot* OverlaySlot = UWidgetLayoutLibrary::SlotAsOverlaySlot(POIWidget);
-		OverlaySlot->SetHorizontalAlignment(EHorizontalAlignment::HAlign_Center);
-		OverlaySlot->SetVerticalAlignment(EVerticalAlignment::VAlign_Center);
-
-		POIWidgets.Add(POIWidget);
+		if (UOverlaySlot* OverlaySlot = Overlay->AddChildToOverlay(POIWidget))
+		{
+			OverlaySlot->SetHorizontalAlignment(EHorizontalAlignment::HAlign_Center);
+			OverlaySlot->SetVerticalAlignment(EVerticalAlignment::VAlign_Center);
+			POIWidgets.Add(POIWidget);
+		}
 	}
 }
 
@@ -140,7 +184,11 @@ void UMapWidget::SetMaterial(UMaterialInterface* MaterialInterface, FVector2D Th
 
 void UMapWidget::SetZoom(float TheZoom)
 {
-	FVector2D NewOffset = Offset * TheZoom / Zoom;
+	if (TheZoom <= 0)
+	{
+		return;
+	}
+	const FVector2D NewOffset = Zoom > 0 ? Offset * TheZoom / Zoom : FVector2D::ZeroVector;
 	Zoom = TheZoom;
 	GetMapImage()->SetRenderScale(FVector2D(Zoom, Zoom));
 	SetOffset(NewOffset);
@@ -195,6 +243,11 @@ void UMapWidget::ZoomOut()
 
 FVector2D UMapWidget::WorldCoordsToMapCoords(float X, float Y)
 {
+	if (CmPerPixel <= 0 || TextureSize.X <= 0 || TextureSize.Y <= 0 || Zoom <= 0)
+	{
+		return FVector2D::ZeroVector;
+	}
+
 	return (FVector2D(X, Y)) * Zoom
 		/ CmPerPixel
 		+ TextureOffset * Zoom;

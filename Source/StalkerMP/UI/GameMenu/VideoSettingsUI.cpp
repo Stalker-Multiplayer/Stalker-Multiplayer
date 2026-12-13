@@ -6,6 +6,8 @@
 #include "StalkerMP/StalkerMPGameInstance.h"
 
 #include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "Templates/UnrealTemplate.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "GameFramework/GameUserSettings.h"
 
@@ -14,7 +16,16 @@
 
 void UVideoSettingsUI::NativeConstruct()
 {
-	GameUserSettings = GetGameInstance<UStalkerMPGameInstance>()->GetEngine()->GetGameUserSettings();
+	TGuardValue<bool> Initializing(bIsInitializing, true);
+	Super::NativeConstruct();
+
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Settings)
+	{
+		return;
+	}
+
+	GameUserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
 
 	TArray<int> FullscreenOptions;
 	FullscreenOptions.Add(0);
@@ -22,12 +33,12 @@ void UVideoSettingsUI::NativeConstruct()
 	FullscreenOptions.Add(2);
 	OnFullscreenModeOptionsUpdated(FullscreenOptions);
 
-	SetFullscreenMode(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetFullscreenMode(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::FULLSCREEN_MODE_SETTING_KEY,
 		ABasePlayerController::DEFAULT_FULLSCREEN_MODE));
 
-	FString ResolutionString = GetGameInstance<UStalkerMPGameInstance>()->GetStringSettingValue(
+	FString ResolutionString = Settings->GetStringSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::SCREEN_RESOLUTION_SETTING_KEY,
 		ABasePlayerController::DEFAULT_SCREEN_RESOLUTION);
@@ -48,79 +59,79 @@ void UVideoSettingsUI::NativeConstruct()
 
 	ApplyScreenSettings();
 
-	SetScreenPercentage(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetScreenPercentage(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::SCREEN_PERCENTAGE_SETTING_KEY,
 		ABasePlayerController::DEFAULT_SCREEN_PERCENTAGE));
 
-	SetBrightness(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetBrightness(Settings->GetFloatSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::BRIGHTNESS_SETTING_KEY,
 		ABasePlayerController::DEFAULT_BRIGHTNESS));
 
-	SetFieldOfView(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetFieldOfView(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY,
 		ABasePlayerController::DEFAULT_FIELD_OF_VIEW));
 
 	FillQualityOptions();
 
-	SetAntialiasingMethod(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetAntialiasingMethod(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::ANTIALIASING_METHOD_SETTING_KEY,
 		ABasePlayerController::DEFAULT_ANTIALIASING_METHOD));
 
-	SetAntialiasingQuality(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetAntialiasingQuality(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::ANTIALIASING_QUALITY_SETTING_KEY,
 		ABasePlayerController::DEFAULT_ANTIALIASING_QUALITY));
 
-	SetEffectsQuality(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetEffectsQuality(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::EFFECTS_QUALITY_SETTING_KEY,
 		ABasePlayerController::DEFAULT_EFFECTS_QUALITY));
 
-	SetPostProcessQuality(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetPostProcessQuality(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::POST_PROCESS_QUALITY_SETTING_KEY,
 		ABasePlayerController::DEFAULT_POST_PROCESS_QUALITY));
 
-	SetShadowQuality(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetShadowQuality(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::SHADOW_QUALITY_SETTING_KEY,
 		ABasePlayerController::DEFAULT_SHADOW_QUALITY));
 
-	SetTextureQuality(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetTextureQuality(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::TEXTURE_QUALITY_SETTING_KEY,
 		ABasePlayerController::DEFAULT_TEXTURE_QUALITY));
 
-	SetAmbientOcclusion(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetAmbientOcclusion(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::AMBIENT_OCCLUSION_SETTING_KEY,
 		ABasePlayerController::DEFAULT_AMBIENT_OCCLUSION) > 0);
 
-	SetBloom(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetBloom(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::BLOOM_SETTING_KEY,
 		ABasePlayerController::DEFAULT_BLOOM) > 0);
 
-	SetParallax((bool) GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetParallax((bool) Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::PARALLAX_SETTING_KEY,
 		ABasePlayerController::DEFAULT_PARALLAX));
 
-	SetFoliageDensity(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetFoliageDensity(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::FOLIAGE_DENSITY_SETTING_KEY,
 		ABasePlayerController::DEFAULT_FOLIAGE_DENSITY));
 
-	SetFoliageDistance(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetFoliageDistance(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::FOLIAGE_DISTANCE_SETTING_KEY,
 		ABasePlayerController::DEFAULT_FOLIAGE_DISTANCE));
 
-	SetShowFPS(GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
+	SetShowFPS(Settings->GetIntSettingValue(
 		ESettingsType::Video,
 		ABasePlayerController::SHOW_FPS_SETTING_KEY,
 		ABasePlayerController::DEFAULT_SHOW_FPS) > 0);
@@ -158,17 +169,27 @@ void UVideoSettingsUI::SetScreenResolution(FIntPoint Resolution)
 
 void UVideoSettingsUI::ApplyScreenSettings()
 {
-	if (!GetWorld()->IsPlayInEditor())
+	if (GameUserSettings && GetWorld() && !GetWorld()->IsPlayInEditor())
 	{
 		GameUserSettings->RequestResolutionChange(CurrentResolution.X, CurrentResolution.Y, EWindowMode::ConvertIntToWindowMode(CurrentWindowMode), true);
 		GameUserSettings->ConfirmVideoMode();
 		GameUserSettings->SetFullscreenMode(GameUserSettings->GetLastConfirmedFullscreenMode());
-		GameUserSettings->SaveSettings();
+		if (!bIsInitializing)
+		{
+			GameUserSettings->SaveSettings();
+		}
 	}
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::FULLSCREEN_MODE_SETTING_KEY, CurrentWindowMode);
-	GetGameInstance<UStalkerMPGameInstance>()->PutStringSettingValue(ESettingsType::Video, ABasePlayerController::SCREEN_RESOLUTION_SETTING_KEY,
-		FString::SanitizeFloat(CurrentResolution.X) + "x" + FString::SanitizeFloat(CurrentResolution.Y));
+	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Settings->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::FULLSCREEN_MODE_SETTING_KEY, CurrentWindowMode);
+		Settings->PutStringSettingValue(ESettingsType::Video, ABasePlayerController::SCREEN_RESOLUTION_SETTING_KEY,
+			FString::FromInt(CurrentResolution.X) + TEXT("x") + FString::FromInt(CurrentResolution.Y));
+		if (!bIsInitializing)
+		{
+			Settings->SaveSettings(ESettingsType::Video);
+		}
+	}
 }
 
 
@@ -209,8 +230,7 @@ void UVideoSettingsUI::SetScreenPercentage(int ScreenPercentage)
 	ScreenPercentage = ClampIntValue(ScreenPercentage, 50, 100);
 	OnScreenPercentageUpdated(ScreenPercentage);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::SCREEN_PERCENTAGE_SETTING_KEY, ScreenPercentage);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::SCREEN_PERCENTAGE_SETTING_KEY, ScreenPercentage);
 }
 
 void UVideoSettingsUI::SetBrightness(float Brightness)
@@ -218,8 +238,7 @@ void UVideoSettingsUI::SetBrightness(float Brightness)
 	Brightness = ClampFloatValue(Brightness, 0.5f, 5.0f);
 	OnBrightnessUpdated(Brightness);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::Video, ABasePlayerController::BRIGHTNESS_SETTING_KEY, Brightness);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyFloatSetting(ESettingsType::Video, ABasePlayerController::BRIGHTNESS_SETTING_KEY, Brightness);
 }
 
 void UVideoSettingsUI::SetFieldOfView(int FieldOfView)
@@ -227,8 +246,7 @@ void UVideoSettingsUI::SetFieldOfView(int FieldOfView)
 	FieldOfView = ClampIntValue(FieldOfView, 60, 120);
 	OnFieldOfViewUpdated(FieldOfView);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY, FieldOfView);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY, FieldOfView);
 }
 
 void UVideoSettingsUI::SetAntialiasingMethod(int AntialiasingMethod)
@@ -236,8 +254,7 @@ void UVideoSettingsUI::SetAntialiasingMethod(int AntialiasingMethod)
 	AntialiasingMethod = ClampIntValue(AntialiasingMethod, 0, 2);
 	OnAntialiasingMethodUpdated(AntialiasingMethod);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::ANTIALIASING_METHOD_SETTING_KEY, AntialiasingMethod);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::ANTIALIASING_METHOD_SETTING_KEY, AntialiasingMethod);
 }
 
 void UVideoSettingsUI::SetAntialiasingQuality(int AntialiasingQuality)
@@ -245,8 +262,7 @@ void UVideoSettingsUI::SetAntialiasingQuality(int AntialiasingQuality)
 	AntialiasingQuality = ClampIntValue(AntialiasingQuality, 1, 4);
 	OnAntialiasingQualityUpdated(AntialiasingQuality);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::ANTIALIASING_QUALITY_SETTING_KEY, AntialiasingQuality);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::ANTIALIASING_QUALITY_SETTING_KEY, AntialiasingQuality);
 }
 
 void UVideoSettingsUI::SetEffectsQuality(int EffectsQuality)
@@ -254,8 +270,7 @@ void UVideoSettingsUI::SetEffectsQuality(int EffectsQuality)
 	EffectsQuality = ClampIntValue(EffectsQuality, 0, 4);
 	OnEffectsQualityUpdated(EffectsQuality);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::EFFECTS_QUALITY_SETTING_KEY, EffectsQuality);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::EFFECTS_QUALITY_SETTING_KEY, EffectsQuality);
 }
 
 void UVideoSettingsUI::SetPostProcessQuality(int PostProcessQuality)
@@ -263,8 +278,7 @@ void UVideoSettingsUI::SetPostProcessQuality(int PostProcessQuality)
 	PostProcessQuality = ClampIntValue(PostProcessQuality, 0, 4);
 	OnPostProcessQualityUpdated(PostProcessQuality);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::POST_PROCESS_QUALITY_SETTING_KEY, PostProcessQuality);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::POST_PROCESS_QUALITY_SETTING_KEY, PostProcessQuality);
 }
 
 void UVideoSettingsUI::SetShadowQuality(int ShadowQuality)
@@ -272,8 +286,7 @@ void UVideoSettingsUI::SetShadowQuality(int ShadowQuality)
 	ShadowQuality = ClampIntValue(ShadowQuality, 0, 4);
 	OnShadowQualityUpdated(ShadowQuality);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::SHADOW_QUALITY_SETTING_KEY, ShadowQuality);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::SHADOW_QUALITY_SETTING_KEY, ShadowQuality);
 }
 
 void UVideoSettingsUI::SetTextureQuality(int TextureQuality)
@@ -281,32 +294,28 @@ void UVideoSettingsUI::SetTextureQuality(int TextureQuality)
 	TextureQuality = ClampIntValue(TextureQuality, 0, 4);
 	OnTextureQualityUpdated(TextureQuality);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::TEXTURE_QUALITY_SETTING_KEY, TextureQuality);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::TEXTURE_QUALITY_SETTING_KEY, TextureQuality);
 }
 
 void UVideoSettingsUI::SetAmbientOcclusion(bool AmbientOcclusion)
 {
 	OnAmbientOcclusionUpdated(AmbientOcclusion);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::AMBIENT_OCCLUSION_SETTING_KEY, AmbientOcclusion);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::AMBIENT_OCCLUSION_SETTING_KEY, AmbientOcclusion);
 }
 
 void UVideoSettingsUI::SetBloom(bool Bloom)
 {
 	OnBloomUpdated(Bloom);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::BLOOM_SETTING_KEY, Bloom);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::BLOOM_SETTING_KEY, Bloom);
 }
 
 void UVideoSettingsUI::SetParallax(bool Parallax)
 {
 	OnParallaxUpdated(Parallax);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::PARALLAX_SETTING_KEY, Parallax);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::PARALLAX_SETTING_KEY, Parallax);
 }
 
 void UVideoSettingsUI::SetFoliageDensity(int FoliageDensity)
@@ -314,8 +323,7 @@ void UVideoSettingsUI::SetFoliageDensity(int FoliageDensity)
 	FoliageDensity = ClampIntValue(FoliageDensity, 0, 4);
 	OnFoliageDensityUpdated(FoliageDensity);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::FOLIAGE_DENSITY_SETTING_KEY, FoliageDensity);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::FOLIAGE_DENSITY_SETTING_KEY, FoliageDensity);
 }
 
 void UVideoSettingsUI::SetFoliageDistance(int FoliageDistance)
@@ -323,14 +331,12 @@ void UVideoSettingsUI::SetFoliageDistance(int FoliageDistance)
 	FoliageDistance = ClampIntValue(FoliageDistance, 0, 4);
 	OnFoliageDistanceUpdated(FoliageDistance);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::FOLIAGE_DISTANCE_SETTING_KEY, FoliageDistance);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::FOLIAGE_DISTANCE_SETTING_KEY, FoliageDistance);
 }
 
 void UVideoSettingsUI::SetShowFPS(bool ShowFPS)
 {
 	OnShowFPSUpdated(ShowFPS);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::SHOW_FPS_SETTING_KEY, ShowFPS ? 1 : 0);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Video);
+	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::SHOW_FPS_SETTING_KEY, ShowFPS ? 1 : 0);
 }

@@ -5,18 +5,28 @@
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
+#include "GameFramework/InputSettings.h"
+#include "GameFramework/PlayerInput.h"
+#include "Templates/UnrealTemplate.h"
+
 
 void UControlsSettingsUI::NativeConstruct()
 {
+	TGuardValue<bool> Initializing(bIsInitializing, true);
+	TGuardValue<bool> SettingKeys(IsBusySettingKeys, true);
 	Super::NativeConstruct();
 
-	IsBusySettingKeys = true;
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Settings)
+	{
+		return;
+	}
 
-	SetHorizontalSensitivity(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetHorizontalSensitivity(Settings->GetFloatSettingValue(
 		ESettingsType::Controls,
 		ABasePlayerController::HORIZONTAL_SENSITIVITY_SETTING_KEY,
 		ABasePlayerController::DEFAULT_HORIZONTAL_SENSITIVITY));
-	SetVerticalSensitivity(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetVerticalSensitivity(Settings->GetFloatSettingValue(
 		ESettingsType::Controls,
 		ABasePlayerController::VERTICAL_SENSITIVITY_SETTING_KEY,
 		ABasePlayerController::DEFAULT_VERTICAL_SENSITIVITY));
@@ -49,7 +59,8 @@ void UControlsSettingsUI::NativeConstruct()
 	ReadAndApplyKeySetting(EPlayerAction::UseAction);
 	ReadAndApplyKeySetting(EPlayerAction::ToggleMap);
 
-	IsBusySettingKeys = false;
+	// Rebuild the controller's mappings once, without flushing Input.ini.
+	UInputSettings::GetInputSettings()->ForceRebuildKeymaps();
 }
 
 FString UControlsSettingsUI::PlayerActionToConfigName(EPlayerAction PlayerAction, bool IsSecondary)
@@ -229,22 +240,25 @@ void UControlsSettingsUI::SetHorizontalSensitivity(float Sensitivity)
 {
 	OnHorizontalSensitivityUpdated(Sensitivity);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::Controls, ABasePlayerController::HORIZONTAL_SENSITIVITY_SETTING_KEY, Sensitivity);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Controls);
+	ApplyFloatSetting(ESettingsType::Controls, ABasePlayerController::HORIZONTAL_SENSITIVITY_SETTING_KEY, Sensitivity);
 }
 
 void UControlsSettingsUI::SetVerticalSensitivity(float Sensitivity)
 {
 	OnVerticalSensitivityUpdated(Sensitivity);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::Controls, ABasePlayerController::VERTICAL_SENSITIVITY_SETTING_KEY, Sensitivity);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Controls);
+	ApplyFloatSetting(ESettingsType::Controls, ABasePlayerController::VERTICAL_SENSITIVITY_SETTING_KEY, Sensitivity);
 }
 
 void UControlsSettingsUI::ReadAndApplyKeySetting(EPlayerAction PlayerAction)
 {
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Settings)
+	{
+		return;
+	}
 
-	FString KeyConfigValue = GetGameInstance<UStalkerMPGameInstance>()->GetStringSettingValue(
+	FString KeyConfigValue = Settings->GetStringSettingValue(
 		ESettingsType::Controls,
 		PlayerActionToConfigName(PlayerAction, false),
 		DefaultPlayerActionKey(PlayerAction, false));
@@ -259,7 +273,7 @@ void UControlsSettingsUI::ReadAndApplyKeySetting(EPlayerAction PlayerAction)
 	KeyConfigValue.Split(",", &WithAlt, &WithCmd);
 	FInputChord InputChord_primary(FKey(*KeyName), WithShift.ToBool(), WithCtrl.ToBool(), WithAlt.ToBool(), WithCmd.ToBool());
 
-	FString KeyConfigValue2 = GetGameInstance<UStalkerMPGameInstance>()->GetStringSettingValue(
+	FString KeyConfigValue2 = Settings->GetStringSettingValue(
 		ESettingsType::Controls,
 		PlayerActionToConfigName(PlayerAction, true),
 		DefaultPlayerActionKey(PlayerAction, true));
@@ -279,6 +293,12 @@ void UControlsSettingsUI::ReadAndApplyKeySetting(EPlayerAction PlayerAction)
 
 void UControlsSettingsUI::SetKeyBinding(EPlayerAction PlayerAction, FInputChord InputChord_primary, FInputChord InputChord_secondary)
 {
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Settings || (!bIsInitializing && !IsValid(PlayerController)))
+	{
+		return;
+	}
+
 	if (InputChord_primary.Key == InputChord_secondary.Key)
 	{
 		InputChord_secondary = FInputChord();
@@ -287,23 +307,59 @@ void UControlsSettingsUI::SetKeyBinding(EPlayerAction PlayerAction, FInputChord 
 	TArray<FName> ActionNames;
 	PlayerActionToActionNames(PlayerAction, ActionNames);
 
-	for (int i = 0; i < ActionNames.Num(); i++)
-	{
-		FName ActionName = ActionNames[i];
-
-		PlayerController->SetKeyActionBinding(ActionName, InputChord_primary, InputChord_secondary);
-	}
-
 	TArray<FName> AxisNames;
 	TArray<int> AxisValues;
 	PlayerActionToAxisNames(PlayerAction, AxisNames, AxisValues);
 
-	for (int i = 0; i < AxisNames.Num(); i++)
+	// Controller setters persist each edit. Batch the initial mappings in memory.
+	if (bIsInitializing)
 	{
-		FName ActionName = AxisNames[i];
-		int AxisValue = AxisValues[i];
-
-		PlayerController->SetKeyAxisBinding(ActionName, AxisValue, InputChord_primary, InputChord_secondary);
+		UInputSettings* InputSettings = UInputSettings::GetInputSettings();
+		for (FName Name : ActionNames)
+		{
+			TArray<FInputActionKeyMapping> Existing;
+			InputSettings->GetActionMappingByName(Name, Existing);
+			for (const FInputActionKeyMapping& Mapping : Existing)
+			{
+				InputSettings->RemoveActionMapping(Mapping, false);
+			}
+			for (const FInputChord& Chord : { InputChord_primary, InputChord_secondary })
+			{
+				if (Chord.Key != EKeys::Invalid)
+				{
+					FInputActionKeyMapping Mapping(Name, Chord.Key, Chord.bShift, Chord.bCtrl, Chord.bAlt, Chord.bCmd);
+					InputSettings->AddActionMapping(Mapping, false);
+				}
+			}
+		}
+		for (int32 Index = 0; Index < AxisNames.Num(); ++Index)
+		{
+			TArray<FInputAxisKeyMapping> Existing;
+			InputSettings->GetAxisMappingByName(AxisNames[Index], Existing);
+			for (const FInputAxisKeyMapping& Mapping : Existing)
+			{
+				InputSettings->RemoveAxisMapping(Mapping, false);
+			}
+			for (const FInputChord& Chord : { InputChord_primary, InputChord_secondary })
+			{
+				if (Chord.Key != EKeys::Invalid)
+				{
+					FInputAxisKeyMapping Mapping(AxisNames[Index], Chord.Key, AxisValues[Index]);
+					InputSettings->AddAxisMapping(Mapping, false);
+				}
+			}
+		}
+	}
+	else
+	{
+		for (FName Name : ActionNames)
+		{
+			PlayerController->SetKeyActionBinding(Name, InputChord_primary, InputChord_secondary);
+		}
+		for (int32 Index = 0; Index < AxisNames.Num(); ++Index)
+		{
+			PlayerController->SetKeyAxisBinding(AxisNames[Index], AxisValues[Index], InputChord_primary, InputChord_secondary);
+		}
 	}
 
 	FString ConfigName = PlayerActionToConfigName(PlayerAction, false);
@@ -312,7 +368,7 @@ void UControlsSettingsUI::SetKeyBinding(EPlayerAction PlayerAction, FInputChord 
 		+ "," + (InputChord_primary.bCtrl ? "True" : "False")
 		+ "," + (InputChord_primary.bAlt ? "True" : "False")
 		+ "," + (InputChord_primary.bCmd ? "True" : "False");
-	GetGameInstance<UStalkerMPGameInstance>()->PutStringSettingValue(ESettingsType::Controls, ConfigName, ValueToSave);
+	Settings->PutStringSettingValue(ESettingsType::Controls, ConfigName, ValueToSave);
 
 	ConfigName = PlayerActionToConfigName(PlayerAction, true);
 	ValueToSave = InputChord_secondary.Key.GetFName().ToString()
@@ -320,9 +376,12 @@ void UControlsSettingsUI::SetKeyBinding(EPlayerAction PlayerAction, FInputChord 
 		+ "," + (InputChord_secondary.bCtrl ? "True" : "False")
 		+ "," + (InputChord_secondary.bAlt ? "True" : "False")
 		+ "," + (InputChord_secondary.bCmd ? "True" : "False");
-	GetGameInstance<UStalkerMPGameInstance>()->PutStringSettingValue(ESettingsType::Controls, ConfigName, ValueToSave);
+	Settings->PutStringSettingValue(ESettingsType::Controls, ConfigName, ValueToSave);
 
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Controls);
+	if (!bIsInitializing)
+	{
+		Settings->SaveSettings(ESettingsType::Controls);
+	}
 
 	OnKeySet(PlayerAction, InputChord_primary, InputChord_secondary);
 }

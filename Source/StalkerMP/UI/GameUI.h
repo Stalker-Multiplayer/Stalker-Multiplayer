@@ -8,6 +8,7 @@
 
 #include "GameUI.generated.h"
 
+class ABasePlayerController;
 class UCanvasPanel;
 class UMinimapWidget;
 class UMapWidget;
@@ -58,6 +59,8 @@ protected:
 
 
 public:
+
+	virtual void NativeDestruct() override;
 
 	UFUNCTION(BlueprintCallable)
 		void SetPlayerController(ABasePlayerController* ThePlayerController);

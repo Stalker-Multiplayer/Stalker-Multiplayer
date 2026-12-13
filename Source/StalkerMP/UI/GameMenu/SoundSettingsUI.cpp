@@ -5,19 +5,28 @@
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
+#include "Templates/UnrealTemplate.h"
+
 void USoundSettingsUI::NativeConstruct()
 {
+	TGuardValue<bool> Initializing(bIsInitializing, true);
 	Super::NativeConstruct();
 
-	SetMasterVolume(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Settings)
+	{
+		return;
+	}
+
+	SetMasterVolume(Settings->GetFloatSettingValue(
 		ESettingsType::Sound,
 		ABasePlayerController::MASTER_VOLUME_SETTING_KEY,
 		ABasePlayerController::DEFAULT_MASTER_VOLUME));
-	SetGameVolume(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetGameVolume(Settings->GetFloatSettingValue(
 		ESettingsType::Sound,
 		ABasePlayerController::GAME_VOLUME_SETTING_KEY,
 		ABasePlayerController::DEFAULT_GAME_VOLUME));
-	SetMusicVolume(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
+	SetMusicVolume(Settings->GetFloatSettingValue(
 		ESettingsType::Sound,
 		ABasePlayerController::MUSIC_VOLUME_SETTING_KEY,
 		ABasePlayerController::DEFAULT_MUSIC_VOLUME));
@@ -28,8 +37,7 @@ void USoundSettingsUI::SetMasterVolume(float Volume)
 	Volume = NormalizeVolume(Volume);
 	OnMasterVolumeUpdated(Volume);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::Sound, ABasePlayerController::MASTER_VOLUME_SETTING_KEY, Volume);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Sound);
+	ApplyFloatSetting(ESettingsType::Sound, ABasePlayerController::MASTER_VOLUME_SETTING_KEY, Volume);
 }
 
 void USoundSettingsUI::SetGameVolume(float Volume)
@@ -37,8 +45,7 @@ void USoundSettingsUI::SetGameVolume(float Volume)
 	Volume = NormalizeVolume(Volume);
 	OnGameVolumeUpdated(Volume);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::Sound, ABasePlayerController::GAME_VOLUME_SETTING_KEY, Volume);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Sound);
+	ApplyFloatSetting(ESettingsType::Sound, ABasePlayerController::GAME_VOLUME_SETTING_KEY, Volume);
 }
 
 void USoundSettingsUI::SetMusicVolume(float Volume)
@@ -46,8 +53,7 @@ void USoundSettingsUI::SetMusicVolume(float Volume)
 	Volume = NormalizeVolume(Volume);
 	OnMusicVolumeUpdated(Volume);
 
-	GetGameInstance<UStalkerMPGameInstance>()->PutFloatSettingValue(ESettingsType::Sound, ABasePlayerController::MUSIC_VOLUME_SETTING_KEY, Volume);
-	GetGameInstance<UStalkerMPGameInstance>()->SaveSettings(ESettingsType::Sound);
+	ApplyFloatSetting(ESettingsType::Sound, ABasePlayerController::MUSIC_VOLUME_SETTING_KEY, Volume);
 }
 
 float USoundSettingsUI::NormalizeVolume(float Volume)
