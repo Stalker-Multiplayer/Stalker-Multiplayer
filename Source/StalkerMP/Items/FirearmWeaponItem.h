@@ -176,7 +176,7 @@ protected:
 		float AimVerticalRecoilStrength = -2.0;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Accuracy")
-		float HorizontalRecoilStrength = 0.3;
+		float HorizontalRecoilStrength = 0.3f;
 
 
 	// Effects

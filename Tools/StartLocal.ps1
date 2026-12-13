@@ -10,7 +10,7 @@ if ($args[$i] -in 'Develop', 'Zaton') {
 if ($args[$i] -eq 'Zone') { $i++ } # Older local launch shortcuts
 if ($args[$i] -match '^\d+$') { $clients = [int]$args[$i++] }
 if ($clients -lt 1 -or $clients -gt 2 -or ($i -lt $args.Count -and $args[$i] -notlike '-*')) {
-    throw 'Usage: StartLocal.bat [Develop|Zaton] [1|2] [-NoDevTools] [UE4 client options]'
+    throw 'Usage: StartLocal.bat [Develop|Zaton] [1|2] [-NoDevTools] [UE client options]'
 }
 $options = @($args | Select-Object -Skip $i)
 if ($options -match '^-(abslog|log|server|port|queryport)(=|$)') {

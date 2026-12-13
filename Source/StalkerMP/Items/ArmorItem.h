@@ -44,7 +44,7 @@ protected:
 		USkeletalMesh* FirstPersonMesh;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		float BulletDamageReduction = 0.99;
+		float BulletDamageReduction = 0.99f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		bool IncludesHelmet = false;

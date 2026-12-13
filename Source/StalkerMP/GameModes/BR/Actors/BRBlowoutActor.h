@@ -104,7 +104,7 @@ protected:
 		FString BlowoutDayWeatherName = "blowout_day";
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-		float BlowoutPrepareScale = 0.15;
+		float BlowoutPrepareScale = 0.15f;
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------

@@ -31,7 +31,7 @@ AItemSpawner::AItemSpawner()
 	SpawnBox->SetEnableGravity(false);
 	SpawnBox->bApplyImpulseOnDamage = false;
 	SpawnBox->SetCanEverAffectNavigation(false);
-	SpawnBox->AreaClass = nullptr;
+	SpawnBox->SetAreaClassOverride(nullptr);
 
 #if WITH_EDITORONLY_DATA
 	SpawnBox->bVisualizeComponent = true;

@@ -11,12 +11,13 @@
 #include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/SMPFunctions.h"
 
-#include "Runtime/Engine/Classes/Kismet/KismetMathLibrary.h"
-#include "Engine/Public/TimerManager.h"
+#include "Kismet/KismetMathLibrary.h"
+#include "TimerManager.h"
 #include "Components/BoxComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/World.h"
+#include "Engine/DamageEvents.h"
 #include "EngineUtils.h"
 
 const FString ABRBlowoutActor::BLOWOUT_STAGE_AMOUNT_SETTING_KEY = "BR_{Map}_BlowoutStageAmount";
@@ -34,7 +35,7 @@ ABRBlowoutActor::ABRBlowoutActor()
 	PrimaryActorTick.bStartWithTickEnabled = false;
 	PrimaryActorTick.bAllowTickOnDedicatedServer = false;
 	bReplicates = true;
-	NetCullDistanceSquared = 40000000000.0;
+	SetNetCullDistanceSquared(40000000000.0f);
 
 	SpawnBox = CreateDefaultSubobject<UBoxComponent>(TEXT("SpawnBox"));
 	SpawnBox->SetMobility(EComponentMobility::Static);
@@ -45,7 +46,7 @@ ABRBlowoutActor::ABRBlowoutActor()
 	SpawnBox->SetEnableGravity(false);
 	SpawnBox->bApplyImpulseOnDamage = false;
 	SpawnBox->SetCanEverAffectNavigation(false);
-	SpawnBox->AreaClass = nullptr;
+	SpawnBox->SetAreaClassOverride(nullptr);
 
 #if WITH_EDITORONLY_DATA
 	SpawnBox->bVisualizeComponent = true;

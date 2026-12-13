@@ -23,7 +23,7 @@ void AWorldAmbientSound::BeginPlay()
 {
 	Super::BeginPlay();
 
-	AudioComponent->AdjustVolume(0.01, 0, EAudioFaderCurve::Logarithmic);
+	AudioComponent->AdjustVolume(0.01f, 0, EAudioFaderCurve::Logarithmic);
 }
 
 void AWorldAmbientSound::Update(float NewVolume, float FadeTime)
@@ -42,7 +42,7 @@ void AWorldAmbientSound::Update(float NewVolume, float FadeTime)
 		if (NewVolume > 0 && !AudioComponent->IsActive())
 		{
 			AudioComponent->SetActive(true);
-			AudioComponent->AdjustVolume(0, 0.01, EAudioFaderCurve::Logarithmic);
+			AudioComponent->AdjustVolume(0, 0.01f, EAudioFaderCurve::Logarithmic);
 		}
 		if (NewVolume != Volume)
 		{

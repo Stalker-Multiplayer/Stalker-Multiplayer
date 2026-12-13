@@ -13,9 +13,10 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "Engine/DamageEvents.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/GameplayStatics.h"
-#include "Engine/Public/TimerManager.h"
+#include "TimerManager.h"
 
 
 
@@ -182,7 +183,7 @@ bool ABaseWeaponItem::RegisterAttack(const TArray<int>& AttackIds, int MaxCount)
 	const int Excess = server_attackIds.Num() + AttackIds.Num() - MaxPendingAttacks;
 	if (Excess > 0)
 	{
-		server_attackIds.RemoveAt(0, Excess, false);
+		server_attackIds.RemoveAt(0, Excess, EAllowShrinking::No);
 	}
 	server_attackIds.Append(AttackIds);
 	return true;

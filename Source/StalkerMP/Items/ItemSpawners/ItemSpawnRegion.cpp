@@ -5,7 +5,7 @@
 #include "StalkerMP/Items/ItemSpawners/ItemSpawner.h"
 
 #include "Components/BoxComponent.h"
-#include "Runtime/Engine/Classes/Kismet/KismetMathLibrary.h"
+#include "Kismet/KismetMathLibrary.h"
 #include "EngineUtils.h"
 
 
@@ -29,7 +29,7 @@ AItemSpawnRegion::AItemSpawnRegion()
 	SpawnBox->SetEnableGravity(false);
 	SpawnBox->bApplyImpulseOnDamage = false;
 	SpawnBox->SetCanEverAffectNavigation(false);
-	SpawnBox->AreaClass = nullptr;
+	SpawnBox->SetAreaClassOverride(nullptr);
 
 #if WITH_EDITORONLY_DATA
 	SpawnBox->bVisualizeComponent = true;

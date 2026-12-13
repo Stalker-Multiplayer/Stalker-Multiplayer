@@ -17,7 +17,7 @@ ABRSafeZoneActor::ABRSafeZoneActor()
 	PrimaryActorTick.bStartWithTickEnabled = false;
 	PrimaryActorTick.bAllowTickOnDedicatedServer = false;
 	bReplicates = true;
-	NetCullDistanceSquared = 40000000000.0;
+	SetNetCullDistanceSquared(40000000000.0f);
 
 	StaticMeshOutside = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StaticMeshOutside"));
 	StaticMeshOutside->SetCollisionProfileName("NoCollision");

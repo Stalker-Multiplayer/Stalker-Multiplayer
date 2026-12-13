@@ -16,7 +16,7 @@
 
 ABaseItem::ABaseItem()
 {
-	NetCullDistanceSquared = 2500000000.0;
+	SetNetCullDistanceSquared(2500000000.0f);
 
 	PrimaryActorTick.bCanEverTick = false;
 	PrimaryActorTick.bStartWithTickEnabled = false;

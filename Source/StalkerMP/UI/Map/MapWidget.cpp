@@ -164,7 +164,7 @@ void UMapWidget::CreatePOIWidgets()
 			if (UImage* Image = POIWidget->GetImageWidget())
 			{
 				const FVector Scale = MapPOIActor->GetActorScale3D();
-				Image->SetBrushSize(WorldCoordsToMapCoords(Scale.X, Scale.Y) / Zoom * 200);
+				Image->SetDesiredSizeOverride(WorldCoordsToMapCoords(Scale.X, Scale.Y) / Zoom * 200);
 			}
 		}
 

@@ -50,11 +50,11 @@ public:
 		FLinearColor SkyColor = FLinearColor(1.0, 1.0, 1.0, 1.0);
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-		float FogDensity = 0.01;
+		float FogDensity = 0.01f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 		float FogHeightFalloff = 0.5;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-		FLinearColor FogColor = FLinearColor(0.60, 0.73, 1.00, 1.00);
+		FLinearColor FogColor = FLinearColor(0.60f, 0.73f, 1.00f, 1.00f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 		float Wetness = 0.0;
@@ -62,7 +62,7 @@ public:
 		float WindIntensity = 15.0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-		FLinearColor RainColor = FLinearColor(0.68, 0.64, 0.60, 1.00);
+		FLinearColor RainColor = FLinearColor(0.68f, 0.64f, 0.60f, 1.00f);
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 		int RainIntensity = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
@@ -138,16 +138,16 @@ public:
 		int StartTime = -1;
 
 	UPROPERTY()
-		int Seed;
+		int Seed = 0;
 
 	UPROPERTY()
 		FTimecode FinalTime;
 
 	UPROPERTY()
-		int SecondsForChange;
+		int SecondsForChange = 0;
 
 	UPROPERTY()
-		bool ForceNextDay;
+		bool ForceNextDay = false;
 
 	UPROPERTY()
 		TArray<FString> AllowedWeathers;
@@ -162,7 +162,7 @@ struct FOverrideWeatherNormalData
 public:
 
 	UPROPERTY()
-		int Seed;
+		int Seed = 0;
 	
 	UPROPERTY()
 		TArray<FString> BetweenWeatherTypes;
@@ -177,7 +177,7 @@ public:
 		FTimecode EndTime;
 	
 	UPROPERTY()
-		bool KeepSunMovement;
+		bool KeepSunMovement = false;
 
 };
 
@@ -189,7 +189,7 @@ struct FOverrideWeatherSpecialData
 public:
 
 	UPROPERTY()
-		int Seed;
+		int Seed = 0;
 	
 	UPROPERTY()
 		FString WeatherType;

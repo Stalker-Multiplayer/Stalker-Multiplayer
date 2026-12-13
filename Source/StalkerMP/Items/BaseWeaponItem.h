@@ -100,10 +100,10 @@ protected:
 		float HeadDamageScale = 2.5;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Firing")
-		float ArmDamageScale = 0.4;
+		float ArmDamageScale = 0.4f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Firing")
-		float LegDamageScale = 0.7;
+		float LegDamageScale = 0.7f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		float Handling = 1;

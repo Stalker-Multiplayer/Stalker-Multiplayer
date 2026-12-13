@@ -8,8 +8,8 @@
 #include "StalkerMP/Items/HUD/ItemDragWidget.h"
 #include "StalkerMP/Items/InventoryComponent.h"
 
-#include "Runtime/UMG/Public/Blueprint/WidgetLayoutLibrary.h"
-#include "Runtime/UMG/Public/Components/CanvasPanelSlot.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "Components/CanvasPanelSlot.h"
 #include "Blueprint/DragDropOperation.h"
 #include "Components/CanvasPanel.h"
 

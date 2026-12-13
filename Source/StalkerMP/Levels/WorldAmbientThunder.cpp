@@ -17,7 +17,7 @@ AWorldAmbientThunder::AWorldAmbientThunder()
 	PrimaryActorTick.bCanEverTick = false;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 	bReplicates = true;
-	NetCullDistanceSquared = 40000000000.0;
+	SetNetCullDistanceSquared(40000000000.0f);
 
 	DefaultComponent = CreateDefaultSubobject<USceneComponent>(TEXT("DefaultComponent"));
 	DefaultComponent->SetMobility(EComponentMobility::Static);
@@ -35,7 +35,7 @@ AWorldAmbientThunder::AWorldAmbientThunder()
 	LightComponent->bEnableLightShaftBloom = true;
 	LightComponent->Intensity = 0;
 	LightComponent->SetVisibility(false);
-	LightComponent->BloomScale = 0.025;
+	LightComponent->BloomScale = 0.025f;
 	LightComponent->BloomMaxBrightness = 10;
 	LightComponent->bUseRayTracedDistanceFieldShadows = true;
 	LightComponent->DistanceFieldShadowDistance = 200000;

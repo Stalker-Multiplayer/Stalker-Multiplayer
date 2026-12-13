@@ -7,12 +7,10 @@ public class StalkerMPTarget : TargetRules
 {
 	public StalkerMPTarget(TargetInfo Target) : base(Target)
     {
-        DefaultBuildSettings = BuildSettingsVersion.V2;
+        DefaultBuildSettings = BuildSettingsVersion.V7;
+        IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
 
         Type = TargetType.Game;
 		ExtraModuleNames.Add("StalkerMP");
-
-        bUsesSteam = true;
-        //bUseUnityBuild = false;
     }
 }

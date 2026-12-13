@@ -16,12 +16,12 @@ $run = Join-Path $root ("Saved\Logs\Local-{0}-{1}" -f (Get-Date -Format yyyyMMdd
 New-Item -ItemType Directory -Path $run | Out-Null
 Write-Host "Session logs: $run"
 
-# FindUE427.bat sets UE427_ROOT for both entry points.
-$editor = Join-Path $env:UE427_ROOT 'Engine\Binaries\Win64\UE4Editor.exe'
+# FindUE58.bat sets UE58_ROOT for both entry points.
+$editor = Join-Path $env:UE58_ROOT 'Engine\Binaries\Win64\UnrealEditor.exe'
 $port = 7778
 $queryPort = 27017
 if ($SmokeTest) {
-    $editor = Join-Path $env:UE427_ROOT 'Engine\Binaries\Win64\UE4Editor-Cmd.exe'
+    $editor = Join-Path $env:UE58_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
     $port = 17778
     $queryPort = 37017
 }
@@ -67,7 +67,11 @@ function Wait-LocalEvent($Instance, [string]$Pattern, [int]$Occurrences = 1) {
             throw "$($Instance.Name) exited with code $($Instance.Process.ExitCode). See $($Instance.Log)"
         }
         if (Test-Path -LiteralPath $Instance.Log) {
-            $log = Get-Content -LiteralPath $Instance.Log -Raw
+            $log = Get-Content -LiteralPath $Instance.Log -Raw -ErrorAction SilentlyContinue
+            if ([string]::IsNullOrEmpty($log)) {
+                Start-Sleep -Milliseconds 300
+                continue
+            }
             if ($log -match 'Fatal error:|Ensure condition failed:|LogNet: Error:|LogScript: Warning: Accessed None|LogStalkerSettings: Warning: Cannot read server config|LogStalkerPlayer: Warning: Failed to spawn') {
                 throw "$($Instance.Name) reported '$($Matches[0])'. See $($Instance.Log)"
             }
@@ -93,7 +97,7 @@ try {
     Wait-LocalEvent $server 'Zone ready lootSpots=[1-9]\d* players=0'
     # Travel rebinds the socket. UE may have selected another port if the requested one was busy.
     $log = Get-Content -LiteralPath $server.Log -Raw
-    $listeners = [regex]::Matches($log, 'LogNet: GameNetDriver .*? listening on port (\d+)')
+    $listeners = [regex]::Matches($log, 'LogNet: [^\r\n]*?IpNetDriver listening on port (\d+)')
     if ($listeners.Count -lt 2 -or $server.Process.HasExited) {
         throw "No gameplay listener found for this server. See $($server.Log)"
     }

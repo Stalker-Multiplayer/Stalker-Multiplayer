@@ -1,13 +1,21 @@
-# StalkerMP на Windows · Unreal Engine 4.27.2
+# StalkerMP на Windows · Unreal Engine 5.8.4
 
 ## Первый запуск
 
-1. Установи [UE 4.27.2](https://forums.unrealengine.com/t/4-27-2-hotfix-released/264618) с поддержкой Win64, MSVC из Build Tools 2019, Windows 10 SDK и Git LFS.
+1. Установи Unreal Engine 5.8.4 с поддержкой Win64, инструменты C++ x64 для Visual Studio, Windows SDK и Git LFS. Проверена сборка с Build Tools 2026, MSVC 14.52 и SDK 10.0.26100. Для игры нужны DX12 и Shader Model 6.
 2. Из корня проекта выполни `git lfs pull`. Карты Develop и Затон входят в основной репозиторий. Для запуска игры отдельный репозиторий Assets не нужен.
-3. Закрой Unreal Editor и запусти `BuildEditor.bat`. Он собирает `StalkerMPEditor Win64 Development`. Если движок не зарегистрирован, задай в PowerShell `$env:UE427_ROOT = 'D:\Games\UE_4.27'` и повтори `.\BuildEditor.bat`.
+3. Закрой Unreal Editor и запусти `BuildEditor.bat`. Он собирает `StalkerMPEditor Win64 Development`. Если движок не зарегистрирован, задай в PowerShell `$env:UE58_ROOT = 'D:\Games\UE_5.8'` и повтори `.\BuildEditor.bat`. Скрипты проверяют патч по `Engine/Build/Build.version`.
 4. Запусти `StartLocal.bat Develop`. При первом запуске движку потребуется время на компиляцию шейдеров.
 
-Для локального сервера через `UE4Editor.exe -server` достаточно редактора из Epic Games Launcher. Для сборки отдельного `StalkerMPServer` [Epic указывает сборку движка из исходников](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-dedicated-servers?application_version=4.27).
+Для локального сервера через `UnrealEditor.exe -server` достаточно редактора из Epic Games Launcher. Для отдельной цели `StalkerMPServer` нужна [сборка движка из исходников](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-dedicated-servers-in-unreal-engine).
+
+## Упаковка игры для Windows
+
+После сборки редактора запусти `PackageGame.bat`. Собранный клиент Win64 Development будет в `Saved/StagedBuilds/Windows`. Скрипт передаёт только клиентскому cook профиль `Config/Custom/WindowsGame/DefaultDeviceProfiles.ini`, который исключает данные для построения навигации. Обычный cook без этого профиля сохраняет их. Для отдельного сервера используй обычный cook.
+
+Затон сохраняет подуровни и 115 HLOD. Для правильного отображения вблизи в `Config/DefaultEngine.ini` установлен `r.DistanceCullToSphereEdge=0`. При изменениях графики проверь лестницу и проходы «Скадовска», а также переходы между секторами.
+
+**На будущее.** К World Partition стоит вернуться, если загрузка всего Затона станет ограничением по памяти. На тестовой копии с радиусом 160 м рабочий набор на панораме снизился с 2150 до 1696 МиБ. Перед заменой карты нужно проверить видимость вдали, инициализацию лута и работу сервера при нуле игроков и при двух игроках в разных секторах.
 
 ## Локальный сервер и клиент
 
@@ -62,7 +70,7 @@
 
 У каждого персонажа при появлении есть выключенный налобный фонарь. Он светит по направлению взгляда, не занимает места в инвентаре и гаснет при смерти или переходе в режим наблюдателя. Другие игроки видят свет на поверхностях и свечение у головы. Основную и дополнительную клавиши можно изменить в **Controls → Misc → Toggle flashlight**. Чтобы убрать привязку, выбери ту же клавишу ещё раз.
 
-По умолчанию используется DX12. Если при запуске возникнет проблема с графикой, попробуй из PowerShell в корне проекта `./PreviewMap.bat Zaton -vulkan`. Это переключит API на один запуск. Логи находятся в `Saved/Logs/`.
+Сборка для Windows использует DX12 и шейдеры SM6. При проблемах запуска проверь строки `LogRHI` и `LogD3D12RHI` в `Saved/Logs/`.
 
 В уже запущенной игре можно открыть консоль клавишей **~** и ввести
 
@@ -82,7 +90,9 @@ open /Game/Levels/StalkerLevels/Level_Zaton/Zaton
 
 1. После установки зависимостей запусти `GenerateVSCode.bat` из корня проекта.
 2. Открой созданный `StalkerMP.code-workspace` в VS Code и установи расширения Microsoft C/C++ и C#.
-3. Закрой редактор Unreal перед пересборкой модуля. В VS Code нажми **Ctrl+Shift+B** и выбери **StalkerMPEditor Win64 Development Build**. Для запуска редактора под отладчиком выбери **StalkerMPEditor (Development)** и нажми **F5**.
+3. Закрой редактор Unreal перед пересборкой модуля. В VS Code нажми **Ctrl+Shift+B** и выбери **StalkerMPEditor Win64 Development Build**. Для запуска редактора под отладчиком выбери **Launch StalkerMPEditor (Development)** и нажми **F5**.
+
+При переходе с UE4 проверь старые `.vscode/tasks.json` и `.vscode/launch.json`. Если они ссылаются на 4.27, сохрани их под другими именами. UE5 записывает задачи и конфигурации запуска прямо в `StalkerMP.code-workspace`.
 
 После смены пути к движку или добавления модулей повтори генерацию. Файлы `.vscode/` и `StalkerMP.code-workspace` создаются локально. Скрипт вызывает UnrealBuildTool с `-VSCode` для генерации конфигурации IntelliSense и файлов `compileCommands_*.json`.
 

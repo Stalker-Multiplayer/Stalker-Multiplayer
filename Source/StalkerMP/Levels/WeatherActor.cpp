@@ -36,7 +36,7 @@ AWeatherActor::AWeatherActor()
 	PrimaryActorTick.bAllowTickOnDedicatedServer = false;
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
-	NetCullDistanceSquared = 40000000000.0;
+	SetNetCullDistanceSquared(40000000000.0f);
 
 	DefaultComponent = CreateDefaultSubobject<USceneComponent>(TEXT("DefaultComponent"));
 	DefaultComponent->SetMobility(EComponentMobility::Static);
@@ -58,7 +58,7 @@ AWeatherActor::AWeatherActor()
 	SunLight->SetMobility(EComponentMobility::Movable);
 	SunLight->bEnableLightShaftBloom = true;
 	SunLight->Intensity = 2.0;
-	SunLight->BloomScale = 0.025;
+	SunLight->BloomScale = 0.025f;
 	SunLight->BloomMaxBrightness = 10;
 	SunLight->bUseRayTracedDistanceFieldShadows = true;
 	SunLight->DistanceFieldShadowDistance = 200000;
@@ -94,8 +94,6 @@ AWeatherActor::AWeatherActor()
 	RainDepthCaptureComponent2D->PostProcessSettings.RayTracingAO = false;
 	RainDepthCaptureComponent2D->PostProcessSettings.IndirectLightingIntensity = 0;
 	RainDepthCaptureComponent2D->PostProcessSettings.MotionBlurAmount = 0;
-	RainDepthCaptureComponent2D->PostProcessSettings.LPVIntensity = 0;
-	RainDepthCaptureComponent2D->PostProcessSettings.ReflectionsType = EReflectionsType::ScreenSpace;
 	RainDepthCaptureComponent2D->PostProcessSettings.ScreenSpaceReflectionIntensity = 0;
 	RainDepthCaptureComponent2D->ShowFlags.AntiAliasing = false;
 	RainDepthCaptureComponent2D->ShowFlags.Atmosphere = false;
@@ -260,7 +258,7 @@ void AWeatherActor::Tick(float DeltaSeconds)
 	{
 		RainParticleSystem->SetWorldLocation(AttachedCamera->GetCameraLocation() + AttachedCamera->GetVelocity());
 		UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection,
-			RainEmitterLocationParameterName, RainDepthCaptureComponent2D->GetComponentLocation());
+			RainEmitterLocationParameterName, FLinearColor(RainDepthCaptureComponent2D->GetComponentLocation()));
 	}
 }
 
@@ -438,7 +436,7 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 
 	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WetnessParameterName, LerpedWeather.Wetness);
 	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WindIntensityParameterName, LerpedWeather.WindIntensity);
-	UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightVectorParameterName, CurrentSunRotation.Vector());
+	UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightVectorParameterName, FLinearColor(CurrentSunRotation.Vector()));
 	UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightColorParameterName, LerpedWeather.SunLightColor);
 	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, SunLightIntensityParameterName, LerpedWeather.SunLightIntensity);
 

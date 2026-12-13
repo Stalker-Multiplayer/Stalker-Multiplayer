@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
-#include "Engine/Classes/GameFramework/Actor.h"
+#include "GameFramework/Actor.h"
 #include "BaseItem.generated.h"
 
 class APlayerCharacter;

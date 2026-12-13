@@ -10,6 +10,7 @@
 #include "Animation/Skeleton.h"
 #include "Components/CapsuleComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "KismetAnimationLibrary.h"
 #include "Kismet/KismetMathLibrary.h"
 
 
@@ -101,7 +102,7 @@ void UPlayerCharacterAnimation::UpdateRotation()
 {
 	const FVector HorizontalVelocity = PlayerCharacter->GetHorizontalVelocity();
 	const FRotator Rotator = PlayerCharacter->GetActorRotation();
-	Rotation = CalculateDirection(HorizontalVelocity, Rotator);
+	Rotation = UKismetAnimationLibrary::CalculateDirection(HorizontalVelocity, Rotator);
 }
 
 void UPlayerCharacterAnimation::UpdateCrouching()
@@ -197,10 +198,10 @@ void UPlayerCharacterAnimation::StopAttackAnimation()
 
 UAnimMontage* UPlayerCharacterAnimation::PlayAttackAnimationForSlot(UAnimSequenceBase* Asset, FName SlotNodeName)
 {
-	if (Asset && CurrentSkeleton && Asset->GetSkeleton() && CurrentSkeleton->IsCompatible(Asset->GetSkeleton()))
+	if (Asset && CurrentSkeleton && CurrentSkeleton == Asset->GetSkeleton())
 	{
 		// create asset using the information
-		UAnimMontage* NewMontage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Asset, SlotNodeName, 0.1, 0.1, 1, 1, -1, 0);
+		UAnimMontage* NewMontage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Asset, SlotNodeName, 0.1f, 0.1f, 1, 1, -1, 0);
 
 		if (NewMontage)
 		{

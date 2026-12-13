@@ -35,8 +35,9 @@
 #include "Engine/Scene.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "Engine/DamageEvents.h"
 #include "Materials/MaterialInterface.h"
-#include "Engine/Public/TimerManager.h"
+#include "TimerManager.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -58,7 +59,7 @@ APlayerCharacter::APlayerCharacter()
 
 	// Components
 
-	NetCullDistanceSquared = 2500000000.0;
+	SetNetCullDistanceSquared(2500000000.0f);
 
 	GetMesh()->SetRelativeLocationAndRotation(FVector(0, 0, -90), FRotator(0, -90, 0));
 	GetMesh()->bCastHiddenShadow = true;
@@ -118,7 +119,7 @@ APlayerCharacter::APlayerCharacter()
 	GetCharacterMovement()->bMaintainHorizontalGroundVelocity = false;
 
 	GetCapsuleComponent()->SetCapsuleHalfHeight(90.0);
-	GetCharacterMovement()->CrouchedHalfHeight = 60;
+	GetCharacterMovement()->SetCrouchedHalfHeight(60);
 }
 
 // Called to bind functionality to input
@@ -189,7 +190,7 @@ void APlayerCharacter::BeginPlay()
 
 	if (HasAuthority() && !IsDead)
 	{
-		TScriptDelegate <FWeakObjectPtr> ReceiveAnyDamageDelegate;
+		FScriptDelegate ReceiveAnyDamageDelegate;
 		ReceiveAnyDamageDelegate.BindUFunction(this, "ReceiveDamage");
 		OnTakeAnyDamage.AddUnique(ReceiveAnyDamageDelegate);
 
@@ -204,7 +205,7 @@ void APlayerCharacter::BeginPlay()
 		FirstPersonMesh->SetSkeletalMesh(DefaultHandsMesh, false);
 	}
 
-	StandCrouchCameraDiff = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - GetCharacterMovement()->CrouchedHalfHeight;
+	StandCrouchCameraDiff = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - GetCharacterMovement()->GetCrouchedHalfHeight();
 
 	UpdateMovingMode();
 }
@@ -738,7 +739,7 @@ void APlayerCharacter::Client_OnDamageReceived_Implementation(float Damage, cons
 		}
 		if (PainStrength < 0.2)
 		{
-			PainStrength = 0.2;
+			PainStrength = 0.2f;
 		}
 	}
 }

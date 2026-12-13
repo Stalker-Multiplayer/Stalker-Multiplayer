@@ -16,15 +16,15 @@
 #include "Engine/World.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/GameplayStatics.h"
-#include "Engine/Public/TimerManager.h"
+#include "TimerManager.h"
 #include "Net/UnrealNetwork.h"
 
 
 const int AFirearmWeaponItem::LINE_TRACE_LENGTH = 15000;
 const int AFirearmWeaponItem::RECOIL_RECOVER = 5;
 const int AFirearmWeaponItem::CAMERA_ROLL_SCALE = 25;
-const float AFirearmWeaponItem::MIN_INACCURACY_TO_RESET = 0.05;
-const float AFirearmWeaponItem::INACCURACY_UPDATE_SCALE = 0.1;
+const float AFirearmWeaponItem::MIN_INACCURACY_TO_RESET = 0.05f;
+const float AFirearmWeaponItem::INACCURACY_UPDATE_SCALE = 0.1f;
 
 
 // ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------

@@ -273,7 +273,7 @@ protected:
 		FVector CrouchingCameraOffset = FVector(0, 0, 40);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Transformation")
-		float SecondsToCrouch = 0.3;
+		float SecondsToCrouch = 0.3f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Transformation")
 		float AimFieldOfViewScale = 1.0f;

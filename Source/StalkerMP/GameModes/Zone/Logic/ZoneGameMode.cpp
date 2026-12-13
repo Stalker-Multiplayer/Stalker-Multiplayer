@@ -76,9 +76,10 @@ void AZoneGameMode::EnterZone(APlayerController* Player)
 	}
 	if (GetNetMode() == NM_Standalone && FParse::Param(FCommandLine::Get(), TEXT("PreviewMap")))
 	{
+		// Keep the world origin in front of the camera for the first Cascade MacroUV projection.
 		RespawnAsPawn(Cast<ABasePlayerController>(Player),
 			LoadClass<APawn>(nullptr, TEXT("/Game/Pawns/Spectator/SpectatorBP.SpectatorBP_C")),
-			FTransform(FVector(0, 0, 1000)));
+			FTransform(FVector(-10, 0, 1000)));
 		return;
 	}
 

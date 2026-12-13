@@ -58,11 +58,11 @@ void UPlayerHandsAnimation::PlayAttackAnimation(bool PrimaryAnimation)
 {
 	if (PrimaryAnimation)
 	{
-		FireMontage = PlaySlotAnimationAsDynamicMontage(FireAnimation, FName("DefaultSlot"), 0.1, 0.1);
+		FireMontage = PlaySlotAnimationAsDynamicMontage(FireAnimation, FName("DefaultSlot"), 0.1f, 0.1f);
 	}
 	else
 	{
-		FireMontage = PlaySlotAnimationAsDynamicMontage(SecondaryFireAnimation, FName("DefaultSlot"), 0.1, 0.1);
+		FireMontage = PlaySlotAnimationAsDynamicMontage(SecondaryFireAnimation, FName("DefaultSlot"), 0.1f, 0.1f);
 	}
 }
 
@@ -70,7 +70,7 @@ void UPlayerHandsAnimation::StopAttackAnimation()
 {
 	if (FireMontage)
 	{
-		Montage_Stop(0.1, FireMontage);
+		Montage_Stop(0.1f, FireMontage);
 		FireMontage = nullptr;
 	}
 }
