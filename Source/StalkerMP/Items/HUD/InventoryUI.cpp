@@ -34,14 +34,18 @@ void UInventoryUI::NativeConstruct()
 
 bool UInventoryUI::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
-	if (UItemWidget* ItemWidget = dynamic_cast<UItemWidget*>(InOperation->Payload)) {
-		if (!ItemWidget->GetItem()->GetOwner())
+	if (!InOperation || !InventoryComponent)
+	{
+		return false;
+	}
+
+	if (UItemWidget* ItemWidget = Cast<UItemWidget>(InOperation->Payload))
+	{
+		ABaseItem* Item = ItemWidget->GetItem();
+		if (IsValid(Item) && Item->GetOwner() == InventoryComponent->GetOwner())
 		{
-			return true;
+			InventoryComponent->Server_DropItem(Item);
 		}
-
-		InventoryComponent->Server_DropItem(ItemWidget->GetItem());
-
 		return true;
 	}
 
@@ -65,6 +69,11 @@ void UInventoryUI::OnPickableItemGone(UItemWidget* ItemWidget)
 void UInventoryUI::OnDeadBodyItemGone(UItemWidget* ItemWidget)
 {
 	GetDeadBodyInventoryUI()->OnItemGone(ItemWidget);
+	// The owner's new slot may have replicated before the corpse removal RPC.
+	if (InventoryComponent && IsValid(ItemWidget))
+	{
+		InventoryComponent->OnItemUpdate(ItemWidget->GetItem());
+	}
 }
 
 void UInventoryUI::PutItemToBackpack(UItemWidget* ItemWidget, FIntPoint Position)
@@ -89,27 +98,33 @@ void UInventoryUI::PutItemToWeapon2Slot(UItemWidget* ItemWidget)
 
 void UInventoryUI::SetDeadBodyBackpack(ADeadBodyBackpack* TheDeadBodyBackpack)
 {
-	if (DeadBodyBackpack && DeadBodyBackpack != TheDeadBodyBackpack)
+	if (IsValid(DeadBodyBackpack) && DeadBodyBackpack != TheDeadBodyBackpack)
 	{
 		TArray<ABaseItem*> AllItems;
 		DeadBodyBackpack->GetAllItems(AllItems);
-		for (int i = 0; i < AllItems.Num(); i++)
+		for (ABaseItem* Item : AllItems)
 		{
-			AllItems[i]->RemoveItemWidget();
-			AllItems[i]->SetInventoryComponentForPickup(nullptr);
+			if (IsValid(Item) && Item->GetInventoryComponent() != InventoryComponent)
+			{
+				Item->RemoveItemWidget();
+				Item->SetInventoryComponentForPickup(nullptr);
+			}
 		}
 	}
 
 	DeadBodyBackpack = TheDeadBodyBackpack;
 
-	if (DeadBodyBackpack)
+	if (IsValid(DeadBodyBackpack))
 	{
 		TArray<ABaseItem*> AllItems;
 		DeadBodyBackpack->GetAllItems(AllItems);
-		for (int i = 0; i < AllItems.Num(); i++)
+		for (ABaseItem* Item : AllItems)
 		{
-			AllItems[i]->CreateItemWidget(this);
-			AllItems[i]->SetInventoryComponentForPickup(InventoryComponent);
+			if (IsValid(Item))
+			{
+				Item->CreateItemWidget(this);
+				Item->SetInventoryComponentForPickup(InventoryComponent);
+			}
 		}
 
 		GetPickableItemsWidget()->SetVisibility(ESlateVisibility::Collapsed);

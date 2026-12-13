@@ -167,6 +167,11 @@ protected:
 
 	// Firing
 
+	bool IsEquippedByLivingPlayer() const;
+	bool RegisterAttack(const TArray<int>& AttackIds, int MaxCount);
+	virtual bool IsValidHit(const FHitResult& SweepResult) const;
+	virtual void OnUnequipped();
+
 	UFUNCTION(Server, Reliable, WithValidation)
 		void Server_OnAttack(const TArray<FTransform>& SpawnTransforms, const TArray<int>& attackIds);
 

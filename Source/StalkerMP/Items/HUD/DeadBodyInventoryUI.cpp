@@ -11,30 +11,50 @@
 
 void UDeadBodyInventoryUI::SetDeadBodyBackpack(ADeadBodyBackpack* DeadBodyBackpack)
 {
-	if (DeadBodyBackpack)
+	if (UInventoryBackpackWidget* BackpackWidget = GetInventoryBackpackWidget())
+	{
+		BackpackWidget->ClearItemWidgets();
+	}
+	if (UInventorySlotWidget* ArmorSlot = GetArmorInventorySlotWidget())
+	{
+		ArmorSlot->ClearItemWidgets();
+	}
+	if (UInventorySlotWidget* Weapon1Slot = GetWeapon1InventorySlotWidget())
+	{
+		Weapon1Slot->ClearItemWidgets();
+	}
+	if (UInventorySlotWidget* Weapon2Slot = GetWeapon2InventorySlotWidget())
+	{
+		Weapon2Slot->ClearItemWidgets();
+	}
+
+	if (IsValid(DeadBodyBackpack))
 	{
 		GetInventoryBackpackWidget()->SetBackpackSize(DeadBodyBackpack->GetBackpackSize());
 		TArray<FDeadBodyBackpackItemWrapper> ItemsInBackpack;
 		DeadBodyBackpack->GetItemsInBackpack(ItemsInBackpack);
-		for (int i = 0; i < ItemsInBackpack.Num(); i++)
+		for (const FDeadBodyBackpackItemWrapper& Entry : ItemsInBackpack)
 		{
-			GetInventoryBackpackWidget()->AddItemWidget(ItemsInBackpack[i].Item->GetItemWidget(), ItemsInBackpack[i].InventoryPosition);
+			if (IsValid(Entry.Item))
+			{
+				GetInventoryBackpackWidget()->AddItemWidget(Entry.Item->GetItemWidget(), Entry.InventoryPosition);
+			}
 		}
 
 		ABaseItem* ArmorItem = DeadBodyBackpack->GetArmorItem();
-		if (ArmorItem)
+		if (IsValid(ArmorItem) && ArmorItem->GetItemWidget())
 		{
 			GetArmorInventorySlotWidget()->AddItemWidget(ArmorItem->GetItemWidget());
 		}
 
 		ABaseItem* WeaponSlot1Item = DeadBodyBackpack->GetWeaponSlot1Item();
-		if (WeaponSlot1Item)
+		if (IsValid(WeaponSlot1Item) && WeaponSlot1Item->GetItemWidget())
 		{
 			GetWeapon1InventorySlotWidget()->AddItemWidget(WeaponSlot1Item->GetItemWidget());
 		}
 
 		ABaseItem* WeaponSlot2Item = DeadBodyBackpack->GetWeaponSlot2Item();
-		if (WeaponSlot2Item)
+		if (IsValid(WeaponSlot2Item) && WeaponSlot2Item->GetItemWidget())
 		{
 			GetWeapon2InventorySlotWidget()->AddItemWidget(WeaponSlot2Item->GetItemWidget());
 		}
@@ -43,5 +63,8 @@ void UDeadBodyInventoryUI::SetDeadBodyBackpack(ADeadBodyBackpack* DeadBodyBackpa
 
 void UDeadBodyInventoryUI::OnItemGone(UItemWidget* ItemWidget)
 {
-	ItemWidget->RemoveFromParent();
+	if (IsValid(ItemWidget))
+	{
+		ItemWidget->RemoveFromParent();
+	}
 }

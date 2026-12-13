@@ -5,7 +5,8 @@
 
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 
-#include "Components/StaticMeshComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "Engine/World.h"
 #include "Engine/Public/TimerManager.h"
 
 
@@ -29,9 +30,13 @@ void AMeleeWeaponItem::FireOnce()
 
 	if (HitResult.Component.IsValid())
 	{
-		SpawnHitEffects(HitResult);
+		if (GetNetMode() != NM_DedicatedServer)
+		{
+			SpawnHitEffects(HitResult);
+		}
 		Server_SpawnHitEffects(HitResult);
-		if (APlayerCharacter* AnotherPlayerCharacter = dynamic_cast<APlayerCharacter*>(HitResult.Actor.Get())) {
+		if (Cast<APlayerCharacter>(HitResult.GetActor()))
+		{
 			OnHit(HitResult, 1, currentAttackId);
 		}
 	}
@@ -39,50 +44,57 @@ void AMeleeWeaponItem::FireOnce()
 
 FHitResult AMeleeWeaponItem::SwipeForHit()
 {
-	TArray<FHitResult> TempHitResults;
-	FHitResult HitResult;
-
-	for (int i = 0; i <= SideLinetraceCountHalf; i++)
+	const float Step = SideLinetraceCountHalf > 0 ? static_cast<float>(HitAngle) / SideLinetraceCountHalf : 0.0f;
+	for (int i = 0; i <= SideLinetraceCountHalf; ++i)
 	{
-		TempHitResults = PlayerCharacter->LineTraceMulti(AttackCollisionChannel, HitDistance, HitAngle * 1.0f / SideLinetraceCountHalf * i, true, false);
-
-		for (FHitResult TempHitResult : TempHitResults)
+		const int TraceCount = (i == 0) ? 1 : 2;
+		for (int Side = 0; Side < TraceCount; ++Side)
 		{
-			if (TempHitResult.Component.IsValid() && TempHitResult.Actor.Get() != PlayerCharacter)
+			const float Offset = Step * i * (Side == 0 ? 1.0f : -1.0f);
+			const TArray<FHitResult> Hits = PlayerCharacter->LineTraceMulti(AttackCollisionChannel, HitDistance, Offset, true, false);
+			for (const FHitResult& Hit : Hits)
 			{
-				HitResult = TempHitResult;
-				break;
+				if (Hit.Component.IsValid() && Hit.GetActor() != PlayerCharacter)
+				{
+					return Hit;
+				}
 			}
-		}
-
-		if (HitResult.Component.IsValid())
-		{
-			break;
-		}
-
-		TempHitResults = PlayerCharacter->LineTraceMulti(AttackCollisionChannel, HitDistance, HitAngle * -1.0f / SideLinetraceCountHalf * i, true, false);
-
-		for (FHitResult TempHitResult : TempHitResults)
-		{
-			if (TempHitResult.Component.IsValid() && TempHitResult.Actor.Get() != PlayerCharacter)
-			{
-				HitResult = TempHitResult;
-				break;
-			}
-		}
-
-		if (HitResult.Component.IsValid())
-		{
-			break;
 		}
 	}
 
-	return HitResult;
+	return FHitResult();
+}
+
+bool AMeleeWeaponItem::IsValidHit(const FHitResult& SweepResult) const
+{
+	if (!Super::IsValidHit(SweepResult) || !SweepResult.Component.IsValid()
+		|| SweepResult.Component->GetOwner() != SweepResult.GetActor())
+	{
+		return false;
+	}
+
+	const FVector Origin = PlayerCharacter->GetActorLocation();
+	const float MaxReachSquared = FMath::Square(350.0f);
+	// A large world mesh may have a distant pivot. Check its contact point instead.
+	return FVector::DistSquared(Origin, SweepResult.ImpactPoint) <= MaxReachSquared
+		&& (!Cast<APlayerCharacter>(SweepResult.GetActor())
+			|| FVector::DistSquared(Origin, SweepResult.GetActor()->GetActorLocation()) <= MaxReachSquared);
+}
+
+void AMeleeWeaponItem::OnUnequipped()
+{
+	LastHitEffectAttackId = 0;
+	Super::OnUnequipped();
 }
 
 void AMeleeWeaponItem::Server_SpawnHitEffects_Implementation(const FHitResult &SweepResult)
 {
-	Multicast_SpawnHitEffects(SweepResult);
+	if (HasAuthority() && server_attackIds.Num() > 0 && server_attackIds.Last() != LastHitEffectAttackId
+		&& IsValidHit(SweepResult))
+	{
+		LastHitEffectAttackId = server_attackIds.Last();
+		Multicast_SpawnHitEffects(SweepResult);
+	}
 }
 
 bool AMeleeWeaponItem::Server_SpawnHitEffects_Validate(const FHitResult &SweepResult)
@@ -92,7 +104,8 @@ bool AMeleeWeaponItem::Server_SpawnHitEffects_Validate(const FHitResult &SweepRe
 
 void AMeleeWeaponItem::Multicast_SpawnHitEffects_Implementation(const FHitResult &SweepResult)
 {
-	if (!HasAuthority() && PlayerCharacter && !PlayerCharacter->IsLocallyControlled()) {
+	if (GetNetMode() != NM_DedicatedServer && IsValid(PlayerCharacter) && !PlayerCharacter->IsLocallyControlled())
+	{
 		SpawnHitEffects(SweepResult);
 	}
 }

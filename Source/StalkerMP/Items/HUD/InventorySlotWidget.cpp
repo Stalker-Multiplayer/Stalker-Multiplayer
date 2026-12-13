@@ -17,26 +17,26 @@
 
 bool UInventorySlotWidget::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
-	if (InventoryComponent)
+	if (InventoryComponent && InOperation)
 	{
-		if (UItemWidget* ItemWidget = dynamic_cast<UItemWidget*>(InOperation->Payload)) {
-			if (UItemDragWidget* DragWidget = dynamic_cast<UItemDragWidget*>(InOperation->DefaultDragVisual)) {
+		if (UItemWidget* ItemWidget = Cast<UItemWidget>(InOperation->Payload)) {
+			if (UItemDragWidget* DragWidget = Cast<UItemDragWidget>(InOperation->DefaultDragVisual)) {
 				switch (SlotType)
 				{
 				case ESlotType::ST_Armor: {
-					if (AArmorItem* ArmorItem = dynamic_cast<AArmorItem*>(ItemWidget->GetItem())) {
+					if (AArmorItem* ArmorItem = Cast<AArmorItem>(ItemWidget->GetItem())) {
 						InventoryComponent->Armor_Server_PutItem(ArmorItem);
 					}
 				}
 										  break;
 				case ESlotType::ST_Weapon1: {
-					if (ABaseWeaponItem* WeaponItem = dynamic_cast<ABaseWeaponItem*>(ItemWidget->GetItem())) {
+					if (ABaseWeaponItem* WeaponItem = Cast<ABaseWeaponItem>(ItemWidget->GetItem())) {
 						InventoryComponent->Weapon1_Server_PutItem(WeaponItem);
 					}
 				}
 											break;
 				case ESlotType::ST_Weapon2: {
-					if (ABaseWeaponItem* WeaponItem = dynamic_cast<ABaseWeaponItem*>(ItemWidget->GetItem())) {
+					if (ABaseWeaponItem* WeaponItem = Cast<ABaseWeaponItem>(ItemWidget->GetItem())) {
 						InventoryComponent->Weapon2_Server_PutItem(WeaponItem);
 					}
 				}
@@ -57,7 +57,32 @@ bool UInventorySlotWidget::NativeOnDrop(const FGeometry& InGeometry, const FDrag
 
 void UInventorySlotWidget::AddItemWidget(UItemWidget* ItemWidget)
 {
+	if (!IsValid(ItemWidget))
+	{
+		return;
+	}
+
 	ItemWidget->RemoveFromParent();
-	GetCanvasPanel()->AddChildToCanvas(ItemWidget);
+	if (UCanvasPanel* Canvas = GetCanvasPanel())
+	{
+		Canvas->AddChildToCanvas(ItemWidget);
+	}
 	ItemWidget->FixIconSize();
+}
+
+void UInventorySlotWidget::ClearItemWidgets()
+{
+	UCanvasPanel* Canvas = GetCanvasPanel();
+	if (!Canvas)
+	{
+		return;
+	}
+
+	for (int32 Index = Canvas->GetChildrenCount() - 1; Index >= 0; --Index)
+	{
+		if (UItemWidget* ChildItem = Cast<UItemWidget>(Canvas->GetChildAt(Index)))
+		{
+			ChildItem->RemoveFromParent();
+		}
+	}
 }

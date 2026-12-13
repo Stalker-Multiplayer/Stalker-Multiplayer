@@ -20,17 +20,17 @@
 
 bool UInventoryBackpackWidget::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
-	if (InventoryComponent)
+	if (InventoryComponent && InOperation)
 	{
-		if (UItemWidget* ItemWidget = dynamic_cast<UItemWidget*>(InOperation->Payload)) {
-			if (UItemDragWidget* DragWidget = dynamic_cast<UItemDragWidget*>(InOperation->DefaultDragVisual)) {
+		if (UItemWidget* ItemWidget = Cast<UItemWidget>(InOperation->Payload)) {
+			if (UItemDragWidget* DragWidget = Cast<UItemDragWidget>(InOperation->DefaultDragVisual)) {
 
 				FVector2D Position = InGeometry.AbsoluteToLocal(InDragDropEvent.GetScreenSpacePosition()) - DragWidget->DragOffset;
 
 				int X = round(Position.X / UInventoryUI::CELL_SIZE_PIXELS);
 				int Y = round(Position.Y / UInventoryUI::CELL_SIZE_PIXELS);
 
-				if (ABaseStackableItem* TheStackableItem = dynamic_cast<ABaseStackableItem*>(ItemWidget->GetItem()))
+				if (ABaseStackableItem* TheStackableItem = Cast<ABaseStackableItem>(ItemWidget->GetItem()))
 				{
 					if (InventoryComponent->Backpack_CanAddToStackAt(TheStackableItem, X, Y))
 					{
@@ -59,28 +59,67 @@ bool UInventoryBackpackWidget::NativeOnDrop(const FGeometry& InGeometry, const F
 
 void UInventoryBackpackWidget::SetBackpackSize(FIntPoint InventorySize)
 {
-	CellWidgetsArray = new UUserWidget**[InventorySize.X];
+	for (UUserWidget* Cell : CellWidgets)
+	{
+		if (IsValid(Cell))
+		{
+			Cell->RemoveFromParent();
+		}
+	}
+	CellWidgets.Reset();
+
+	UCanvasPanel* Canvas = GetCanvasPanel();
+	if (!Canvas || !CellWidgetClass)
+	{
+		return;
+	}
+
 	for (int i = 0; i < InventorySize.X; ++i)
 	{
-		CellWidgetsArray[i] = new UUserWidget*[InventorySize.Y];
-
 		for (int j = 0; j < InventorySize.Y; ++j)
 		{
 			UUserWidget* CellWidget = CreateWidget<UUserWidget>(GetGameInstance(), CellWidgetClass.Get());
-			UCanvasPanelSlot* CanvasPanelSlot = GetCanvasPanel()->AddChildToCanvas(CellWidget);
+			if (!CellWidget)
+			{
+				continue;
+			}
+			UCanvasPanelSlot* CanvasPanelSlot = Canvas->AddChildToCanvas(CellWidget);
+			CanvasPanelSlot->SetZOrder(-1);
 			CanvasPanelSlot->SetSize(FVector2D(UInventoryUI::CELL_SIZE_PIXELS, UInventoryUI::CELL_SIZE_PIXELS));
 			CanvasPanelSlot->SetPosition(FVector2D(UInventoryUI::CELL_SIZE_PIXELS * i, UInventoryUI::CELL_SIZE_PIXELS * j));
 
-			CellWidgetsArray[i][j] = CellWidget;
+			CellWidgets.Add(CellWidget);
 		}
 	}
 }
 
 void UInventoryBackpackWidget::AddItemWidget(UItemWidget* ItemWidget, FIntPoint Position)
 {
+	if (!IsValid(ItemWidget))
+	{
+		return;
+	}
+
 	ItemWidget->RemoveFromParent();
 	GetCanvasPanel()->AddChildToCanvas(ItemWidget);
 	ItemWidget->FixIconSize();
 	UCanvasPanelSlot* CanvasPanelSlot = UWidgetLayoutLibrary::SlotAsCanvasSlot(ItemWidget);
 	CanvasPanelSlot->SetPosition(FVector2D(UInventoryUI::CELL_SIZE_PIXELS * Position.X, UInventoryUI::CELL_SIZE_PIXELS * Position.Y));
+}
+
+void UInventoryBackpackWidget::ClearItemWidgets()
+{
+	UCanvasPanel* Canvas = GetCanvasPanel();
+	if (!Canvas)
+	{
+		return;
+	}
+
+	for (int32 Index = Canvas->GetChildrenCount() - 1; Index >= 0; --Index)
+	{
+		if (UItemWidget* ChildItem = Cast<UItemWidget>(Canvas->GetChildAt(Index)))
+		{
+			ChildItem->RemoveFromParent();
+		}
+	}
 }

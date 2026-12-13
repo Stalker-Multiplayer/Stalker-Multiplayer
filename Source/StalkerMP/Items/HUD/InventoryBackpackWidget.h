@@ -25,7 +25,8 @@ class STALKERMP_API UInventoryBackpackWidget : public UUserWidget
 
 private:
 
-	UUserWidget*** CellWidgetsArray;
+	UPROPERTY(Transient)
+		TArray<UUserWidget*> CellWidgets;
 
 	UPROPERTY()
 		UInventoryComponent* InventoryComponent;
@@ -63,5 +64,7 @@ public:
 
 	UFUNCTION()
 		void AddItemWidget(UItemWidget* ItemWidget, FIntPoint Position);
+
+	void ClearItemWidgets();
 
 };

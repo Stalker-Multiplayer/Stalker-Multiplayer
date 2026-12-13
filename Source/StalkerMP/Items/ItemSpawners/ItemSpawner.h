@@ -85,6 +85,9 @@ private:
 	UPROPERTY()
 		TArray<AItemSpawnRegion*> ItemSpawnRegionsInside;
 
+	// Rebuilt for each SpawnItems call, including items spawned by other regions.
+	TSet<TSubclassOf<ABaseItem>> SpawnedItemClasses;
+
 
 protected:
 

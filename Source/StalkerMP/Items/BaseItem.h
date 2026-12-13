@@ -8,6 +8,7 @@
 #include "BaseItem.generated.h"
 
 class APlayerCharacter;
+class ADeadBodyBackpack;
 class UInventoryComponent;
 class UInventoryUI;
 class UItemWidget;
@@ -94,6 +95,11 @@ public:
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
+private:
+
+	void FinishUse(TWeakObjectPtr<APlayerCharacter> OriginalUser);
+
+
 protected:
 
 	UFUNCTION()
@@ -164,6 +170,8 @@ public:
 
 	UFUNCTION()
 		void SetPickable(bool IsPickable);
+
+	bool GetCanBePickedUp() const { return CanBePickedUp; }
 
 	UFUNCTION()
 		virtual void OnRep_CanBePickedUp();

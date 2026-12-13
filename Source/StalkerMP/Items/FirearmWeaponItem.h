@@ -40,10 +40,12 @@ private:
 	AFirearmWeaponItem();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	virtual void FillItemDetails() override;
 	virtual void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter) override;
+	virtual void OnUnequipped() override;
 	virtual void OnPossess() override;
 
 	virtual bool CanFire() override;
@@ -71,6 +73,8 @@ private:
 
 	UPROPERTY()
 		float CurrentRecoilScale = 0;
+
+	float RecoilFrameRemaining = 0.0f;
 
 	UPROPERTY()
 		float CurrentVerticalRecoil = 0;
@@ -240,6 +244,10 @@ private:
 
 
 	// Etc
+
+	bool CanReload() const;
+	void BeginReload();
+	void ResetReload();
 
 	UFUNCTION()
 		void OnRep_IsReloading();

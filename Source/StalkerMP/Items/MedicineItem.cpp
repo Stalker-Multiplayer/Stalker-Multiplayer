@@ -23,7 +23,7 @@ void AMedicineItem::FillItemDetails()
 
 void AMedicineItem::Server_Use_Implementation()
 {
-	if (PlayerCharacter->GetHealth() < PlayerCharacter->GetMaxHealth())
+	if (IsValid(PlayerCharacter) && PlayerCharacter->GetHealth() < PlayerCharacter->GetMaxHealth() && !IsStackEmpty())
 	{
 		Super::Server_Use_Implementation();
 	}
@@ -36,6 +36,12 @@ void AMedicineItem::BeforeUse()
 
 void AMedicineItem::AfterUse()
 {
+	if (!IsValid(PlayerCharacter) || PlayerCharacter->GetIsDead() || GetOwner() != PlayerCharacter
+		|| !InventoryComponent || IsStackEmpty())
+	{
+		return;
+	}
+
 	PlayerCharacter->Heal(HealAmount);
 	Super::AfterUse();
 }

@@ -143,6 +143,10 @@ private:
 
 	// General
 
+	bool CanMoveItem(ABaseItem* Item) const;
+	bool OwnsItem(ABaseItem* Item) const;
+	void ShowPickupItem(ABaseItem* Item);
+
 	UFUNCTION()
 		void AddItemIfNeeded(ABaseItem* Item);
 
@@ -179,6 +183,8 @@ private:
 
 
 	// Backpack
+
+	void FinishStackTransfer(ABaseStackableItem* Source);
 
 	UFUNCTION()
 		FBackpackItemWrapper Backpack_GetItemWrapper(ABaseItem* Item);

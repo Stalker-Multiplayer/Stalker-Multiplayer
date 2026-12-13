@@ -8,10 +8,12 @@
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerHandsAnimation.h"
 #include "StalkerMP/Items/BaseStackableItem.h"
 #include "StalkerMP/Items/InventoryComponent.h"
-#include "StalkerMP/Items/FirearmWeaponFPPAnimation.h"
+#include "StalkerMP/Items/WeaponFPPAnimation.h"
 #include "StalkerMP/Items/WeaponTPPAnimation.h"
 
 #include "Components/AudioComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Public/TimerManager.h"
@@ -44,29 +46,37 @@ void AFirearmWeaponItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 
 void AFirearmWeaponItem::BeginPlay()
 {
-	if (!HasAuthority())
+	if (GetNetMode() != NM_DedicatedServer)
 	{
-		ABaseItem* AmmoItem = GetWorld()->SpawnActor<ABaseItem>(AmmoItemClass.Get());
-		AmmoName = AmmoItem->GetItemName();
-		AmmoItem->Destroy();
+		AmmoName = AmmoItemClass ? AmmoItemClass->GetDefaultObject<ABaseItem>()->GetItemName() : FText::GetEmpty();
 	}
 
 	Super::BeginPlay();
 
-	FireRoundMode = FireRoundModes[0];
+	FireRoundMode = FireRoundModes.Num() > 0 ? FireRoundModes[0] : -1;
 
 	MaxBulletSpreadRad = UKismetMathLibrary::Acos((20000 - HundredMetersBulletSpread * HundredMetersBulletSpread) / 20000);
 	StandingInaccuracyRad = UKismetMathLibrary::DegreesToRadians(StandingInaccuracyAngle);
 	RunningInaccuracyRad = UKismetMathLibrary::DegreesToRadians(RunningInaccuracyAngle);
 
-	OnRep_HasScope();
-	OnRep_HasSilencer();
-	OnRep_HasLauncher();
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_HasScope();
+		OnRep_HasSilencer();
+		OnRep_HasLauncher();
+	}
+}
+
+void AFirearmWeaponItem::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	OnUnequipped();
+	Super::EndPlay(EndPlayReason);
 }
 
 void AFirearmWeaponItem::Tick(float DeltaSeconds)
 {
-	if (PlayerController && PlayerCharacter && !HasAuthority())
+	if (GetNetMode() != NM_DedicatedServer && IsValid(PlayerController)
+		&& IsEquippedByLivingPlayer() && PlayerCharacter->IsLocallyControlled())
 	{
 		UpdateRecoil(DeltaSeconds);
 		UpdateInaccuracy(DeltaSeconds);
@@ -81,12 +91,12 @@ void AFirearmWeaponItem::FillItemDetails()
 
 	FFormatNamedArguments Args;
 
-	Args.Add("BulletSpeed", BulletSpeed / 100);
-	Args.Add("MaxDistance", BulletSpeed / 100 * BulletLifeSpanSec);
+	Args.Add("BulletSpeed", BulletSpeed / 100.0f);
+	Args.Add("MaxDistance", BulletSpeed / 100.0f * BulletLifeSpanSec);
 	Args.Add("SpreadAt100", HundredMetersBulletSpread);
 
 	Args.Add("ShotsPerMinute", ShotsPerMinute);
-	Args.Add("ShotsPerSecond", ShotsPerMinute / 60);
+	Args.Add("ShotsPerSecond", ShotsPerMinute / 60.0f);
 
 	Args.Add("VerticalRecoil", VerticalRecoilStrength * 10);
 	Args.Add("AimVerticalRecoil", AimVerticalRecoilStrength * 10);
@@ -105,9 +115,30 @@ void AFirearmWeaponItem::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter
 {
 	Super::SetPlayerCharacter(ThePlayerCharacter);
 
-	if (ThePlayerCharacter) {
+	if (ThePlayerCharacter && HasAuthority())
+	{
 		Client_UpdateAmmo(Ammo);
 	}
+}
+
+void AFirearmWeaponItem::OnUnequipped()
+{
+	Super::OnUnequipped();
+	ResetReload();
+	ShootsLeftInFireRound = 0;
+
+	if (GetNetMode() != NM_DedicatedServer && IsValid(PlayerController)
+		&& PlayerController->IsLocalController() && CurrentHorizontalRecoil != 0.0f)
+	{
+		FRotator ControlRotation = PlayerController->GetControlRotation();
+		ControlRotation.Roll = 0.0f;
+		PlayerController->SetControlRotation(ControlRotation);
+	}
+
+	CurrentRecoilScale = 0.0f;
+	RecoilFrameRemaining = 0.0f;
+	CurrentVerticalRecoil = 0.0f;
+	CurrentHorizontalRecoil = 0.0f;
 }
 
 void AFirearmWeaponItem::OnPossess()
@@ -204,7 +235,7 @@ void AFirearmWeaponItem::StartFiring()
 
 	if (!CanFire())
 	{
-		if (Ammo <= 0)
+		if (Ammo <= 0 && GetNetMode() != NM_DedicatedServer)
 		{
 			UGameplayStatics::SpawnSoundAttached(EmptySound, FPPMeshComponent);
 		}
@@ -223,9 +254,13 @@ void AFirearmWeaponItem::StartFiring()
 
 void AFirearmWeaponItem::StopFiring()
 {
-	if (ShootsLeftInFireRound <= 0)
+	if (!IsEquippedByLivingPlayer() || PlayerCharacter->GetWeaponHoldState() == EWeaponHoldState::Hiding)
 	{
-		IsFiring = false;
+		OnUnequipped();
+	}
+	else if (ShootsLeftInFireRound <= 0)
+	{
+		Super::StopFiring();
 	}
 }
 
@@ -274,7 +309,11 @@ void AFirearmWeaponItem::FireOnce()
 	AddRecoil();
 	CreateAttackEffects(true);
 
-	Ammo--;
+	// On the host the server RPC already spent this round.
+	if (GetNetMode() == NM_Client)
+	{
+		Ammo--;
+	}
 }
 
 void AFirearmWeaponItem::CreateProjectiles()
@@ -331,6 +370,7 @@ void AFirearmWeaponItem::CreateProjectiles()
 void AFirearmWeaponItem::AddRecoil()
 {
 	CurrentRecoilScale = 1;
+	RecoilFrameRemaining = 0.0f;
 
 	CurrentHorizontalRecoil += UKismetMathLibrary::RandomFloatInRange(-HorizontalRecoilStrength, HorizontalRecoilStrength);
 	if (CurrentHorizontalRecoil < -HorizontalRecoilStrength)
@@ -354,21 +394,47 @@ void AFirearmWeaponItem::AddRecoil()
 
 void AFirearmWeaponItem::UpdateRecoil(float DeltaSeconds)
 {
-	CurrentVerticalRecoil *= CurrentRecoilScale;
-	PlayerController->AddPitchInput(CurrentVerticalRecoil);
+	if (CurrentRecoilScale <= 0.0f)
+	{
+		return;
+	}
 
-	CurrentHorizontalRecoil *= CurrentRecoilScale;
-	PlayerController->AddYawInput(CurrentHorizontalRecoil);
+	// Integrate the original 60 Hz decay curve, including fractional frames.
+	constexpr float ReferenceFPS = 60.0f;
+	float Frames = DeltaSeconds * ReferenceFPS;
+	float PitchInput = 0.0f;
+	float YawInput = 0.0f;
+	while (Frames > 0.0f && CurrentRecoilScale > 0.0f)
+	{
+		if (RecoilFrameRemaining <= 0.0f)
+		{
+			CurrentVerticalRecoil *= CurrentRecoilScale;
+			CurrentHorizontalRecoil *= CurrentRecoilScale;
+			RecoilFrameRemaining = 1.0f;
+		}
+
+		const float Step = FMath::Min(Frames, RecoilFrameRemaining);
+		PitchInput += CurrentVerticalRecoil * Step;
+		YawInput += CurrentHorizontalRecoil * Step;
+		Frames -= Step;
+		RecoilFrameRemaining -= Step;
+		if (RecoilFrameRemaining <= 0.0f)
+		{
+			CurrentRecoilScale = FMath::Max(0.0f, CurrentRecoilScale - RECOIL_RECOVER / (ReferenceFPS * Handling));
+		}
+	}
+	if (CurrentRecoilScale <= 0.0f)
+	{
+		CurrentVerticalRecoil = 0.0f;
+		CurrentHorizontalRecoil = 0.0f;
+	}
+
+	PlayerController->AddPitchInput(PitchInput);
+	PlayerController->AddYawInput(YawInput);
 
 	FRotator ControlRotation = PlayerController->GetControlRotation();
 	ControlRotation.Roll = CurrentHorizontalRecoil * CAMERA_ROLL_SCALE;
 	PlayerController->SetControlRotation(ControlRotation);
-
-	CurrentRecoilScale -= RECOIL_RECOVER * DeltaSeconds / Handling;
-	if (CurrentRecoilScale < 0)
-	{
-		CurrentRecoilScale = 0;
-	}
 }
 
 void AFirearmWeaponItem::UpdateInaccuracy(float DeltaSeconds)
@@ -399,10 +465,23 @@ void AFirearmWeaponItem::UpdateInaccuracy(float DeltaSeconds)
 
 void AFirearmWeaponItem::Server_OnAttack_Implementation(const TArray<FTransform>& SpawnTransforms, const TArray<int>& attackIds)
 {
-	Ammo--;
+	if (Ammo <= 0 || IsReloading || SpawnTransforms.Num() != attackIds.Num()
+		|| attackIds.Num() > SingleShotBulletAmount)
+	{
+		return;
+	}
 
-	if (Ammo >= 0) {
-		server_attackIds.Append(attackIds);
+	for (const FTransform& Transform : SpawnTransforms)
+	{
+		if (!Transform.IsValid())
+		{
+			return;
+		}
+	}
+
+	if (RegisterAttack(attackIds, SingleShotBulletAmount))
+	{
+		Ammo--;
 		Multicast_OnAttack(SpawnTransforms);
 	}
 }
@@ -410,7 +489,7 @@ void AFirearmWeaponItem::Server_OnAttack_Implementation(const TArray<FTransform>
 void AFirearmWeaponItem::Multicast_OnAttack_Implementation(const TArray<FTransform>& SpawnTransforms)
 {
 #if !UE_SERVER
-	if (!HasAuthority() && PlayerCharacter && !PlayerCharacter->IsLocallyControlled())
+	if (GetNetMode() != NM_DedicatedServer && IsValid(PlayerCharacter) && !PlayerCharacter->IsLocallyControlled())
 	{
 		CreateAttackEffects(true);
 
@@ -424,7 +503,7 @@ void AFirearmWeaponItem::Multicast_OnAttack_Implementation(const TArray<FTransfo
 
 void AFirearmWeaponItem::OnProjectileHit(float LifeSpan, const FHitResult& SweepResult, int attackId)
 {
-	if (PlayerCharacter->IsLocallyControlled())
+	if (BulletLifeSpanSec > 0.0f && IsEquippedByLivingPlayer() && PlayerCharacter->IsLocallyControlled())
 	{
 		OnHit(SweepResult, LifeSpan / BulletLifeSpanSec, attackId);
 	}
@@ -432,72 +511,85 @@ void AFirearmWeaponItem::OnProjectileHit(float LifeSpan, const FHitResult& Sweep
 
 void AFirearmWeaponItem::OnRep_IsReloading()
 {
-	if (IsReloading)
+	if (!IsReloading)
 	{
+		ResetReload();
+		return;
+	}
+
+	AnimState = EWeaponAnimState::Reloading;
+	if (IsEquippedByLivingPlayer())
+	{
+		PlayerCharacter->SetIsReloading(true);
+		PlayerCharacter->StopAttackAnimation();
 		if (TPPAnimation)
 		{
 			TPPAnimation->StopAttackAnimation();
-			PlayerCharacter->StopAttackAnimation();
 		}
-	}
-	else
-	{
-		if (ReloadAudioComponent)
+		if (PlayerCharacter->IsLocallyControlled())
 		{
-			ReloadAudioComponent->Stop();
+			if (FPPAnimation)
+			{
+				FPPAnimation->StopAttackAnimation();
+			}
+			if (HandsAnimation)
+			{
+				HandsAnimation->StopAttackAnimation();
+			}
 		}
-		GetWorld()->GetTimerManager().ClearTimer(ReloadTimerHandle);
 	}
+}
 
-	if (PlayerCharacter)
-	{
-		PlayerCharacter->SetIsReloading(IsReloading);
-	}
+bool AFirearmWeaponItem::CanReload() const
+{
+	return IsEquippedByLivingPlayer() && PlayerCharacter->GetWeaponHoldState() != EWeaponHoldState::Hiding
+		&& IsValid(InventoryComponent) && AmmoItemClass && Ammo < MaxAmmo && ReloadTime > 0.0f
+		&& InventoryComponent->Backpack_CountStackableItemsOfType(AmmoItemClass) > 0;
 }
 
 void AFirearmWeaponItem::Reload()
 {
-	if (!IsReloading)
+	if (IsReloading || !CanReload())
 	{
-		if (Ammo < MaxAmmo && InventoryComponent->Backpack_CountStackableItemsOfType(AmmoItemClass) > 0)
-		{
-			IsReloading = true;
-			PlayerCharacter->SetIsReloading(true);
-			AnimState = EWeaponAnimState::Reloading;
-			((UFirearmWeaponFPPAnimation*) FPPAnimation)->StopAttackAnimation();
-			HandsAnimation->StopAttackAnimation();
-			PlayerCharacter->StopAttackAnimation();
-			Server_StartReload();
+		return;
+	}
 
-			if (ReloadType == EReloadType::Magazine)
-			{
-				OnReloadStep();
-			}
-			else if (ReloadType == EReloadType::Single)
-			{
-				GetWorld()->GetTimerManager().SetTimer(ReloadTimerHandle, this, &AFirearmWeaponItem::OnReloadStep, ReloadTime, false, ReloadTime);
-			}
-		}
+	// Predict the local animation only. The server owns the timer, including on a listen host.
+	if (GetNetMode() == NM_Client)
+	{
+		BeginReload();
+	}
+	Server_StartReload();
+}
+
+void AFirearmWeaponItem::BeginReload()
+{
+	IsReloading = true;
+	AnimState = EWeaponAnimState::Reloading;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_IsReloading();
+	}
+	else
+	{
+		PlayerCharacter->SetIsReloading(true);
 	}
 }
 
 void AFirearmWeaponItem::Server_StartReload_Implementation()
 {
-	if (Ammo < MaxAmmo && InventoryComponent->Backpack_CountStackableItemsOfType(AmmoItemClass) > 0)
+	if (!HasAuthority() || IsReloading)
 	{
-		IsReloading = true;
-		PlayerCharacter->SetIsReloading(true);
-		AnimState = EWeaponAnimState::Reloading;
-
-		if (ReloadType == EReloadType::Magazine)
-		{
-			OnReloadStep();
-		}
-		else if (ReloadType == EReloadType::Single)
-		{
-			GetWorld()->GetTimerManager().SetTimer(ReloadTimerHandle, this, &AFirearmWeaponItem::OnReloadStep, ReloadTime, false, ReloadTime);
-		}
+		return;
 	}
+	if (!CanReload() || GetOwner() != PlayerCharacter)
+	{
+		Client_CancelReload();
+		return;
+	}
+
+	BeginReload();
+	GetWorld()->GetTimerManager().SetTimer(ReloadTimerHandle, this, &AFirearmWeaponItem::OnReloadStep, ReloadTime, false);
 }
 
 bool AFirearmWeaponItem::Server_StartReload_Validate()
@@ -507,107 +599,88 @@ bool AFirearmWeaponItem::Server_StartReload_Validate()
 
 void AFirearmWeaponItem::OnReloadStep()
 {
-	if (Ammo < MaxAmmo && InventoryComponent->Backpack_CountStackableItemsOfType(AmmoItemClass) > 0)
+	if (!HasAuthority() || !IsReloading)
 	{
-		AnimState = EWeaponAnimState::Reloading;
-		if (ReloadType == EReloadType::Magazine)
-		{
-			GetWorld()->GetTimerManager().SetTimer(ReloadTimerHandle, this, &AFirearmWeaponItem::FinishReload, ReloadTime, false, ReloadTime);
-		}
-		else if (ReloadType == EReloadType::Single)
-		{
-			if (Ammo < MaxAmmo && InventoryComponent->Backpack_CountStackableItemsOfType(AmmoItemClass) > 0)
-			{
-				if (HasAuthority())
-				{
-					Ammo++;
-					InventoryComponent->Backpack_Server_RemoveFromExistingStacks(AmmoItemClass, 1);
-					Client_UpdateAmmo(Ammo);
+		return;
+	}
+	if (!CanReload() || GetOwner() != PlayerCharacter)
+	{
+		CancelReload();
+		return;
+	}
 
-					if (Ammo < MaxAmmo && InventoryComponent->Backpack_CountStackableItemsOfType(AmmoItemClass) > 0)
-					{
-						GetWorld()->GetTimerManager().SetTimer(ReloadTimerHandle, this, &AFirearmWeaponItem::OnReloadStep, ReloadTime, false, ReloadTime);
-					}
-					else
-					{
-						FinishReload();
-					}
-				}
-				else
-				{
-					if (Ammo + 1 < MaxAmmo && InventoryComponent->Backpack_CountStackableItemsOfType(AmmoItemClass) - 1 > 0)
-					{
-						GetWorld()->GetTimerManager().SetTimer(ReloadTimerHandle, this, &AFirearmWeaponItem::OnReloadStep, ReloadTime, false, ReloadTime);
-					}
-					else
-					{
-						FinishReload();
-					}
-				}
-			}
-		}
+	const int Available = InventoryComponent->Backpack_CountStackableItemsOfType(AmmoItemClass);
+	const int AmmoToAdd = ReloadType == EReloadType::Single ? 1 : FMath::Min(Available, MaxAmmo - Ammo);
+	InventoryComponent->Backpack_Server_RemoveFromExistingStacks(AmmoItemClass, AmmoToAdd);
+	Ammo += AmmoToAdd;
+	Client_UpdateAmmo(Ammo);
+
+	if (ReloadType == EReloadType::Single && CanReload())
+	{
+		GetWorld()->GetTimerManager().SetTimer(ReloadTimerHandle, this, &AFirearmWeaponItem::OnReloadStep, ReloadTime, false);
+	}
+	else
+	{
+		FinishReload();
 	}
 }
 
 void AFirearmWeaponItem::FinishReload()
 {
+	// Explicitly finish the owning client's prediction even if the replicated flag never reached it.
+	CancelReload();
+}
+
+void AFirearmWeaponItem::ResetReload()
+{
 	GetWorld()->GetTimerManager().ClearTimer(ReloadTimerHandle);
-	AnimState = EWeaponAnimState::Hold;
-
-	if (HasAuthority())
+	GetWorld()->GetTimerManager().ClearTimer(ReloadSoundTimerHandle);
+	if (IsValid(ReloadAudioComponent))
 	{
-		if (ReloadType == EReloadType::Magazine)
-		{
-			int AmmoToAdd = InventoryComponent->Backpack_CountStackableItemsOfType(AmmoItemClass);
-			if (AmmoToAdd > MaxAmmo - Ammo)
-			{
-				AmmoToAdd = MaxAmmo - Ammo;
-			}
-			Ammo += AmmoToAdd;
-			InventoryComponent->Backpack_Server_RemoveFromExistingStacks(AmmoItemClass, AmmoToAdd);
-
-			Client_UpdateAmmo(Ammo);
-		}
+		ReloadAudioComponent->Stop();
+		ReloadAudioComponent = nullptr;
 	}
 
 	IsReloading = false;
-	PlayerCharacter->SetIsReloading(false);
+	if (AnimState == EWeaponAnimState::Reloading)
+	{
+		AnimState = EWeaponAnimState::Hold;
+		if (IsValid(PlayerCharacter) && PlayerCharacter->GetWeaponItem() == this)
+		{
+			PlayerCharacter->SetIsReloading(false);
+		}
+	}
 }
 
 void AFirearmWeaponItem::CancelReload()
 {
-	if (IsReloading)
+	if (!IsReloading)
 	{
-		if (HasAuthority())
+		return;
+	}
+
+	ResetReload();
+	if (HasAuthority())
+	{
+		if (IsValid(PlayerCharacter) && !PlayerCharacter->IsLocallyControlled())
 		{
 			Client_CancelReload();
-			Server_CancelReload_Implementation();
 		}
-		else
-		{
-			Client_CancelReload_Implementation();
-			Server_CancelReload();
-		}
+	}
+	else if (IsValid(PlayerCharacter) && PlayerCharacter->IsLocallyControlled())
+	{
+		Server_CancelReload();
 	}
 }
 
 void AFirearmWeaponItem::Client_CancelReload_Implementation()
 {
-	if (ReloadAudioComponent)
-	{
-		ReloadAudioComponent->Stop();
-	}
-	GetWorld()->GetTimerManager().ClearTimer(ReloadTimerHandle);
-	IsReloading = false;
-	PlayerCharacter->SetIsReloading(false);
-	Server_CancelReload();
+	ResetReload();
 }
 
 void AFirearmWeaponItem::Server_CancelReload_Implementation()
 {
-	GetWorld()->GetTimerManager().ClearTimer(ReloadTimerHandle);
-	IsReloading = false;
-	PlayerCharacter->SetIsReloading(false);
+	ResetReload();
 }
 
 bool AFirearmWeaponItem::Server_CancelReload_Validate()
@@ -635,6 +708,11 @@ void AFirearmWeaponItem::SetAmmo(int NewAmmo)
 
 void AFirearmWeaponItem::PlayReloadSound()
 {
+	if (GetNetMode() == NM_DedicatedServer || !IsReloading || !IsValid(PlayerCharacter))
+	{
+		return;
+	}
+
 	if (PlayerCharacter->IsLocallyControlled())
 	{
 		ReloadAudioComponent = UGameplayStatics::SpawnSoundAttached(ReloadSound, FPPMeshComponent);

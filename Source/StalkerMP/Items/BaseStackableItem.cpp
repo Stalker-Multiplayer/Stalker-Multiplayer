@@ -28,12 +28,12 @@ void ABaseStackableItem::Multicast_ForceUpdateStackSize_Implementation(int TheSt
 
 int ABaseStackableItem::AddToStack(int AddAmount)
 {
-	int CanAddAmount = MaxStackSize - StackSize;
-	if (CanAddAmount > AddAmount)
+	if (AddAmount <= 0 || StackSize >= MaxStackSize)
 	{
-		CanAddAmount = AddAmount;
+		return 0;
 	}
 
+	const int CanAddAmount = FMath::Min(MaxStackSize - StackSize, AddAmount);
 	StackSize += CanAddAmount;
 
 	return CanAddAmount;
@@ -41,12 +41,12 @@ int ABaseStackableItem::AddToStack(int AddAmount)
 
 int ABaseStackableItem::RemoveFromStack(int RemoveAmount)
 {
-	int CanRemoveAmount = StackSize;
-	if (CanRemoveAmount > RemoveAmount)
+	if (RemoveAmount <= 0 || StackSize <= 0)
 	{
-		CanRemoveAmount = RemoveAmount;
+		return 0;
 	}
 
+	const int CanRemoveAmount = FMath::Min(StackSize, RemoveAmount);
 	StackSize -= CanRemoveAmount;
 
 	return CanRemoveAmount;

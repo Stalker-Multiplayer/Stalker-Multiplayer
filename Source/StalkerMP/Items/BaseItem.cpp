@@ -54,13 +54,16 @@ void ABaseItem::FillItemDetails()
 
 void ABaseItem::CreateItemWidget(UInventoryUI* InventoryUI)
 {
-	if (ItemWidget)
+	if (ItemWidget || !InventoryUI || !ItemWidgetClass)
 	{
 		return;
 	}
 
 	ItemWidget = CreateWidget<UItemWidget>(InventoryUI, ItemWidgetClass.Get());
-	ItemWidget->SetItem(this);
+	if (ItemWidget)
+	{
+		ItemWidget->SetItem(this);
+	}
 }
 
 void ABaseItem::RemoveItemWidget()
@@ -74,14 +77,15 @@ void ABaseItem::RemoveItemWidget()
 
 void ABaseItem::Server_Use_Implementation()
 {
-	if (CanBeUsed)
+	if (CanBeUsed && IsValid(PlayerCharacter) && !PlayerCharacter->GetIsDead()
+		&& GetOwner() == PlayerCharacter && IsValid(InventoryComponent))
 	{
 		if (LongUseTime > 0)
 		{
 			FActionDelegate BeforeLongActionDelegate;
 			BeforeLongActionDelegate.BindUFunction(this, FName("BeforeUse"));
 			FActionDelegate AfterLongActionDelegate;
-			AfterLongActionDelegate.BindUFunction(this, FName("AfterUse"));
+			AfterLongActionDelegate.BindUObject(this, &ABaseItem::FinishUse, TWeakObjectPtr<APlayerCharacter>(PlayerCharacter));
 			PlayerCharacter->DoLongAction(LongUseTime, BeforeLongActionDelegate, AfterLongActionDelegate, UseSound, AfterUseSound);
 		}
 		else
@@ -100,6 +104,16 @@ bool ABaseItem::Server_Use_Validate()
 void ABaseItem::BeforeUse()
 {
 	// do nothing
+}
+
+void ABaseItem::FinishUse(TWeakObjectPtr<APlayerCharacter> OriginalUser)
+{
+	// A delayed action can finish after the item was dropped and picked up by someone else.
+	if (OriginalUser.IsValid() && OriginalUser.Get() == PlayerCharacter && GetOwner() == PlayerCharacter
+		&& !PlayerCharacter->GetIsDead() && IsValid(InventoryComponent))
+	{
+		AfterUse();
+	}
 }
 
 void ABaseItem::AfterUse()
@@ -126,6 +140,10 @@ void ABaseItem::OnPossess()
 void ABaseItem::SetPickable(bool IsPickable)
 {
 	CanBePickedUp = IsPickable;
+	if (HasAuthority())
+	{
+		OnRep_CanBePickedUp();
+	}
 }
 
 void ABaseItem::OnRep_CanBePickedUp()

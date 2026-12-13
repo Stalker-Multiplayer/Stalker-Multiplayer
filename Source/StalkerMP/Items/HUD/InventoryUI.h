@@ -7,6 +7,8 @@
 #include "InventoryUI.generated.h"
 
 class UPickableItemsWidget;
+class UItemWidget;
+class ADeadBodyBackpack;
 class UInventorySlotWidget;
 class UInventoryBackpackWidget;
 class UInventoryComponent;

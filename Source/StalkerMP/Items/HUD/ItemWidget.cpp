@@ -20,6 +20,11 @@
 
 FReply UItemWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
+	if (!IsValid(Item))
+	{
+		return UWidgetBlueprintLibrary::Unhandled().NativeReply;
+	}
+
 	if (InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton))
 	{
 		DragOffset = InGeometry.AbsoluteToLocal(InMouseEvent.GetScreenSpacePosition());
@@ -45,6 +50,11 @@ FReply UItemWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const F
 
 FReply UItemWidget::NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
+	if (!IsValid(Item))
+	{
+		return UWidgetBlueprintLibrary::Unhandled().NativeReply;
+	}
+
 	if (InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton))
 	{
 		if (Item->GetOwner() == GetOwningPlayerPawn())
@@ -66,7 +76,16 @@ FReply UItemWidget::NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, 
 
 void UItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent, UDragDropOperation*& OutOperation)
 {
+	if (!IsValid(Item) || !ItemDragWidgetClass)
+	{
+		return;
+	}
+
 	UItemDragWidget* ItemDragWidget = CreateWidget<UItemDragWidget>(GetGameInstance(), ItemDragWidgetClass.Get());
+	if (!ItemDragWidget)
+	{
+		return;
+	}
 	ItemDragWidget->SetIconImage(Item->GetIconImageTexture(), IconImageSize);
 	ItemDragWidget->DragOffset = DragOffset;
 
@@ -88,18 +107,27 @@ void UItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, const FPoint
 void UItemWidget::SetItem(ABaseItem* TheItem)
 {
 	Item = TheItem;
+	if (!IsValid(Item))
+	{
+		StackableItem = nullptr;
+		return;
+	}
 
 	IconImageSize = FVector2D(Item->GetInventorySize().X * UInventoryUI::CELL_SIZE_PIXELS, Item->GetInventorySize().Y * UInventoryUI::CELL_SIZE_PIXELS);
 	SetIconImage(Item->GetIconImageTexture(), IconImageSize);
 	FixIconSize();
 
-	if (ABaseStackableItem* TheStackableItem = dynamic_cast<ABaseStackableItem*>(Item)) {
-		StackableItem = TheStackableItem;
-	}
+	StackableItem = Cast<ABaseStackableItem>(Item);
 
-	UTooltipWidget* TooltipWidget = CreateWidget<UTooltipWidget>(GetOwningPlayer(), Item->TooltipWidgetClass.Get());
-	TooltipWidget->SetTexts(Item->GetItemName(), Item->GetItemDetails());
-	SetToolTip(TooltipWidget);
+	if (Item->TooltipWidgetClass)
+	{
+		UTooltipWidget* TooltipWidget = CreateWidget<UTooltipWidget>(GetOwningPlayer(), Item->TooltipWidgetClass.Get());
+		if (TooltipWidget)
+		{
+			TooltipWidget->SetTexts(Item->GetItemName(), Item->GetItemDetails());
+			SetToolTip(TooltipWidget);
+		}
+	}
 }
 
 void UItemWidget::FixIconSize()
@@ -117,7 +145,7 @@ void UItemWidget::FixIconSize()
 
 int UItemWidget::GetStackSize()
 {
-	if (StackableItem) {
+	if (IsValid(StackableItem)) {
 		return StackableItem->GetStackSize();
 	}
 

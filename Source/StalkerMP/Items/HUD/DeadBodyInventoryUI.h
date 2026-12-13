@@ -10,6 +10,8 @@ class ADeadBodyBackpack;
 class UInventoryComponent;
 class UInventoryUI;
 class UItemWidget;
+class UInventoryBackpackWidget;
+class UInventorySlotWidget;
 
 /**
  * 

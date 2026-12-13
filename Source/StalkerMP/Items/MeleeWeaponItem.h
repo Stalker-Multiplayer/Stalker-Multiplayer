@@ -24,6 +24,8 @@ class STALKERMP_API AMeleeWeaponItem : public ABaseWeaponItem
 // ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
 
 	virtual void FireOnce() override;
+	virtual bool IsValidHit(const FHitResult& SweepResult) const override;
+	virtual void OnUnequipped() override;
 
 
 
@@ -31,6 +33,8 @@ class STALKERMP_API AMeleeWeaponItem : public ABaseWeaponItem
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
+
+	int LastHitEffectAttackId = 0;
 
 	UPROPERTY()
 		FTimerHandle HitDetectionTimerHandle;

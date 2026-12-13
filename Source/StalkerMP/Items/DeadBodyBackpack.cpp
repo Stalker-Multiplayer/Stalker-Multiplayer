@@ -14,7 +14,7 @@
 
 ADeadBodyBackpack::ADeadBodyBackpack()
 {
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;
 	SetReplicates(true);
 
 	StaticMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StaticMeshComponent"));
@@ -58,6 +58,11 @@ void ADeadBodyBackpack::GetAllItems(TArray<ABaseItem*> &ArrayToFill)
 
 void ADeadBodyBackpack::Multicast_RemoveItem_Implementation(ABaseItem* Item)
 {
+	if (!IsValid(Item))
+	{
+		return;
+	}
+
 	AllItems.Remove(Item);
 
 	for (int i = 0; i < ItemsInBackpack.Num(); i++)
@@ -81,14 +86,19 @@ void ADeadBodyBackpack::Multicast_RemoveItem_Implementation(ABaseItem* Item)
 		WeaponSlot2Item = nullptr;
 	}
 
-	if (InventoryUI && Item->GetItemWidget())
+	if (GetNetMode() != NM_DedicatedServer && InventoryUI && Item->GetItemWidget())
 	{
+		Item->SetInventoryComponentForPickup(nullptr);
 		InventoryUI->OnDeadBodyItemGone(Item->GetItemWidget());
 	}
 }
 
-void ADeadBodyBackpack::AddItem(ABaseItem* Item) {
-	AllItems.Add(Item);
+void ADeadBodyBackpack::AddItem(ABaseItem* Item)
+{
+	if (IsValid(Item))
+	{
+		AllItems.AddUnique(Item);
+	}
 }
 
 void ADeadBodyBackpack::SetBackpackSize(FIntPoint TheBackpackSize)
@@ -98,6 +108,11 @@ void ADeadBodyBackpack::SetBackpackSize(FIntPoint TheBackpackSize)
 
 void ADeadBodyBackpack::AddItemToBackpack(ABaseItem* Item, FIntPoint ItemPosition)
 {
+	if (!IsValid(Item))
+	{
+		return;
+	}
+
 	Item->SetDeadBodyBackpack(this);
 
 	FDeadBodyBackpackItemWrapper DeadBodyBackpackItemWrapper;
@@ -119,7 +134,10 @@ void ADeadBodyBackpack::GetItemsInBackpack(TArray<FDeadBodyBackpackItemWrapper> 
 void ADeadBodyBackpack::SetArmorItem(ABaseItem* TheArmorItem)
 {
 	ArmorItem = TheArmorItem;
-	ArmorItem->SetDeadBodyBackpack(this);
+	if (ArmorItem)
+	{
+		ArmorItem->SetDeadBodyBackpack(this);
+	}
 }
 
 ABaseItem* ADeadBodyBackpack::GetArmorItem()
@@ -130,7 +148,10 @@ ABaseItem* ADeadBodyBackpack::GetArmorItem()
 void ADeadBodyBackpack::SetWeaponSlot1Item(ABaseItem* TheWeaponSlot1Item)
 {
 	WeaponSlot1Item = TheWeaponSlot1Item;
-	WeaponSlot1Item->SetDeadBodyBackpack(this);
+	if (WeaponSlot1Item)
+	{
+		WeaponSlot1Item->SetDeadBodyBackpack(this);
+	}
 }
 
 ABaseItem* ADeadBodyBackpack::GetWeaponSlot1Item()
@@ -141,7 +162,10 @@ ABaseItem* ADeadBodyBackpack::GetWeaponSlot1Item()
 void ADeadBodyBackpack::SetWeaponSlot2Item(ABaseItem* TheWeaponSlot2Item)
 {
 	WeaponSlot2Item = TheWeaponSlot2Item;
-	WeaponSlot2Item->SetDeadBodyBackpack(this);
+	if (WeaponSlot2Item)
+	{
+		WeaponSlot2Item->SetDeadBodyBackpack(this);
+	}
 }
 
 ABaseItem* ADeadBodyBackpack::GetWeaponSlot2Item()
@@ -155,7 +179,10 @@ void ADeadBodyBackpack::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		for (ABaseItem* Item : AllItems)
 		{
-			Item->Destroy();
+			if (IsValid(Item))
+			{
+				Item->Destroy();
+			}
 		}
 	}
 

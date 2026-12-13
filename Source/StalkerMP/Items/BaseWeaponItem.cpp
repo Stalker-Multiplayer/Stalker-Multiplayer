@@ -13,6 +13,7 @@
 
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Public/TimerManager.h"
@@ -31,6 +32,7 @@ ABaseWeaponItem::ABaseWeaponItem()
 	CanBeUsed = true;
 
 	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	FPPMeshComponent = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("FPPMeshComponent"));
 	FPPMeshComponent->PrimaryComponentTick.bStartWithTickEnabled = false;
@@ -59,13 +61,14 @@ void ABaseWeaponItem::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (!HasAuthority())
+	if (GetNetMode() != NM_DedicatedServer)
 	{
-		FPPAnimation = (UWeaponFPPAnimation*)FPPMeshComponent->GetAnimInstance();
-		TPPAnimation = (UWeaponTPPAnimation*)SkeletalMeshComponent->GetAnimInstance();
+		FPPAnimation = Cast<UWeaponFPPAnimation>(FPPMeshComponent->GetAnimInstance());
+		TPPAnimation = Cast<UWeaponTPPAnimation>(SkeletalMeshComponent->GetAnimInstance());
 	}
 
-	ShootDelay = 60.0 / ShotsPerMinute;
+	ShootDelay = 60.0f / FMath::Max(1, ShotsPerMinute);
+	Handling = FMath::Max(Handling, KINDA_SMALL_NUMBER);
 	DrawTime = DRAW_TIME_SCALE / Handling;
 	HolsterTime = HOLSTER_TIME_SCALE / Handling;
 }
@@ -88,6 +91,10 @@ void ABaseWeaponItem::FillItemDetails()
 
 void ABaseWeaponItem::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter)
 {
+	if (!ThePlayerCharacter || (PlayerCharacter && PlayerCharacter != ThePlayerCharacter))
+	{
+		OnUnequipped();
+	}
 	Super::SetPlayerCharacter(ThePlayerCharacter);
 
 	if (ThePlayerCharacter) {
@@ -103,9 +110,15 @@ void ABaseWeaponItem::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter)
 	else
 	{
 		PlayerController = nullptr;
-		IsFiring = false;
-		GetWorld()->GetTimerManager().ClearTimer(ShootTimerHandle);
 	}
+}
+
+void ABaseWeaponItem::OnUnequipped()
+{
+	IsFiring = false;
+	IsInDelay = false;
+	server_attackIds.Reset();
+	GetWorld()->GetTimerManager().ClearTimer(ShootTimerHandle);
 }
 
 
@@ -121,6 +134,10 @@ FName ABaseWeaponItem::GetFireEffectSocketName()
 
 void ABaseWeaponItem::SetAnimState(EWeaponAnimState TheAnimState)
 {
+	if (TheAnimState == EWeaponAnimState::OnGround)
+	{
+		OnUnequipped();
+	}
 	AnimState = TheAnimState;
 }
 
@@ -129,9 +146,15 @@ void ABaseWeaponItem::SetAnimState(EWeaponAnimState TheAnimState)
 
 // ------------------------------------------------------------------------- Firing --------------------------------------------------------------------------
 
+bool ABaseWeaponItem::IsEquippedByLivingPlayer() const
+{
+	return IsValid(PlayerCharacter) && !PlayerCharacter->GetIsDead() && PlayerCharacter->GetWeaponItem() == this;
+}
+
 bool ABaseWeaponItem::CanFire()
 {
-	return PlayerCharacter->GetMovingMode() != EMovingMode::Sprinting;
+	return IsEquippedByLivingPlayer() && PlayerCharacter->GetWeaponHoldState() != EWeaponHoldState::Hiding
+		&& PlayerCharacter->GetMovingMode() != EMovingMode::Sprinting;
 }
 
 void ABaseWeaponItem::StartFiring()
@@ -169,16 +192,45 @@ void ABaseWeaponItem::FireOnce()
 
 void ABaseWeaponItem::OnHit(const FHitResult& SweepResult, float DamageScale, int attackId)
 {
-	if (PlayerCharacter->IsLocallyControlled())
+	if (IsEquippedByLivingPlayer() && PlayerCharacter->IsLocallyControlled())
 	{
 		Server_OnHit(SweepResult, DamageScale, attackId);
 	}
 }
 
+bool ABaseWeaponItem::RegisterAttack(const TArray<int>& AttackIds, int MaxCount)
+{
+	constexpr int MaxPendingAttacks = 64;
+	if (!HasAuthority() || !IsEquippedByLivingPlayer() || GetOwner() != PlayerCharacter
+		|| PlayerCharacter->GetWeaponHoldState() == EWeaponHoldState::Hiding
+		|| AttackIds.Num() == 0 || AttackIds.Num() > MaxCount || AttackIds.Num() > MaxPendingAttacks)
+	{
+		return false;
+	}
+
+	for (int i = 0; i < AttackIds.Num(); ++i)
+	{
+		if (AttackIds[i] <= 0 || server_attackIds.Contains(AttackIds[i]) || AttackIds.Find(AttackIds[i]) != i)
+		{
+			return false;
+		}
+	}
+
+	const int Excess = server_attackIds.Num() + AttackIds.Num() - MaxPendingAttacks;
+	if (Excess > 0)
+	{
+		server_attackIds.RemoveAt(0, Excess, false);
+	}
+	server_attackIds.Append(AttackIds);
+	return true;
+}
+
 void ABaseWeaponItem::Server_OnAttack_Implementation(const TArray<FTransform>& SpawnTransforms, const TArray<int>& attackIds)
 {
-	server_attackIds.Append(attackIds);
-	Multicast_OnAttack(SpawnTransforms);
+	if (SpawnTransforms.Num() == 0 && RegisterAttack(attackIds, 1))
+	{
+		Multicast_OnAttack(SpawnTransforms);
+	}
 }
 
 bool ABaseWeaponItem::Server_OnAttack_Validate(const TArray<FTransform>& SpawnTransforms, const TArray<int>& attackIds)
@@ -189,50 +241,54 @@ bool ABaseWeaponItem::Server_OnAttack_Validate(const TArray<FTransform>& SpawnTr
 void ABaseWeaponItem::Multicast_OnAttack_Implementation(const TArray<FTransform>& SpawnTransforms)
 {
 #if !UE_SERVER
-	if (!HasAuthority() && !PlayerCharacter->IsLocallyControlled())
+	if (GetNetMode() != NM_DedicatedServer && IsValid(PlayerCharacter) && !PlayerCharacter->IsLocallyControlled())
 	{
 		CreateAttackEffects(true);
 	}
 #endif
 }
 
+bool ABaseWeaponItem::IsValidHit(const FHitResult& SweepResult) const
+{
+	return IsEquippedByLivingPlayer() && GetOwner() == PlayerCharacter
+		&& IsValid(SweepResult.GetActor()) && SweepResult.GetActor() != PlayerCharacter;
+}
+
 void ABaseWeaponItem::Server_OnHit_Implementation(const FHitResult& SweepResult, float DamageScale, int attackId)
 {
-	if (server_attackIds.Contains(attackId))
+	// Projectiles report the fraction of lifetime remaining. Body part multipliers are applied below.
+	if (!HasAuthority() || !IsValidHit(SweepResult) || !FMath::IsFinite(DamageScale)
+		|| DamageScale <= 0.0f || DamageScale > 1.0f || server_attackIds.RemoveSingle(attackId) == 0)
 	{
-		server_attackIds.Remove(attackId);
-
-		if (APlayerCharacter* DamagedCharacter = dynamic_cast<APlayerCharacter*>(SweepResult.GetActor()))
-		{
-			EBodyPart BodyPart = DamagedCharacter->BoneToBodyPart(SweepResult.BoneName);
-
-			float BodyPartScale = 1;
-			switch (BodyPart)
-			{
-			case EBodyPart::Head:
-				BodyPartScale = HeadDamageScale;
-				break;
-			case EBodyPart::Arm:
-				BodyPartScale = ArmDamageScale;
-				break;
-			case EBodyPart::Leg:
-				BodyPartScale = LegDamageScale;
-				break;
-			}
-
-			float ArmorScale;
-			if (DamagedCharacter->GetArmorItem())
-			{
-				ArmorScale = (1 - DamagedCharacter->GetArmorItem()->GetBulletDamageReduction(BodyPart));
-			}
-			else
-			{
-				ArmorScale = 1;
-			}
-
-			DamagedCharacter->TakeDamage(BaseDamage * BodyPartScale * ArmorScale * DamageScale, FDamageEvent(UBulletDamageType::StaticClass()), PlayerCharacter->GetController(), PlayerCharacter);
-		}
+		return;
 	}
+
+	APlayerCharacter* DamagedCharacter = Cast<APlayerCharacter>(SweepResult.GetActor());
+	if (!DamagedCharacter || DamagedCharacter->GetIsDead())
+	{
+		return;
+	}
+
+	const EBodyPart BodyPart = DamagedCharacter->BoneToBodyPart(SweepResult.BoneName);
+	float BodyPartScale = 1.0f;
+	switch (BodyPart)
+	{
+	case EBodyPart::Head:
+		BodyPartScale = HeadDamageScale;
+		break;
+	case EBodyPart::Arm:
+		BodyPartScale = ArmDamageScale;
+		break;
+	case EBodyPart::Leg:
+		BodyPartScale = LegDamageScale;
+		break;
+	default:
+		break;
+	}
+
+	AArmorItem* Armor = DamagedCharacter->GetArmorItem();
+	const float ArmorScale = Armor ? 1.0f - Armor->GetBulletDamageReduction(BodyPart) : 1.0f;
+	DamagedCharacter->TakeDamage(BaseDamage * BodyPartScale * ArmorScale * DamageScale, FDamageEvent(UBulletDamageType::StaticClass()), PlayerCharacter->GetController(), PlayerCharacter);
 }
 
 bool ABaseWeaponItem::Server_OnHit_Validate(const FHitResult& SweepResult, float DamageScale, int attackId)
@@ -246,17 +302,22 @@ bool ABaseWeaponItem::Server_OnHit_Validate(const FHitResult& SweepResult, float
 
 void ABaseWeaponItem::CreateAttackEffects(bool PrimaryAttack)
 {
+	if (GetNetMode() == NM_DedicatedServer || !IsValid(PlayerCharacter))
+	{
+		return;
+	}
+
 	if (PlayerCharacter->IsLocallyControlled())
 	{
 		UGameplayStatics::SpawnEmitterAttached(FireEffect, FPPMeshComponent, GetFireEffectSocketName(),
 			FVector(0, 0, 0), FRotator(0, 0, 0), FVector(1, 1, 1), EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::None);
 		UGameplayStatics::SpawnSoundAttached(FireSound, FPPMeshComponent, GetFireEffectSocketName(),
 			FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-		if (TPPAnimation)
+		if (FPPAnimation)
 		{
 			FPPAnimation->PlayAttackAnimation();
 		}
-		if (TPPAnimation)
+		if (HandsAnimation)
 		{
 			HandsAnimation->PlayAttackAnimation(PrimaryAttack);
 		}

@@ -3,10 +3,10 @@
 #include "ItemSpawner.h"
 
 #include "StalkerMP/Items/ItemSpawners/ItemSpawnRegion.h"
-#include "StalkerMP/Items/ArmorItem.h"
+#include "StalkerMP/Items/BaseItem.h"
 
 #include "Components/BoxComponent.h"
-#include "Kismet/GameplayStatics.h"
+#include "Engine/World.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "EngineUtils.h"
 
@@ -62,94 +62,111 @@ void AItemSpawner::BeginPlay()
 
 void AItemSpawner::SpawnItems()
 {
+	if (!HasAuthority() || ItemSpawnRegionsInside.Num() == 0)
+	{
+		return;
+	}
+
 	int ItemsWeightLeft = TotalItemsWeight;
 	TArray<AItemSpawnRegion*> EmptyItemSpawnRegions = ItemSpawnRegionsInside;
+	EmptyItemSpawnRegions.RemoveAll([](AItemSpawnRegion* Region) { return !IsValid(Region); });
 
-	if (RequiredItemsToSpawn.Num() > 0)
+	// Look up existing unique items once, even if an entry occurs in several lists.
+	SpawnedItemClasses.Reset();
+	TSet<TSubclassOf<ABaseItem>> CheckedClasses;
+	auto CheckUniqueClasses = [&](const TArray<FSpawnableItemData>& Items)
 	{
-		for (FRequiredItemToSpawnList RequiredItemToSpawnList : RequiredItemsToSpawn)
+		for (const FSpawnableItemData& Item : Items)
 		{
-			TArray<FSpawnableItemData> ItemsList = RequiredItemToSpawnList.ItemsList;
+			if (Item.Unique && Item.ItemClass && !CheckedClasses.Contains(Item.ItemClass))
+			{
+				CheckedClasses.Add(Item.ItemClass);
+				TActorIterator<ABaseItem> ExistingItem(GetWorld(), Item.ItemClass);
+				if (ExistingItem)
+				{
+					SpawnedItemClasses.Add(Item.ItemClass);
+				}
+			}
+		}
+	};
+	for (const FRequiredItemToSpawnList& RequiredList : RequiredItemsToSpawn)
+	{
+		CheckUniqueClasses(RequiredList.ItemsList);
+	}
+	CheckUniqueClasses(OptionalItemsToSpawn);
 
-			if (ItemsList.Num() <= 0)
+	auto SpawnFromList = [&](const TArray<FSpawnableItemData>& Items, bool Required)
+	{
+		if (EmptyItemSpawnRegions.Num() == 0)
+		{
+			return false;
+		}
+
+		TArray<const FSpawnableItemData*> Candidates;
+		int TotalItemsSpawnChance = 0;
+		for (const FSpawnableItemData& Item : Items)
+		{
+			if (!Item.ItemClass || Item.SpawnChance <= 0 || Item.ItemWeight < 0
+				|| (!Required && Item.ItemWeight > ItemsWeightLeft)
+				|| (Item.Unique && SpawnedItemClasses.Contains(Item.ItemClass))
+				|| Item.SpawnChance > MAX_int32 - TotalItemsSpawnChance)
 			{
 				continue;
 			}
-
-			int TotalItemsSpawnChance = 0;
-			for (FSpawnableItemData SpawnableItemData : ItemsList)
-			{
-				TotalItemsSpawnChance += SpawnableItemData.SpawnChance;
-			}
-
-			AItemSpawnRegion* ItemSpawnRegion = EmptyItemSpawnRegions[UKismetMathLibrary::RandomInteger(EmptyItemSpawnRegions.Num())];
-			int ItemNumber = UKismetMathLibrary::RandomInteger(TotalItemsSpawnChance);
-
-			int CurrentItemsSpawnChance = 0;
-			for (FSpawnableItemData SpawnableItemData : ItemsList)
-			{
-				CurrentItemsSpawnChance += SpawnableItemData.SpawnChance;
-				if (ItemNumber < CurrentItemsSpawnChance)
-				{
-					if (ABaseItem* SpawnedItem = SpawnItem(ItemSpawnRegion, SpawnableItemData))
-					{
-						ItemsWeightLeft -= SpawnableItemData.ItemWeight;
-						EmptyItemSpawnRegions.Remove(ItemSpawnRegion);
-						break;
-					}
-				}
-			}
-
-			if (EmptyItemSpawnRegions.Num() <= 0)
-			{
-				break;
-			}
+			Candidates.Add(&Item);
+			TotalItemsSpawnChance += Item.SpawnChance;
 		}
-	}
 
-	if (OptionalItemsToSpawn.Num() > 0)
+		// Each attempt consumes a region or eliminates a failed candidate.
+		while (TotalItemsSpawnChance > 0)
+		{
+			int Roll = FMath::RandHelper(TotalItemsSpawnChance);
+			int Index = 0;
+			while (Roll >= Candidates[Index]->SpawnChance)
+			{
+				Roll -= Candidates[Index++]->SpawnChance;
+			}
+
+			const FSpawnableItemData& Selected = *Candidates[Index];
+			const int RegionIndex = FMath::RandHelper(EmptyItemSpawnRegions.Num());
+			if (SpawnItem(EmptyItemSpawnRegions[RegionIndex], Selected))
+			{
+				ItemsWeightLeft = FMath::Max(0, ItemsWeightLeft) - Selected.ItemWeight;
+				EmptyItemSpawnRegions.RemoveAtSwap(RegionIndex);
+				return true;
+			}
+
+			TotalItemsSpawnChance -= Selected.SpawnChance;
+			Candidates.RemoveAtSwap(Index);
+		}
+		return false;
+	};
+
+	for (const FRequiredItemToSpawnList& RequiredList : RequiredItemsToSpawn)
 	{
-		int TotalItemsSpawnChance = 0;
-		for (FSpawnableItemData SpawnableItemData : OptionalItemsToSpawn)
+		if (EmptyItemSpawnRegions.Num() == 0)
 		{
-			TotalItemsSpawnChance += SpawnableItemData.SpawnChance;
+			break;
 		}
+		SpawnFromList(RequiredList.ItemsList, true);
+	}
 
-		while (EmptyItemSpawnRegions.Num() > 0 && ItemsWeightLeft > 0)
+	while (EmptyItemSpawnRegions.Num() > 0 && ItemsWeightLeft > 0)
+	{
+		if (!SpawnFromList(OptionalItemsToSpawn, false))
 		{
-			AItemSpawnRegion* ItemSpawnRegion = EmptyItemSpawnRegions[UKismetMathLibrary::RandomInteger(EmptyItemSpawnRegions.Num())];
-			int ItemNumber = UKismetMathLibrary::RandomInteger(TotalItemsSpawnChance);
-
-			int CurrentItemsSpawnChance = 0;
-			for (FSpawnableItemData SpawnableItemData : OptionalItemsToSpawn)
-			{
-				CurrentItemsSpawnChance += SpawnableItemData.SpawnChance;
-				if (ItemNumber < CurrentItemsSpawnChance)
-				{
-					if (ABaseItem* SpawnedItem = SpawnItem(ItemSpawnRegion, SpawnableItemData))
-					{
-						ItemsWeightLeft -= SpawnableItemData.ItemWeight;
-						EmptyItemSpawnRegions.Remove(ItemSpawnRegion);
-						break;
-					}
-				}
-			}
+			break;
 		}
 	}
+	SpawnedItemClasses.Reset();
 }
 
 ABaseItem* AItemSpawner::SpawnItem(AItemSpawnRegion* ItemSpawnRegion, FSpawnableItemData SpawnableItemData)
 {
-	// Removing the item if it is unique and is already spawned
-	if (SpawnableItemData.Unique)
+	ABaseItem* MainItem = SpawnItemByClass(ItemSpawnRegion, SpawnableItemData.ItemClass);
+	if (!MainItem)
 	{
-		TArray<AActor*> AllSuchItems;
-		UGameplayStatics::GetAllActorsOfClass(GetWorld(), SpawnableItemData.ItemClass, AllSuchItems);
-
-		if (AllSuchItems.Num() > 0)
-		{
-			return nullptr;
-		}
+		return nullptr;
 	}
 
 	for (TSubclassOf<class ABaseItem> RequiredSatteliteItem : SpawnableItemData.RequiredSatteliteItems)
@@ -165,28 +182,40 @@ ABaseItem* AItemSpawner::SpawnItem(AItemSpawnRegion* ItemSpawnRegion, FSpawnable
 		}
 	}
 
-	return SpawnItemByClass(ItemSpawnRegion, SpawnableItemData.ItemClass);
+	return MainItem;
 }
 
 ABaseItem* AItemSpawner::SpawnItemByClass(AItemSpawnRegion* ItemSpawnRegion, TSubclassOf<class ABaseItem> ItemClass)
 {
+	if (!IsValid(ItemSpawnRegion) || !ItemClass)
+	{
+		return nullptr;
+	}
+
 	FTransform SpawnTransform = FTransform();
 	SpawnTransform.SetLocation(ItemSpawnRegion->GetSpawnLocation());
 	FRotator SpawnRegionRotation = ItemSpawnRegion->GetActorRotation();
 	if (!ItemSpawnRegion->IsSpawnedItemsFollowRotation())
 	{
 		SpawnRegionRotation.Yaw = UKismetMathLibrary::RandomInteger(360);
-		SpawnTransform.SetRotation(SpawnRegionRotation.Quaternion());
 	}
-	else
-	{
-		SpawnTransform.SetRotation(SpawnRegionRotation.Quaternion());
-	}
+	SpawnTransform.SetRotation(SpawnRegionRotation.Quaternion());
 
 	FActorSpawnParameters SpawnInfo = FActorSpawnParameters();
 	SpawnInfo.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 	ABaseItem* SpawnedItem = GetWorld()->SpawnActor<ABaseItem>(ItemClass, SpawnTransform, SpawnInfo);
+
+	if (!IsValid(SpawnedItem))
+	{
+		return nullptr;
+	}
+
+	// A subclass (including a satellite) also satisfies a unique base class entry.
+	for (UClass* Class = SpawnedItem->GetClass(); Class && Class->IsChildOf(ABaseItem::StaticClass()); Class = Class->GetSuperClass())
+	{
+		SpawnedItemClasses.Add(Class);
+	}
 
 	// Adjusting the spawned item location and rotation
 	SpawnedItem->AddActorLocalTransform(SpawnedItem->GetSpawnTransformOffset());
