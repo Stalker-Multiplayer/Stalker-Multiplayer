@@ -7,6 +7,8 @@
 #include "BaseMenuUI.generated.h"
 
 class ABasePlayerController;
+class UHorizontalBox;
+class UPanelWidget;
 enum class ESettingsType : uint8;
 
 /**
@@ -38,6 +40,9 @@ protected:
 
 	void ApplyIntSetting(ESettingsType Type, const FString& Key, int Value);
 	void ApplyFloatSetting(ESettingsType Type, const FString& Key, float Value);
+
+	UHorizontalBox* AddSettingsRow(UPanelWidget* List, const FText& Caption, float LabelWidth);
+	static void AddSettingsColumn(UHorizontalBox* Row, UWidget* Widget, float Width, FMargin Padding);
 
 
 public:
