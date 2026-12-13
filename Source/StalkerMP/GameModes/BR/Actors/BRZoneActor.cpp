@@ -82,6 +82,11 @@ void ABRZoneActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 void ABRZoneActor::BeginPlay()
 {
 	Super::BeginPlay();
+	// Actor tick only draws the minimap. The zone timeline ticks independently.
+	if (!FApp::CanEverRender())
+	{
+		SetActorTickEnabled(false);
+	}
 
 	TArray<AActor*> FoundActors;
 	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ABRLevelDataActor::StaticClass(), FoundActors);
@@ -218,7 +223,7 @@ void ABRZoneActor::SetEnabled(bool Enabled)
 
 void ABRZoneActor::OnRep_IsEnabled()
 {
-	SetActorTickEnabled(IsEnabled != 0);
+	SetActorTickEnabled(IsEnabled != 0 && FApp::CanEverRender());
 	SetHidden(IsEnabled == 0);
 	MarkComponentsRenderStateDirty();
 }

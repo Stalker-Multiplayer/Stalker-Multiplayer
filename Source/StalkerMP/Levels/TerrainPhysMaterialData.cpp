@@ -4,6 +4,8 @@
 #include "TerrainPhysMaterialData.h"
 
 #include "Components/SphereComponent.h"
+#include "Engine/Texture2D.h"
+#include "Misc/App.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "TextureResource.h"
@@ -26,6 +28,11 @@ ATerrainPhysMaterialData::ATerrainPhysMaterialData()
 #if WITH_EDITORONLY_DATA
 	EmptySphere->bVisualizeComponent = true;
 #endif
+}
+
+bool ATerrainPhysMaterialData::CanDrawTerrainMask() const
+{
+	return FApp::CanEverRender() && GetNetMode() != NM_DedicatedServer && IsValid(TerrainMask);
 }
 
 void ATerrainPhysMaterialData::SetTerrainMaskRenderTarget(UTextureRenderTarget2D* TheTerrainMaskRenderTarget)

@@ -68,6 +68,9 @@ protected:
 
 protected:
 
+	UFUNCTION(BlueprintPure, Category = "Map")
+		bool CanDrawTerrainMask() const;
+
 	UFUNCTION(BlueprintCallable)
 		void SetTerrainMaskRenderTarget(UTextureRenderTarget2D* TheTerrainMaskRenderTarget);
 
