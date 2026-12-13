@@ -2,6 +2,7 @@
 
 #include "BRZoneActor.h"
 
+#include "StalkerMP/StalkerMP.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/GameModes/BR/Actors/BRLevelDataActor.h"
 #include "StalkerMP/DamageTypes/ZoneDamageType.h"
@@ -15,7 +16,21 @@
 #include "Components/StaticMeshComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "EngineUtils.h"
+#include "Misc/App.h"
 
+namespace
+{
+	// Zone sizes are mesh diameters in metres. World positions use centimetres.
+	constexpr float ZoneRadiusCmPerSizeUnit = 50.f;
+}
+
+FVector ABRZoneActor::GetNextZoneStageLocation_Implementation(FVector CurrentLocation, float ZoneStageSizeDiff)
+{
+	// Preserve the Blueprint's draw order and uniform radial distance.
+	const float Yaw = FMath::FRandRange(-180.f, 180.f);
+	const float Offset = FMath::FRandRange(0.f, ZoneStageSizeDiff) * ZoneRadiusCmPerSizeUnit;
+	return CurrentLocation + FRotator(0.f, Yaw, 0.f).RotateVector(FVector(Offset, 0.f, 0.f));
+}
 
 const FString ABRZoneActor::ZONE_STAGE_AMOUNT_SETTING_KEY = "BR_{Map}_ZoneStageAmount";
 const FString ABRZoneActor::ZONE_STAGE_FINAL_SIZE_SETTING_KEY = "BR_{Map}_ZoneStage{StageNum}_FinalSize";
@@ -265,6 +280,7 @@ void ABRZoneActor::Start()
 	}
 
 	// These callbacks also install the server curves used to determine damage.
+	UE_LOG(LogStalkerGameMode, Log, TEXT("Zone stages=%d duration=%.0fs"), SIZE_WAIT_SHRINK_DAMAGE.Num(), ZoneTimeLineLength);
 	OnRep_ZoneTimeLineLength();
 	OnRep_ZoneSizeRichCurve();
 	OnRep_ZoneLocationRichCurveX();
@@ -334,7 +350,7 @@ void ABRZoneActor::DamagePlayerOutsideZone()
 		APlayerCharacter* PlayerCharacter = *ActorItr;
 
 		if (!PlayerCharacter->GetIsDead() && (CurrentZoneStage >= MaxZoneStage ||
-			FVector::DistXY(GetActorLocation(), PlayerCharacter->GetActorLocation()) > GetActorScale3D().X * 50))
+			FVector::DistXY(GetActorLocation(), PlayerCharacter->GetActorLocation()) > GetActorScale3D().X * ZoneRadiusCmPerSizeUnit))
 		{
 			PlayerCharacter->TakeDamage(CurrentZoneDamage, FDamageEvent(UZoneDamageType::StaticClass()), nullptr, nullptr);
 		}
@@ -350,5 +366,5 @@ FVector ABRZoneActor::GetSafeZoneCoords()
 
 	return FVector(GetActorLocation().X / TextureSize.X / CmPerPixel + 0.5,
 		GetActorLocation().Y / TextureSize.Y / CmPerPixel + 0.5,
-		GetActorScale3D().X * 100 / TextureSize.X / CmPerPixel);
+		GetActorScale3D().X * (2.f * ZoneRadiusCmPerSizeUnit) / TextureSize.X / CmPerPixel);
 }

@@ -159,8 +159,9 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent)
 		void ZoneLocationUpdate(FVector val);
 
-	UFUNCTION(BlueprintImplementableEvent)
+	UFUNCTION(BlueprintNativeEvent)
 		FVector GetNextZoneStageLocation(FVector CurrentLocation, float ZoneStageSizeDiff);
+	virtual FVector GetNextZoneStageLocation_Implementation(FVector CurrentLocation, float ZoneStageSizeDiff);
 
 	UFUNCTION(BlueprintCallable, BlueprintPure)
 		FVector GetSafeZoneCoords();
