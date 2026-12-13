@@ -2,6 +2,7 @@
 
 #include "BaseGameState.h"
 
+#include "StalkerMP/StalkerMP.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/GameModes/BasePlayerState.h"
 
@@ -66,6 +67,8 @@ void ABaseGameState::SetMatchState(EMatchState NewMatchState)
 		return;
 	}
 
+	UE_LOG(LogStalkerGameMode, Log, TEXT("Match state %s -> %s"),
+		*UEnum::GetValueAsString(MatchState), *UEnum::GetValueAsString(NewMatchState));
 	MatchState = NewMatchState;
 	if (GetNetMode() != NM_DedicatedServer)
 	{
@@ -81,6 +84,7 @@ void ABaseGameState::SetJoinedPlayersCount(int NewCount)
 	}
 
 	JoinedPlayersCount = NewCount;
+	UE_LOG(LogStalkerNetwork, Log, TEXT("Authority players=%d"), JoinedPlayersCount);
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 		OnRep_JoinedPlayersCount();
@@ -89,6 +93,10 @@ void ABaseGameState::SetJoinedPlayersCount(int NewCount)
 
 void ABaseGameState::OnRep_MatchState()
 {
+	if (!HasAuthority())
+	{
+		UE_LOG(LogStalkerNetwork, Log, TEXT("Replicated match=%s"), *UEnum::GetValueAsString(MatchState));
+	}
 	for (ABasePlayerController* LocalPlayer : LocalPlayers)
 	{
 		if (IsValid(LocalPlayer))
@@ -100,5 +108,9 @@ void ABaseGameState::OnRep_MatchState()
 
 void ABaseGameState::OnRep_JoinedPlayersCount()
 {
+	if (!HasAuthority())
+	{
+		UE_LOG(LogStalkerNetwork, Log, TEXT("Replicated players=%d"), JoinedPlayersCount);
+	}
 	LocalPlayers.RemoveAll([](ABasePlayerController* LocalPlayer) { return !IsValid(LocalPlayer); });
 }

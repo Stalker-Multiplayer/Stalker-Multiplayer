@@ -3,6 +3,7 @@
 
 #include "ServerStartLevelGameMode.h"
 
+#include "StalkerMP/StalkerMP.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
 #include "Kismet/GameplayStatics.h"
@@ -44,7 +45,7 @@ void AServerStartLevelGameMode::BeginPlay()
 	}
 	if (StartingLevel.IsEmpty())
 	{
-		UE_LOG(LogTemp, Error, TEXT("No starting map configured"));
+		UE_LOG(LogStalkerGameMode, Error, TEXT("No starting map configured"));
 		return;
 	}
 
@@ -55,5 +56,6 @@ void AServerStartLevelGameMode::BeginPlay()
 		Options = Options.Replace(TEXT("{GM}"), *GameMode);
 	}
 
+	UE_LOG(LogStalkerGameMode, Log, TEXT("Opening map=%s mode=%s"), *StartingLevel, *GameMode);
 	UGameplayStatics::OpenLevel(this, FName(*StartingLevel), true, Options);
 }

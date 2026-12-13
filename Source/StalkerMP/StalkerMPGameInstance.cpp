@@ -1,6 +1,8 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "StalkerMPGameInstance.h"
+#include "StalkerMP.h"
+#include "Misc/Paths.h"
 #include "DataClasses/ServerData.h"
 #include "Public/Interfaces/OnlineSessionInterface.h"
 #include "Public/OnlineSubsystem.h"
@@ -51,6 +53,11 @@ void UStalkerMPGameInstance::Shutdown()
 
 void UStalkerMPGameInstance::LoadAllSettings()
 {
+#if !UE_BUILD_SHIPPING
+	// Let local test processes use separate copies of the configuration.
+	SaveDirectory = ParseLaunchOption("SettingsDir", SaveDirectory);
+#endif
+	UE_LOG(LogStalkerSettings, Log, TEXT("Settings directory: %s"), *FPaths::ConvertRelativePathToFull(SaveDirectory));
 	LoadSettings(ESettingsType::General);
 	LoadSettings(ESettingsType::Video);
 	LoadSettings(ESettingsType::Sound);
@@ -59,7 +66,6 @@ void UStalkerMPGameInstance::LoadAllSettings()
 	if (IsDedicatedServerInstance())
 	{
 		ServerSettingsFileName = ParseLaunchOption("ServerConfig", ServerSettingsFileName);
-		UE_LOG(LogTemp, Warning, TEXT("Using config file '%s'"), *ServerSettingsFileName);
 		LoadSettings(ESettingsType::Server);
 	}
 }
@@ -115,12 +121,26 @@ void UStalkerMPGameInstance::LoadSettings(ESettingsType SettingsType)
 	TMap<FString, FString>* Settings = GetSettingsMap(SettingsType, &FileName);
 	if (!Settings || !FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*SaveDirectory))
 	{
+		UE_LOG(LogStalkerSettings, Warning, TEXT("Cannot initialize settings for %s"), *FileName);
 		return;
 	}
 
 	Settings->Empty();
 	TArray<FString> LoadedSettings;
-	FFileHelper::LoadFileToStringArray(LoadedSettings, *(SaveDirectory / FileName));
+	const FString Path = FPaths::ConvertRelativePathToFull(SaveDirectory / FileName);
+	if (!FFileHelper::LoadFileToStringArray(LoadedSettings, *Path))
+	{
+		if (SettingsType == ESettingsType::Server)
+		{
+			UE_LOG(LogStalkerSettings, Warning, TEXT("Cannot read server config %s, using defaults"), *Path);
+		}
+		else
+		{
+			UE_LOG(LogStalkerSettings, Verbose, TEXT("Using defaults for %s"), *Path);
+		}
+		return;
+	}
+	UE_LOG(LogStalkerSettings, Log, TEXT("Loaded %s"), *Path);
 
 	for (const FString& Line : LoadedSettings)
 	{
@@ -153,6 +173,7 @@ void UStalkerMPGameInstance::SaveSettings(ESettingsType SettingsType)
 	const TMap<FString, FString>* Settings = GetSettingsMap(SettingsType, &FileName);
 	if (!Settings || !FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*SaveDirectory))
 	{
+		UE_LOG(LogStalkerSettings, Warning, TEXT("Cannot prepare to save %s"), *FileName);
 		return;
 	}
 
@@ -165,7 +186,11 @@ void UStalkerMPGameInstance::SaveSettings(ESettingsType SettingsType)
 		}
 	}
 
-	FFileHelper::SaveStringArrayToFile(LinesToSave, *(SaveDirectory / FileName));
+	const FString Path = FPaths::ConvertRelativePathToFull(SaveDirectory / FileName);
+	if (!FFileHelper::SaveStringArrayToFile(LinesToSave, *Path))
+	{
+		UE_LOG(LogStalkerSettings, Warning, TEXT("Failed to save %s"), *Path);
+	}
 }
 
 float UStalkerMPGameInstance::GetFloatSettingValue(ESettingsType SettingsType, FString Key, float Fallback)

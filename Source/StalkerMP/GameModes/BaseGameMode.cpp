@@ -2,6 +2,7 @@
 
 #include "BaseGameMode.h"
 
+#include "StalkerMP/StalkerMP.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
 #include "StalkerMP/GameModes/BaseGameSession.h"
@@ -58,6 +59,7 @@ void ABaseGameMode::BeginPlay()
 	ABaseLevelDataActor::GamemodeLevelLoadedDelegate.AddUnique(OnGamemodeLevelLoadedDelegate);
 
 	FString GamemodeLevelName = UGameplayStatics::GetCurrentLevelName(GetWorld(), true) + "_" + GetGameModeName();
+	UE_LOG(LogStalkerGameMode, Log, TEXT("Loading sublevel=%s"), *GamemodeLevelName);
 	UGameplayStatics::LoadStreamLevel(GetWorld(), FName(*GamemodeLevelName), true, true, FLatentActionInfo());
 }
 
@@ -119,6 +121,14 @@ APawn* ABaseGameMode::RespawnAsPawn(ABasePlayerController* PlayerController, TSu
 		PlayerController->Possess(Pawn);
 		PlayerController->ClientSetRotation(SpawnTransform.Rotator());
 	}
+	if (!IsValid(Pawn))
+	{
+		UE_LOG(LogStalkerPlayer, Warning, TEXT("Failed to spawn %s for %s"), *GetNameSafe(PawnClass.Get()), *GetNameSafe(PlayerController));
+	}
+	else
+	{
+		UE_LOG(LogStalkerPlayer, Log, TEXT("Spawned pawn=%s controller=%s"), *Pawn->GetName(), *PlayerController->GetName());
+	}
 
 	return Pawn;
 }
@@ -126,6 +136,8 @@ APawn* ABaseGameMode::RespawnAsPawn(ABasePlayerController* PlayerController, TSu
 void ABaseGameMode::OnGamemodeLevelLoaded()
 {
 	ABaseLevelDataActor::GamemodeLevelLoadedDelegate.Remove(OnGamemodeLevelLoadedDelegate);
+	UE_LOG(LogStalkerGameMode, Log, TEXT("Sublevel loaded map=%s mode=%s"),
+		*UGameplayStatics::GetCurrentLevelName(GetWorld(), true), *GetGameModeName());
 }
 
 FString ABaseGameMode::GetGameModeName()
