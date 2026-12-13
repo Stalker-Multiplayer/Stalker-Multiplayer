@@ -59,6 +59,13 @@ public:
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
+public:
+
+	void SetGameStartTimer(int NewValue);
+	void SetMinPlayersToStart(int NewValue);
+	void SetTimeLeft(int NewValue);
+	void SetScoreLimit(int NewValue);
+
 private:
 
 	UFUNCTION()

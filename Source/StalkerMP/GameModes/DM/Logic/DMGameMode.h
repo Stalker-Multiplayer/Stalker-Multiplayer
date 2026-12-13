@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Misc/Timecode.h"
 
 #include "StalkerMP/GameModes/BaseGameMode.h"
 
@@ -84,6 +85,7 @@ public:
 	virtual void HandleStartingNewPlayer_Implementation(APlayerController* PlayerController) override;
 	virtual void Logout(AController* Exiting) override;
 	virtual void StartGame() override;
+	virtual void StopGame() override;
 	virtual void RestartGame() override;
 	virtual void OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser, ADeadBodyBackpack* DeadBodyBackpack) override;
 
@@ -157,6 +159,8 @@ protected:
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
 private:
+
+	void FinishMatch();
 
 	UFUNCTION()
 		void GrantStartingItems(APlayerCharacter* PlayerCharacter);

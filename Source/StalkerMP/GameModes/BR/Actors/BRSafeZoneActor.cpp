@@ -7,6 +7,7 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Curves/CurveFloat.h"
+#include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 
 // Sets default values
@@ -54,10 +55,7 @@ void ABRSafeZoneActor::BeginPlay()
 	ChangingSizeTimeline = NewObject<UTimelineComponent>(this, FName("SizeTimeline"));
 	ChangingSizeTimeline->CreationMethod = EComponentCreationMethod::UserConstructionScript;
 	this->BlueprintCreatedComponents.Add(ChangingSizeTimeline); // Add to array so it gets saved
-	//ChangingSizeTimeline->SetNetAddressable(); // This component has a stable name that can be referenced for replication
-	//ChangingSizeTimeline->SetIsReplicated(true);
 	ChangingSizeTimeline->SetTimelineLengthMode(ETimelineLengthMode::TL_TimelineLength);
-	ChangingSizeTimeline->SetDirectionPropertyName(FName("TimelineDirection"));
 	ChangingSizeTimeline->SetLooping(false);
 	ChangingSizeTimeline->RegisterComponent();
 
@@ -66,6 +64,12 @@ void ABRSafeZoneActor::BeginPlay()
 	onSizeChangeCallback.BindUFunction(this, FName{ TEXT("UpdateSize") });
 	ChangingSizeTimeline->AddInterpFloat(ChangingSizeCurve, onSizeChangeCallback);
 
+	// Initial-only properties are available at client BeginPlay, even if a default value skipped its notify.
+	if (!HasAuthority() && !PlaybackPositionReplicated)
+	{
+		PlaybackPosition = FMath::Max(PlaybackPosition, 0.0f);
+		PlaybackPositionReplicated = true;
+	}
 	OnEverythingReplicated();
 }
 
@@ -83,23 +87,23 @@ void ABRSafeZoneActor::OnRep_Params()
 
 void ABRSafeZoneActor::OnEverythingReplicated()
 {
-	if (ChangingSizeTimeline && PlaybackPositionReplicated && ParamsReplicated)
+	if (ChangingSizeTimeline && ChangingSizeCurve && PlaybackPositionReplicated && ParamsReplicated)
 	{
-		int TimelineLength = Params.Z + Params.W;
+		const float TimelineLength = Params.Z + Params.W;
 
 		ChangingSizeRichCurve = FRichCurve();
 		ChangingSizeRichCurve.AddKey(0, 0);
 		ChangingSizeRichCurve.AddKey(Params.Z, Params.X);
-		if (Params.Y > 0)
+		if (Params.Y > 0 && Params.W > 0.5f)
 		{
 			ChangingSizeRichCurve.AddKey(TimelineLength - 0.5, Params.Y);
 		}
 		FKeyHandle ZeroKey = ChangingSizeRichCurve.AddKey(TimelineLength, 0);
 		ChangingSizeRichCurve.SetKeyInterpMode(ZeroKey, ERichCurveInterpMode::RCIM_Cubic);
 
-		ChangingSizeTimeline->SetTimelineLength(TimelineLength);
-		ChangingSizeTimeline->SetPlaybackPosition(PlaybackPosition, true, true);
 		ChangingSizeCurve->FloatCurve = ChangingSizeRichCurve;
+		ChangingSizeTimeline->SetTimelineLength(TimelineLength);
+		ChangingSizeTimeline->SetPlaybackPosition(FMath::Clamp(PlaybackPosition, 0.0f, TimelineLength), false, true);
 
 		ChangingSizeTimeline->Play();
 	}
@@ -131,15 +135,29 @@ void ABRSafeZoneActor::UpdateSize(float Size)
 
 void ABRSafeZoneActor::SetParams(float FullSize, float FinalSize, int ExpandDuration, int ShrinkDuration, bool SpawnArtefact)
 {
+	if (!HasAuthority())
+	{
+		return;
+	}
+
 	Params.X = FullSize;
 	Params.Y = FinalSize;
-	Params.Z = ExpandDuration;
-	Params.W = ShrinkDuration;
-
-	PlaybackPositionReplicated = true;
-	ParamsReplicated = true;
-
-	OnEverythingReplicated();
-
+	Params.Z = FMath::Max(static_cast<float>(ExpandDuration), 0.01f);
+	Params.W = FMath::Max(static_cast<float>(ShrinkDuration), 0.01f);
 	SpawnArtefactOnDestroy = SpawnArtefact;
+
+	// Zero differs from the initial -1 sentinel, including when replicated before the first tick.
+	PlaybackPosition = 0.0f;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_PlaybackPosition();
+		OnRep_Params();
+	}
+	else
+	{
+		// Dedicated servers need the size curve for damage checks and artefact spawning.
+		PlaybackPositionReplicated = true;
+		ParamsReplicated = true;
+		OnEverythingReplicated();
+	}
 }

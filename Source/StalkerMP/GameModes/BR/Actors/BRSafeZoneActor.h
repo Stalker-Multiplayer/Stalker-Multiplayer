@@ -6,6 +6,7 @@
 
 #include "GameFramework/Actor.h"
 #include "Components/TimelineComponent.h"
+#include "Curves/RichCurve.h"
 
 #include "BRSafeZoneActor.generated.h"
 

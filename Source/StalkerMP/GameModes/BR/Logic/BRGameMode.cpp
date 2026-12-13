@@ -24,6 +24,7 @@
 #include "Kismet/KismetMathLibrary.h"
 #include "Engine/Public/TimerManager.h"
 #include "Engine/PlayerStartPIE.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 
 
@@ -44,6 +45,7 @@ void ABRGameMode::OnGamemodeLevelLoaded()
 	StartGameDelay = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server, GAME_START_DELAY_SETTING_KEY, StartGameDelay);
 	RestartGameDelay = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server, POST_FINISH_RESET_DELAY_SETTING_KEY, RestartGameDelay);
 
+	MinPlayersToStart = FMath::Max(MinPlayersToStart, 1);
 	if (StartGameDelay < 2)
 	{
 		StartGameDelay = 2;
@@ -59,7 +61,7 @@ void ABRGameMode::OnGamemodeLevelLoaded()
 
 	UseZoneCircle = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server, USE_ZONE_CIRCLE, UseZoneCircle) > 0;
 
-	GetGameState<ABRGameState>()->MinPlayersToStart = MinPlayersToStart;
+	GetGameState<ABRGameState>()->SetMinPlayersToStart(MinPlayersToStart);
 
 	for (TActorIterator<ABRLevelDataActor> ActorItr(GetWorld()); ActorItr; ++ActorItr)
 	{
@@ -71,15 +73,13 @@ void ABRGameMode::OnGamemodeLevelLoaded()
 		break;
 	}
 
-	if (UseZoneCircle)
+	if (IsValid(ZoneActor))
 	{
-		ZoneActor->SetEnabled(true);
-		BlowoutActor->SetEnabled(false);
+		ZoneActor->SetEnabled(UseZoneCircle);
 	}
-	else
+	if (IsValid(BlowoutActor))
 	{
-		ZoneActor->SetEnabled(false);
-		BlowoutActor->SetEnabled(true);
+		BlowoutActor->SetEnabled(!UseZoneCircle);
 	}
 
 	for (TActorIterator<AItemSpawner> ActorItr(GetWorld()); ActorItr; ++ActorItr)
@@ -101,24 +101,27 @@ void ABRGameMode::HandleStartingNewPlayer_Implementation(APlayerController* Play
 {
 	Super::HandleStartingNewPlayer_Implementation(PlayerController);
 
-	if (!PlayerStartPIE)
+	ABRPlayerController* BRPlayerController = Cast<ABRPlayerController>(PlayerController);
+	if (!BRPlayerController)
 	{
-		TArray<AActor*> AllPlayerStarts;
-		UGameplayStatics::GetAllActorsOfClass(GetWorld(), APlayerStart::StaticClass(), AllPlayerStarts);
+		return;
+	}
 
-		FTransform SpawnTransform;
-		if (AllPlayerStarts.Num() > 0)
-		{
-			APlayerStart* PlayerStart = Cast<APlayerStart>(AllPlayerStarts[UKismetMathLibrary::RandomInteger(AllPlayerStarts.Num())]);
-			SpawnTransform = PlayerStart->GetActorTransform();
-		}
-
-		RespawnAsPawn((ABRPlayerController*) PlayerController, PlayerSpectatorClass, SpawnTransform);
+	FTransform SpawnTransform;
+	if (IsValid(PlayerStartPIE))
+	{
+		SpawnTransform = PlayerStartPIE->GetActorTransform();
 	}
 	else
 	{
-		RespawnAsPawn((ABRPlayerController*) PlayerController, PlayerSpectatorClass, PlayerStartPIE->GetActorTransform());
+		TArray<AActor*> AllPlayerStarts;
+		UGameplayStatics::GetAllActorsOfClass(GetWorld(), APlayerStart::StaticClass(), AllPlayerStarts);
+		if (AllPlayerStarts.Num() > 0)
+		{
+			SpawnTransform = AllPlayerStarts[UKismetMathLibrary::RandomInteger(AllPlayerStarts.Num())]->GetActorTransform();
+		}
 	}
+	RespawnAsPawn(BRPlayerController, PlayerSpectatorClass, SpawnTransform);
 
 	ABRGameState* BRGameState = GetGameState<ABRGameState>();
 	if (BRGameState->GetMatchState() == EMatchState::InLobby && BRGameState->PlayerArray.Num() >= MinPlayersToStart)
@@ -129,22 +132,55 @@ void ABRGameMode::HandleStartingNewPlayer_Implementation(APlayerController* Play
 
 void ABRGameMode::Logout(AController* Exiting)
 {
+	if (!Exiting)
+	{
+		return;
+	}
+
+	APawn* LeavingPawn = Exiting->GetPawn();
 	Super::Logout(Exiting);
 
-	// Is last player?
-	if (GameState->PlayerArray.Num() < 1)
+	ABRGameState* BRGameState = GetGameState<ABRGameState>();
+	const EMatchState MatchState = BRGameState->GetMatchState();
+	APlayerCharacter* Character = Cast<APlayerCharacter>(LeavingPawn);
+	const bool RemovedSurvivor = Character && AliveCharacters.Remove(Character) > 0;
+	if (IsValid(LeavingPawn) && (!Character || !Character->GetIsDead()))
+	{
+		LeavingPawn->Destroy();
+	}
+
+	if (MatchState == EMatchState::Starting && BRGameState->PlayerArray.Num() < MinPlayersToStart && IsValid(WeatherActor))
+	{
+		WeatherActor->Multicast_PauseChangingWeather();
+	}
+
+	if (BRGameState->PlayerArray.Num() == 0)
 	{
 		RestartGame();
+		return;
 	}
-	else if (GameState->PlayerArray.Num() < MinPlayersToStart)
-	{
-		if (GetWorld()->GetTimerManager().IsTimerActive(StartCountdownTimerHandle))
-		{
-			GetWorld()->GetTimerManager().ClearTimer(StartCountdownTimerHandle);
-			WeatherActor->Multicast_PauseChangingWeather();
 
-			GetGameState<ABRGameState>()->SetMatchState(EMatchState::InLobby);
-		}
+	if (MatchState == EMatchState::Starting && BRGameState->PlayerArray.Num() < MinPlayersToStart)
+	{
+		GetWorld()->GetTimerManager().ClearTimer(StartCountdownTimerHandle);
+		GetWorld()->GetTimerManager().ClearTimer(AfterGameTimerHandle);
+		GameStartTimer = StartGameDelay;
+		BRGameState->SetGameStartTimer(GameStartTimer);
+		BRGameState->SetMatchState(EMatchState::InLobby);
+	}
+	else if (MatchState == EMatchState::Ongoing && RemovedSurvivor)
+	{
+		UpdateSurvivors();
+	}
+}
+
+void ABRGameMode::UpdateSurvivors()
+{
+	GetGameState<ABRGameState>()->SetPlayersAliveCount(AliveCharacters.Num());
+	if (AliveCharacters.Num() <= 1)
+	{
+		StopGame();
+		GetWorld()->GetTimerManager().SetTimer(AfterGameTimerHandle, this, &ABRGameMode::RestartGame, RestartGameDelay, false);
 	}
 }
 
@@ -165,8 +201,13 @@ void ABRGameMode::GrantStartingItems(APlayerCharacter* PlayerCharacter)
 				FRotator(0, 0, 0),
 				SpawnInfo);
 
+			if (!SpawnedItem)
+			{
+				continue;
+			}
+
 			if (ItemsList[ItemNumber].IfWeaponThenFullyLoaded) {
-				if (AFirearmWeaponItem* WeaponItem = dynamic_cast<AFirearmWeaponItem*>(SpawnedItem)) {
+				if (AFirearmWeaponItem* WeaponItem = Cast<AFirearmWeaponItem>(SpawnedItem)) {
 					WeaponItem->SetAmmo(WeaponItem->GetMaxAmmo());
 				}
 			}
@@ -182,7 +223,10 @@ void ABRGameMode::GrantStartingItems(APlayerCharacter* PlayerCharacter)
 					FRotator(0, 0, 0),
 					SpawnInfo);
 
-				PlayerCharacter->Server_PickupItem_Implementation(SatelliteItem);
+				if (SatelliteItem)
+				{
+					PlayerCharacter->Server_PickupItem_Implementation(SatelliteItem);
+				}
 			}
 		}
 	}
@@ -191,11 +235,10 @@ void ABRGameMode::GrantStartingItems(APlayerCharacter* PlayerCharacter)
 void ABRGameMode::UpdateGameStartTimer()
 {
 	GameStartTimer--;
-	GetGameState<ABRGameState>()->GameStartTimer = GameStartTimer;
+	GetGameState<ABRGameState>()->SetGameStartTimer(GameStartTimer);
 
 	if (GameStartTimer <= 0)
 	{
-		GetWorld()->GetTimerManager().ClearTimer(StartCountdownTimerHandle);
 		StartGame();
 	}
 }
@@ -210,101 +253,106 @@ void ABRGameMode::LaunchGameStartTimer()
 	int WeatherWarpTime = StartGameDelay - 1;
 	int NextStartTime = EarliestStartTimeInt + UKismetMathLibrary::RandomInteger(LatestStartTimeInt - EarliestStartTimeInt);
 	MatchStartTime = USMPFunctions::SecondsToTimecode(NextStartTime);
-	WeatherActor->SetTimeOfDay(MatchStartTime, WeatherWarpTime, (NextStartTime - WeatherActor->GetCurrentTime()) < NEXT_START_TIME_MIN_DELTA);
+	if (IsValid(WeatherActor))
+	{
+		WeatherActor->SetTimeOfDay(MatchStartTime, WeatherWarpTime, (NextStartTime - WeatherActor->GetCurrentTime()) < NEXT_START_TIME_MIN_DELTA);
+	}
 
 	GetGameState<ABRGameState>()->SetMatchState(EMatchState::Starting);
 }
 
 void ABRGameMode::StartGame()
 {
-	Super::StartGame();
-
-	TArray<ABRPlayerController*> PlayersToSpawn;
-	TArray<AActor*> AllJoinedPlayers;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ABRPlayerController::StaticClass(), AllJoinedPlayers);
-	for (AActor* Actor : AllJoinedPlayers)
+	GetWorld()->GetTimerManager().ClearTimer(StartCountdownTimerHandle);
+	TArray<AActor*> AllPlayerStarts;
+	if (IsValid(PlayerStartPIE))
 	{
-		ABRPlayerController* BRPlayerController = Cast<ABRPlayerController>(Actor);
-		PlayersToSpawn.Add(BRPlayerController);
-	}
-
-	// Destroying spectators
-	for (TActorIterator<ASpectator> ActorItr(GetWorld()); ActorItr; ++ActorItr)
-	{
-		ActorItr->Destroy();
-	}
-
-	if (!PlayerStartPIE)
-	{
-		TArray<AActor*> AllPlayerStarts;
-		UGameplayStatics::GetAllActorsOfClass(GetWorld(), APlayerStart::StaticClass(), AllPlayerStarts);
-		int IterationNumber = UKismetMathLibrary::FCeil(1.0 * PlayersToSpawn.Num() / AllPlayerStarts.Num());
-
-		for (int i = 0; i < IterationNumber; i++)
-		{
-			AllPlayerStarts.Empty();
-			UGameplayStatics::GetAllActorsOfClass(GetWorld(), APlayerStart::StaticClass(), AllPlayerStarts);
-
-			int PlayersToSpawnOnThisIteration = UKismetMathLibrary::Min(PlayersToSpawn.Num(), AllPlayerStarts.Num());
-			for (int j = 0; j < PlayersToSpawnOnThisIteration; j++)
-			{
-				APlayerStart* PlayerStart = Cast<APlayerStart>(AllPlayerStarts[UKismetMathLibrary::RandomInteger(AllPlayerStarts.Num())]);
-
-				APlayerCharacter* NewCharacter = (APlayerCharacter*) RespawnAsPawn(PlayersToSpawn[0], PlayerCharacterClass, PlayerStart->GetTransform(), false);
-				AliveCharacters.Add(NewCharacter);
-
-				GrantStartingItems(NewCharacter);
-
-				PlayersToSpawn[0]->Possess(NewCharacter);
-				PlayersToSpawn[0]->ClientSetRotation(PlayerStart->GetTransform().Rotator());
-
-				PlayersToSpawn.RemoveAt(0);
-				AllPlayerStarts.Remove(PlayerStart);
-			}
-		}
+		AllPlayerStarts.Add(PlayerStartPIE);
 	}
 	else
 	{
-		while (PlayersToSpawn.Num() > 0)
-		{
-			APlayerCharacter* NewCharacter = (APlayerCharacter*) RespawnAsPawn(PlayersToSpawn[0], PlayerCharacterClass, PlayerStartPIE->GetTransform(), false);
-			AliveCharacters.Add(NewCharacter);
-
-			GrantStartingItems(NewCharacter);
-
-			PlayersToSpawn[0]->Possess(NewCharacter);
-			PlayersToSpawn[0]->ClientSetRotation(PlayerStartPIE->GetTransform().Rotator());
-
-			PlayersToSpawn.RemoveAt(0);
-		}
+		UGameplayStatics::GetAllActorsOfClass(GetWorld(), APlayerStart::StaticClass(), AllPlayerStarts);
 	}
 
-	GetGameState<ABRGameState>()->PlayersAliveCount = AliveCharacters.Num();
+	if (AllPlayerStarts.Num() == 0 || GameState->PlayerArray.Num() < MinPlayersToStart)
+	{
+		GameStartTimer = StartGameDelay;
+		GetGameState<ABRGameState>()->SetGameStartTimer(GameStartTimer);
+		GetGameState<ABRGameState>()->SetMatchState(EMatchState::InLobby);
+		return;
+	}
+
+	Super::StartGame();
+
+	// Use every start once before reusing any of them, including the single PIE start.
+	TArray<AActor*> AvailableStarts;
+	for (TActorIterator<ABRPlayerController> PlayerItr(GetWorld()); PlayerItr; ++PlayerItr)
+	{
+		ABRPlayerController* BRPlayerController = *PlayerItr;
+		if (AvailableStarts.Num() == 0)
+		{
+			AvailableStarts = AllPlayerStarts;
+		}
+		const int StartIndex = UKismetMathLibrary::RandomInteger(AvailableStarts.Num());
+		const FTransform SpawnTransform = AvailableStarts[StartIndex]->GetActorTransform();
+		AvailableStarts.RemoveAtSwap(StartIndex);
+
+		APlayerCharacter* NewCharacter = Cast<APlayerCharacter>(RespawnAsPawn(BRPlayerController, PlayerCharacterClass, SpawnTransform, false));
+		if (!IsValid(NewCharacter))
+		{
+			continue;
+		}
+
+		AliveCharacters.Add(NewCharacter);
+		GrantStartingItems(NewCharacter);
+		BRPlayerController->Possess(NewCharacter);
+		BRPlayerController->ClientSetRotation(SpawnTransform.Rotator());
+	}
+
+	if (AliveCharacters.Num() < MinPlayersToStart)
+	{
+		RestartGame();
+		return;
+	}
+	GetGameState<ABRGameState>()->SetPlayersAliveCount(AliveCharacters.Num());
 
 	for (AItemSpawner* ItemSpawner : ItemSpawners)
 	{
-		ItemSpawner->SpawnItems();
+		if (IsValid(ItemSpawner))
+		{
+			ItemSpawner->SpawnItems();
+		}
 	}
 
-	if (UseZoneCircle)
+	if (UseZoneCircle && IsValid(ZoneActor))
 	{
-		WeatherActor->AddTime(GameTimePass, ZoneActor->GetTimeToFullyShrink());
+		const int Duration = ZoneActor->GetTimeToFullyShrink();
+		if (IsValid(WeatherActor) && Duration > 0)
+		{
+			WeatherActor->AddTime(GameTimePass, Duration);
+		}
 		ZoneActor->Start();
 	}
-	else
+	else if (!UseZoneCircle && IsValid(BlowoutActor))
 	{
-		WeatherActor->AddTime(GameTimePass, BlowoutActor->GetTimeTillTheEnd());
+		const int Duration = BlowoutActor->GetTimeTillTheEnd();
+		if (IsValid(WeatherActor) && Duration > 0)
+		{
+			WeatherActor->AddTime(GameTimePass, Duration);
+		}
 		BlowoutActor->Start(MatchStartTime, GameTimePass);
 	}
 }
 
 void ABRGameMode::StopGame()
 {
-	if (UseZoneCircle)
+	GetWorld()->GetTimerManager().ClearTimer(StartCountdownTimerHandle);
+	GetWorld()->GetTimerManager().ClearTimer(AfterGameTimerHandle);
+	if (UseZoneCircle && IsValid(ZoneActor))
 	{
 		ZoneActor->Stop();
 	}
-	else
+	else if (!UseZoneCircle && IsValid(BlowoutActor))
 	{
 		BlowoutActor->Stop();
 	}
@@ -314,19 +362,21 @@ void ABRGameMode::StopGame()
 
 void ABRGameMode::RestartGame()
 {
+	// Super calls our StopGame, clearing the countdown and pending restart.
 	Super::RestartGame();
 
 	AliveCharacters.Empty();
-	if (UseZoneCircle)
+	GetGameState<ABRGameState>()->SetPlayersAliveCount(0);
+	if (UseZoneCircle && IsValid(ZoneActor))
 	{
 		ZoneActor->Reset();
 	}
-	else
+	else if (!UseZoneCircle && IsValid(BlowoutActor))
 	{
 		BlowoutActor->Reset();
 	}
 	GameStartTimer = StartGameDelay;
-	GetGameState<ABRGameState>()->GameStartTimer = GameStartTimer;
+	GetGameState<ABRGameState>()->SetGameStartTimer(GameStartTimer);
 
 	// Spawning spectators and destroying characters
 	for (TActorIterator<APlayerCharacter> ActorItr(GetWorld()); ActorItr; ++ActorItr)
@@ -335,7 +385,7 @@ void ABRGameMode::RestartGame()
 
 		if (!PlayerCharacter->GetIsDead())
 		{
-			if (ABRPlayerController* BRPlayerController = dynamic_cast<ABRPlayerController*>(PlayerCharacter->GetController())) {
+			if (ABRPlayerController* BRPlayerController = Cast<ABRPlayerController>(PlayerCharacter->GetController())) {
 				RespawnAsPawn(BRPlayerController, PlayerSpectatorClass, PlayerCharacter->GetCameraTransform());
 			}
 		}
@@ -363,10 +413,7 @@ void ABRGameMode::RestartGame()
 
 	if (GameState->PlayerArray.Num() >= MinPlayersToStart)
 	{
-		if (!GetWorld()->GetTimerManager().IsTimerActive(StartCountdownTimerHandle))
-		{
-			LaunchGameStartTimer();
-		}
+		LaunchGameStartTimer();
 	}
 }
 
@@ -374,23 +421,12 @@ void ABRGameMode::OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, ACont
 {
 	Super::OnPlayerCharacterDied(PlayerCharacter, Controller, InstigatedBy, DamageCauser, DeadBodyBackpack);
 
-	if (GetGameState<ABRGameState>()->GetMatchState() == EMatchState::Ongoing)
+	if (GetGameState<ABRGameState>()->GetMatchState() == EMatchState::Ongoing && AliveCharacters.Remove(PlayerCharacter) > 0)
 	{
-		AliveCharacters.Remove(PlayerCharacter);
-
-		if (Controller)
+		if (ABRPlayerController* BRPlayerController = Cast<ABRPlayerController>(Controller))
 		{
-			if (ABRPlayerController* BRPlayerController = dynamic_cast<ABRPlayerController*>(Controller)) {
-				RespawnAsPawn(BRPlayerController, PlayerSpectatorClass, PlayerCharacter->GetCameraTransform());
-			}
+			RespawnAsPawn(BRPlayerController, PlayerSpectatorClass, PlayerCharacter->GetCameraTransform());
 		}
-
-		GetGameState<ABRGameState>()->PlayersAliveCount = AliveCharacters.Num();
-
-		if (AliveCharacters.Num() <= 1)
-		{
-			StopGame();
-			GetWorld()->GetTimerManager().SetTimer(AfterGameTimerHandle, this, &ABRGameMode::RestartGame, RestartGameDelay, false, RestartGameDelay);
-		}
+		UpdateSurvivors();
 	}
 }

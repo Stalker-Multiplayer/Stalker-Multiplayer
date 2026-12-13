@@ -10,29 +10,29 @@
 
 void ABRPlayerController::PawnLeavingGame()
 {
-	// do nothing for now
+	// BRGameMode::Logout removes the pawn from AliveCharacters before destroying it.
 }
 
 void ABRPlayerController::UpdateGameStartTimer(int NewTimer)
 {
-	if (CustomGameStartingUI)
+	if (UBRGameStartingUI* Widget = Cast<UBRGameStartingUI>(CustomGameStartingUI))
 	{
-		((UBRGameStartingUI*) CustomGameStartingUI)->UpdateGameStartTimer(NewTimer);
+		Widget->UpdateGameStartTimer(NewTimer);
 	}
 }
 
 void ABRPlayerController::UpdateJoinedPlayersCount(int NewCount, int MinPlayersToStart)
 {
-	if (CustomGameStartingUI)
+	if (UBRGameStartingUI* Widget = Cast<UBRGameStartingUI>(CustomGameStartingUI))
 	{
-		((UBRGameStartingUI*) CustomGameStartingUI)->UpdateJoinedPlayersCount(NewCount, MinPlayersToStart);
+		Widget->UpdateJoinedPlayersCount(NewCount, MinPlayersToStart);
 	}
 }
 
 void ABRPlayerController::UpdatePlayersAliveCount(int NewCount)
 {
-	if (CustomGameUI)
+	if (UBRGameUI* Widget = Cast<UBRGameUI>(CustomGameUI))
 	{
-		((UBRGameUI*) CustomGameUI)->UpdatePlayersAliveCount(NewCount);
+		Widget->UpdatePlayersAliveCount(NewCount);
 	}
 }

@@ -16,6 +16,7 @@
 #include "Components/BoxComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 
 const FString ABRBlowoutActor::BLOWOUT_STAGE_AMOUNT_SETTING_KEY = "BR_{Map}_BlowoutStageAmount";
@@ -41,7 +42,6 @@ ABRBlowoutActor::ABRBlowoutActor()
 	SpawnBox->SetCollisionProfileName(TEXT("NoCollision"));
 	SpawnBox->CanCharacterStepUpOn = ECB_No;
 	SpawnBox->SetGenerateOverlapEvents(false);
-	SpawnBox->SetCanEverAffectNavigation(false);
 	SpawnBox->SetEnableGravity(false);
 	SpawnBox->bApplyImpulseOnDamage = false;
 	SpawnBox->SetCanEverAffectNavigation(false);
@@ -84,7 +84,9 @@ void ABRBlowoutActor::BeginPlay()
 
 	if (HasAuthority())
 	{
-		BlowoutPrepareScale = BlowoutPrepareScale / (1.0 - BlowoutPrepareScale * 2);
+		const float Denominator = 1.0f - BlowoutPrepareScale * 2.0f;
+		BlowoutPrepareScale = Denominator > 0.0f && !FMath::IsNearlyEqual(Denominator, 0.0f)
+			? BlowoutPrepareScale / Denominator : 0.0f;
 
 		FString LevelName = UGameplayStatics::GetCurrentLevelName(this);
 		LevelName.RemoveFromStart("Level_");
@@ -122,9 +124,9 @@ void ABRBlowoutActor::BeginPlay()
 		}
 		else
 		{
-			MaxBlowoutStage = WAIT_WARNING_DURATION_DAMAGE.Num();
+			MaxBlowoutStage = FMath::Min(WAIT_WARNING_DURATION_DAMAGE.Num(), SAFECOUNT_SIZESTART_SIZEEND.Num());
 
-			for (int i = 0; i < WAIT_WARNING_DURATION_DAMAGE.Num(); i++)
+			for (int i = 0; i < MaxBlowoutStage; i++)
 			{
 				SecondsTillTheEnd += WAIT_WARNING_DURATION_DAMAGE[i].X + WAIT_WARNING_DURATION_DAMAGE[i].Y + WAIT_WARNING_DURATION_DAMAGE[i].Z;
 			}
@@ -134,20 +136,23 @@ void ABRBlowoutActor::BeginPlay()
 
 void ABRBlowoutActor::SetEnabled(bool Enabled)
 {
+	if (!HasAuthority())
+	{
+		return;
+	}
+
 	IsEnabled = Enabled;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_IsEnabled();
+	}
 }
 
 void ABRBlowoutActor::OnRep_IsEnabled()
 {
-	if (IsEnabled)
-	{
-		SetActorTickEnabled(true);
-	}
-	else
-	{
-		SetHidden(true);
-		MarkComponentsRenderStateDirty();
-	}
+	SetActorTickEnabled(IsEnabled != 0);
+	SetHidden(IsEnabled == 0);
+	MarkComponentsRenderStateDirty();
 }
 
 void ABRBlowoutActor::Reset()
@@ -158,9 +163,20 @@ void ABRBlowoutActor::Reset()
 
 void ABRBlowoutActor::Start(FTimecode MatchStartTime, FTimecode WeatherTimePass)
 {
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	if (!IsValid(WeatherActor) || SecondsTillTheEnd <= 0)
+	{
+		StartNextBlowoutStage();
+		return;
+	}
+
 	TArray<FVector4> TimeScales;
 	float Time = 0;
-	for (int i = 0; i < WAIT_WARNING_DURATION_DAMAGE.Num(); i++)
+	for (int i = 0; i < MaxBlowoutStage; i++)
 	{
 		FVector4 ZoneStage = WAIT_WARNING_DURATION_DAMAGE[i];
 		float BlowoutPrepareOffset = ZoneStage.Z * BlowoutPrepareScale;
@@ -227,41 +243,48 @@ void ABRBlowoutActor::StartNextBlowoutStage()
 	OutsideSafetyLevel = 1;
 	GetWorld()->GetTimerManager().ClearTimer(DamageTimerHandle);
 
-	int NextBlowoutDelay = WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].X;
-	GetWorld()->GetTimerManager().SetTimer(BlowoutTimerHandle, this, &ABRBlowoutActor::WarnAboutBlowout, NextBlowoutDelay, false);
+	const float NextBlowoutDelay = WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].X;
+	GetWorld()->GetTimerManager().SetTimer(BlowoutTimerHandle, this, &ABRBlowoutActor::WarnAboutBlowout, FMath::Max(NextBlowoutDelay, 0.01f), false);
 }
 
 void ABRBlowoutActor::WarnAboutBlowout()
 {
 	OutsideSafetyLevel = 0.5;
 
-	FVector SafeZone = SAFECOUNT_SIZESTART_SIZEEND[CurrentBlowoutStage];
+	const FVector SafeZone = SAFECOUNT_SIZESTART_SIZEEND[CurrentBlowoutStage];
+	const FVector SpawnExtent = SpawnBox->GetUnscaledBoxExtent() - FVector(SafeZone.Y, SafeZone.Y, 0);
+	// Bound total work even if the configured count is huge or the area is saturated.
+	constexpr int MaxAttempts = 100;
 	TArray<FVector> SpawnedZones;
-	for (int i = 0; i < SafeZone.X; i++)
+	const int WarningDuration = FMath::Max(1, FMath::RoundToInt(WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].Y));
+	const int DamageDuration = FMath::Max(1, FMath::RoundToInt(WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].Z));
+	for (int Attempt = 0; Attempt < MaxAttempts && SpawnedZones.Num() < SafeZone.X && SafeZone.Y > 0.0f; ++Attempt)
 	{
-		FTransform SpawnTransform = FTransform();
-
-		FVector SpawnLocation = UKismetMathLibrary::RandomPointInBoundingBox(GetActorLocation(), SpawnBox->GetUnscaledBoxExtent() - FVector(SafeZone.Y, SafeZone.Y, 0));
-		while (NewSafeZoneOverlapsOld(SpawnLocation, SafeZone.Y, SpawnedZones))
+		FVector SpawnLocation = UKismetMathLibrary::RandomPointInBoundingBox(GetActorLocation(), SpawnExtent);
+		if (NewSafeZoneOverlapsOld(SpawnLocation, SafeZone.Y, SpawnedZones))
 		{
-			SpawnLocation = UKismetMathLibrary::RandomPointInBoundingBox(GetActorLocation(), SpawnBox->GetUnscaledBoxExtent() - FVector(SafeZone.Y, SafeZone.Y, 0));
+			continue;
 		}
 		SpawnLocation.Z = GetActorLocation().Z + SpawnBox->GetUnscaledBoxExtent().Z;
 		LinetraceZ(SpawnLocation, GetActorLocation().Z - SpawnBox->GetUnscaledBoxExtent().Z);
 
+		FTransform SpawnTransform;
 		SpawnTransform.SetLocation(SpawnLocation);
 
 		FActorSpawnParameters SpawnInfo = FActorSpawnParameters();
 		SpawnInfo.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 		ABRSafeZoneActor* SafeZoneActor = GetWorld()->SpawnActor<ABRSafeZoneActor>(SafeZoneActorClass, SpawnTransform, SpawnInfo);
-		SafeZoneActor->SetParams(SafeZone.Y, SafeZone.Z, WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].Y, WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].Z, true);
+		if (!IsValid(SafeZoneActor))
+		{
+			break;
+		}
+		SafeZoneActor->SetParams(SafeZone.Y, SafeZone.Z, WarningDuration, DamageDuration, true);
 
 		SpawnedZones.Add(FVector(SpawnLocation.X, SpawnLocation.Y, SafeZone.Y));
 	}
 
-	int NextBlowoutDelay = WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].Y;
-	GetWorld()->GetTimerManager().SetTimer(BlowoutTimerHandle, this, &ABRBlowoutActor::StartDealingDamage, NextBlowoutDelay, false);
+	GetWorld()->GetTimerManager().SetTimer(BlowoutTimerHandle, this, &ABRBlowoutActor::StartDealingDamage, static_cast<float>(WarningDuration), false);
 }
 
 void ABRBlowoutActor::StartDealingDamage()
@@ -271,8 +294,8 @@ void ABRBlowoutActor::StartDealingDamage()
 	CurrentBlowoutDamage = WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].W;
 	GetWorld()->GetTimerManager().SetTimer(DamageTimerHandle, this, &ABRBlowoutActor::DamagePlayerOutside, 1.0, true);
 
-	int NextBlowoutDelay = WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].Z;
-	GetWorld()->GetTimerManager().SetTimer(BlowoutTimerHandle, this, &ABRBlowoutActor::StartNextBlowoutStage, NextBlowoutDelay, false);
+	const int DamageDuration = FMath::Max(1, FMath::RoundToInt(WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].Z));
+	GetWorld()->GetTimerManager().SetTimer(BlowoutTimerHandle, this, &ABRBlowoutActor::StartNextBlowoutStage, static_cast<float>(DamageDuration), false);
 }
 
 bool ABRBlowoutActor::NewSafeZoneOverlapsOld(FVector NewLocation, float Size, TArray<FVector> &SpawnedZones)
@@ -298,9 +321,14 @@ void ABRBlowoutActor::LinetraceZ(FVector &SpawnLocation, float BottomZ)
 
 	FHitResult HitResult;
 
-	GetWorld()->LineTraceSingleByChannel(HitResult, Start, End, ECollisionChannel::ECC_WorldStatic, CollisionQueryParams, CollisionResponseParams);
-
-	SpawnLocation.Z = HitResult.Location.Z;
+	if (GetWorld()->LineTraceSingleByChannel(HitResult, Start, End, ECollisionChannel::ECC_WorldStatic, CollisionQueryParams, CollisionResponseParams))
+	{
+		SpawnLocation.Z = HitResult.Location.Z;
+	}
+	else
+	{
+		SpawnLocation.Z = GetActorLocation().Z;
+	}
 }
 
 void ABRBlowoutActor::DamagePlayerOutside()
@@ -322,7 +350,7 @@ void ABRBlowoutActor::DamagePlayerOutside()
 			}
 		}
 
-		if (!InsideSafeZone)
+		if (!InsideSafeZone && !PlayerCharacter->GetIsDead())
 		{
 			PlayerCharacter->TakeDamage(CurrentBlowoutDamage, FDamageEvent(UZoneDamageType::StaticClass()), nullptr, nullptr);
 		}
@@ -336,6 +364,12 @@ int ABRBlowoutActor::GetTimeTillTheEnd()
 
 void ABRBlowoutActor::GetSafeZonesCoords(TArray<FVector> &SafeZonesCoords)
 {
+	if (TextureSize.X <= 0.0f || TextureSize.Y <= 0.0f || CmPerPixel <= 0.0f)
+	{
+		SafeZonesCoords.Reset();
+		return;
+	}
+
 	for (TActorIterator<ABRSafeZoneActor> ActorItr(GetWorld()); ActorItr; ++ActorItr)
 	{
 		SafeZonesCoords.Add(FVector((*ActorItr)->GetActorLocation().X / TextureSize.X / CmPerPixel + 0.5,

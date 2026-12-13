@@ -23,17 +23,17 @@ void ABRGameState::OnRep_JoinedPlayersCount()
 {
 	Super::OnRep_JoinedPlayersCount();
 
-	for (ABasePlayerController* LocalPlayer : LocalPlayers)
-	{
-		((ABRPlayerController*)LocalPlayer)->UpdateJoinedPlayersCount(JoinedPlayersCount, MinPlayersToStart);
-	}
+	OnRep_MinPlayersToStart();
 }
 
 void ABRGameState::OnRep_GameStartTimer()
 {
 	for (ABasePlayerController* LocalPlayer : LocalPlayers)
 	{
-		((ABRPlayerController*) LocalPlayer)->UpdateGameStartTimer(GameStartTimer);
+		if (ABRPlayerController* Controller = Cast<ABRPlayerController>(LocalPlayer))
+		{
+			Controller->UpdateGameStartTimer(GameStartTimer);
+		}
 	}
 }
 
@@ -41,7 +41,10 @@ void ABRGameState::OnRep_MinPlayersToStart()
 {
 	for (ABasePlayerController* LocalPlayer : LocalPlayers)
 	{
-		((ABRPlayerController*)LocalPlayer)->UpdateJoinedPlayersCount(JoinedPlayersCount, MinPlayersToStart);
+		if (ABRPlayerController* Controller = Cast<ABRPlayerController>(LocalPlayer))
+		{
+			Controller->UpdateJoinedPlayersCount(JoinedPlayersCount, MinPlayersToStart);
+		}
 	}
 }
 
@@ -49,6 +52,64 @@ void ABRGameState::OnRep_PlayersAliveCount()
 {
 	for (ABasePlayerController* LocalPlayer : LocalPlayers)
 	{
-		((ABRPlayerController*)LocalPlayer)->UpdatePlayersAliveCount(PlayersAliveCount);
+		if (ABRPlayerController* Controller = Cast<ABRPlayerController>(LocalPlayer))
+		{
+			Controller->UpdatePlayersAliveCount(PlayersAliveCount);
+		}
+	}
+}
+
+void ABRGameState::AddLocalPlayer(ABasePlayerController* LocalPlayer)
+{
+	Super::AddLocalPlayer(LocalPlayer);
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	OnRep_MinPlayersToStart();
+	OnRep_GameStartTimer();
+	OnRep_PlayersAliveCount();
+}
+
+void ABRGameState::SetGameStartTimer(int NewValue)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	GameStartTimer = NewValue;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_GameStartTimer();
+	}
+}
+
+void ABRGameState::SetMinPlayersToStart(int NewValue)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	MinPlayersToStart = NewValue;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_MinPlayersToStart();
+	}
+}
+
+void ABRGameState::SetPlayersAliveCount(int NewValue)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	PlayersAliveCount = NewValue;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_PlayersAliveCount();
 	}
 }

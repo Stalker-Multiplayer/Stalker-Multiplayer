@@ -157,6 +157,8 @@ protected:
 
 private:
 
+	void UpdateSurvivors();
+
 	UFUNCTION()
 		void GrantStartingItems(APlayerCharacter* PlayerCharacter);
 

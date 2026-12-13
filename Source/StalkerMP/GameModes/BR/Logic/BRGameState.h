@@ -23,6 +23,10 @@ class STALKERMP_API ABRGameState : public ABaseGameState
 
 // ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
 
+public:
+
+	virtual void AddLocalPlayer(ABasePlayerController* LocalPlayer) override;
+
 protected:
 
 	virtual void OnRep_JoinedPlayersCount() override;
@@ -47,6 +51,12 @@ public:
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
+
+public:
+
+	void SetGameStartTimer(int NewValue);
+	void SetMinPlayersToStart(int NewValue);
+	void SetPlayersAliveCount(int NewValue);
 
 private:
 

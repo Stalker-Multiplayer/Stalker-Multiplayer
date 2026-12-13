@@ -10,6 +10,7 @@
 #include "Engine/Public/TimerManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/World.h"
+#include "Curves/CurveFloat.h"
 #include "Curves/CurveVector.h"
 #include "Components/StaticMeshComponent.h"
 #include "Net/UnrealNetwork.h"
@@ -136,6 +137,13 @@ void ABRZoneActor::BeginPlay()
 		{
 			MaxZoneStage = SIZE_WAIT_SHRINK_DAMAGE.Num();
 		}
+
+		for (FVector4& Stage : SIZE_WAIT_SHRINK_DAMAGE)
+		{
+			Stage.Y = FMath::Max(Stage.Y, 0.0f);
+			// Keep adjacent shrink keys distinct and the stage timer advancing.
+			Stage.Z = FMath::Max(Stage.Z, 0.01f);
+		}
 	}
 }
 
@@ -181,20 +189,23 @@ void ABRZoneActor::OnRep_ZoneLocationRichCurveZ()
 
 void ABRZoneActor::SetEnabled(bool Enabled)
 {
+	if (!HasAuthority())
+	{
+		return;
+	}
+
 	IsEnabled = Enabled;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_IsEnabled();
+	}
 }
 
 void ABRZoneActor::OnRep_IsEnabled()
 {
-	if (IsEnabled)
-	{
-		SetActorTickEnabled(true);
-	}
-	else
-	{
-		SetHidden(true);
-		MarkComponentsRenderStateDirty();
-	}
+	SetActorTickEnabled(IsEnabled != 0);
+	SetHidden(IsEnabled == 0);
+	MarkComponentsRenderStateDirty();
 }
 
 void ABRZoneActor::Reset()
@@ -209,6 +220,11 @@ void ABRZoneActor::Reset()
 
 void ABRZoneActor::Start()
 {
+	if (!HasAuthority() || !ZoneTimeline)
+	{
+		return;
+	}
+
 	ZoneTimeLineLength = 0;
 	ZoneSizeRichCurve = FRichCurve();
 	ZoneLocationRichCurveX = FRichCurve();
@@ -229,11 +245,14 @@ void ABRZoneActor::Start()
 
 	for (int i = 0; i < SIZE_WAIT_SHRINK_DAMAGE.Num(); i++)
 	{
-		ZoneTimeLineLength += SIZE_WAIT_SHRINK_DAMAGE[i].Y;
-		ZoneSizeRichCurve.AddKey(ZoneTimeLineLength, ZoneStageSize);
-		ZoneLocationRichCurveX.AddKey(ZoneTimeLineLength, ZoneStageLocation.X);
-		ZoneLocationRichCurveY.AddKey(ZoneTimeLineLength, ZoneStageLocation.Y);
-		ZoneLocationRichCurveZ.AddKey(ZoneTimeLineLength, ZoneStageLocation.Z);
+		if (SIZE_WAIT_SHRINK_DAMAGE[i].Y > 0.0f)
+		{
+			ZoneTimeLineLength += SIZE_WAIT_SHRINK_DAMAGE[i].Y;
+			ZoneSizeRichCurve.AddKey(ZoneTimeLineLength, ZoneStageSize);
+			ZoneLocationRichCurveX.AddKey(ZoneTimeLineLength, ZoneStageLocation.X);
+			ZoneLocationRichCurveY.AddKey(ZoneTimeLineLength, ZoneStageLocation.Y);
+			ZoneLocationRichCurveZ.AddKey(ZoneTimeLineLength, ZoneStageLocation.Z);
+		}
 
 		ZoneStageLocation = GetNextZoneStageLocation(ZoneStageLocation, ZoneStageSize - SIZE_WAIT_SHRINK_DAMAGE[i].X);
 
@@ -245,6 +264,7 @@ void ABRZoneActor::Start()
 		ZoneLocationRichCurveZ.AddKey(ZoneTimeLineLength, ZoneStageLocation.Z);
 	}
 
+	// These callbacks also install the server curves used to determine damage.
 	OnRep_ZoneTimeLineLength();
 	OnRep_ZoneSizeRichCurve();
 	OnRep_ZoneLocationRichCurveX();
@@ -304,14 +324,7 @@ void ABRZoneActor::OnZoneShrinkStarted()
 {
 	CurrentZoneDamage = SIZE_WAIT_SHRINK_DAMAGE[CurrentZoneStage].W;
 
-	if (SIZE_WAIT_SHRINK_DAMAGE[CurrentZoneStage].Z == 0)
-	{
-		StartNextZoneStage();
-	}
-	else
-	{
-		GetWorld()->GetTimerManager().SetTimer(ZoneMovingTimerHandle, this, &ABRZoneActor::StartNextZoneStage, SIZE_WAIT_SHRINK_DAMAGE[CurrentZoneStage].Z, false);
-	}
+	GetWorld()->GetTimerManager().SetTimer(ZoneMovingTimerHandle, this, &ABRZoneActor::StartNextZoneStage, SIZE_WAIT_SHRINK_DAMAGE[CurrentZoneStage].Z, false);
 }
 
 void ABRZoneActor::DamagePlayerOutsideZone()
@@ -320,7 +333,8 @@ void ABRZoneActor::DamagePlayerOutsideZone()
 	{
 		APlayerCharacter* PlayerCharacter = *ActorItr;
 
-		if (CurrentZoneStage >= MaxZoneStage || FVector::DistXY(GetActorLocation(), PlayerCharacter->GetActorLocation()) > (GetActorScale3D().X * 50))
+		if (!PlayerCharacter->GetIsDead() && (CurrentZoneStage >= MaxZoneStage ||
+			FVector::DistXY(GetActorLocation(), PlayerCharacter->GetActorLocation()) > GetActorScale3D().X * 50))
 		{
 			PlayerCharacter->TakeDamage(CurrentZoneDamage, FDamageEvent(UZoneDamageType::StaticClass()), nullptr, nullptr);
 		}
@@ -329,6 +343,11 @@ void ABRZoneActor::DamagePlayerOutsideZone()
 
 FVector ABRZoneActor::GetSafeZoneCoords()
 {
+	if (TextureSize.X <= 0.0f || TextureSize.Y <= 0.0f || CmPerPixel <= 0.0f)
+	{
+		return FVector::ZeroVector;
+	}
+
 	return FVector(GetActorLocation().X / TextureSize.X / CmPerPixel + 0.5,
 		GetActorLocation().Y / TextureSize.Y / CmPerPixel + 0.5,
 		GetActorScale3D().X * 100 / TextureSize.X / CmPerPixel);

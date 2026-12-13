@@ -2,10 +2,10 @@
 
 #include "DMGameMode.h"
 
-#include "StalkerMP/GameModes/DM/Actors/DMLevelDataActor.h"
 #include "StalkerMP/GameModes/DM/Logic/DMPlayerController.h"
 #include "StalkerMP/GameModes/DM/Logic/DMGameState.h"
 #include "StalkerMP/GameModes/DM/Logic/DMPlayerState.h"
+#include "StalkerMP/Items/BaseItem.h"
 #include "StalkerMP/Items/InventoryComponent.h"
 #include "StalkerMP/Items/DeadBodyBackpack.h"
 #include "StalkerMP/Items/FirearmWeaponItem.h"
@@ -20,6 +20,7 @@
 #include "Kismet/KismetMathLibrary.h"
 #include "Engine/Public/TimerManager.h"
 #include "Engine/PlayerStartPIE.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 
 
@@ -66,6 +67,7 @@ void ADMGameMode::OnGamemodeLevelLoaded()
 	RespawnDelay = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server, RESPAWN_DELAY, RespawnDelay);
 	DroppedItemsRemoveDelay = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server, DROPPED_ITEMS_REMOVE_DELAY, DroppedItemsRemoveDelay);
 
+	MinPlayersToStart = FMath::Max(MinPlayersToStart, 1);
 	if (StartGameDelay < 2)
 	{
 		StartGameDelay = 2;
@@ -79,14 +81,8 @@ void ADMGameMode::OnGamemodeLevelLoaded()
 	LatestStartTime = USMPFunctions::ParseTimeString(GetGameInstance<UStalkerMPGameInstance>()->GetStringSettingValue(ESettingsType::Server, LATEST_START_TIME_SETTING_KEY, "16:00:00"));
 	GameTimePass = USMPFunctions::ParseTimeString(GetGameInstance<UStalkerMPGameInstance>()->GetStringSettingValue(ESettingsType::Server, GAME_TIME_PASS_SETTING_KEY, "3:00:00"));
 
-	GetGameState<ADMGameState>()->MinPlayersToStart = MinPlayersToStart;
-
-	for (TActorIterator<ADMLevelDataActor> ActorItr(GetWorld()); ActorItr; ++ActorItr)
-	{
-		ADMLevelDataActor* LevelDataActor = *ActorItr;
-
-		break;
-	}
+	GetGameState<ADMGameState>()->SetMinPlayersToStart(MinPlayersToStart);
+	GetGameState<ADMGameState>()->SetScoreLimit(ScoreLimit);
 
 	UGameplayStatics::GetAllActorsOfClass(GetWorld(), APlayerStart::StaticClass(), AllPlayerStarts);
 
@@ -101,73 +97,86 @@ FString ADMGameMode::GetGameModeName()
 void ADMGameMode::HandleStartingNewPlayer_Implementation(APlayerController* PlayerController)
 {
 	Super::HandleStartingNewPlayer_Implementation(PlayerController);
-	Map_RespawnPlayerTimerHandles.Add(PlayerController, FTimerHandle());
+
+	ADMPlayerController* DMPlayerController = Cast<ADMPlayerController>(PlayerController);
+	if (!DMPlayerController)
+	{
+		return;
+	}
 
 	ADMGameState* DMGameState = GetGameState<ADMGameState>();
 	if (DMGameState->GetMatchState() == EMatchState::Ongoing)
 	{
-		RespawnPlayer((ADMPlayerController*)PlayerController);
+		RespawnPlayer(DMPlayerController);
+		return;
 	}
-	else
+
+	FTransform SpawnTransform;
+	if (IsValid(PlayerStartPIE))
 	{
-		if (!PlayerStartPIE)
+		SpawnTransform = PlayerStartPIE->GetActorTransform();
+	}
+	else if (AllPlayerStarts.Num() > 0)
+	{
+		AActor* PlayerStart = AllPlayerStarts[UKismetMathLibrary::RandomInteger(AllPlayerStarts.Num())];
+		if (IsValid(PlayerStart))
 		{
-			FTransform SpawnTransform;
-			if (AllPlayerStarts.Num() > 0)
-			{
-				APlayerStart* PlayerStart = Cast<APlayerStart>(AllPlayerStarts[UKismetMathLibrary::RandomInteger(AllPlayerStarts.Num())]);
-				SpawnTransform = PlayerStart->GetActorTransform();
-			}
+			SpawnTransform = PlayerStart->GetActorTransform();
+		}
+	}
+	RespawnAsPawn(DMPlayerController, PlayerSpectatorClass, SpawnTransform);
 
-			RespawnAsPawn((ADMPlayerController*)PlayerController, PlayerSpectatorClass, SpawnTransform);
-		}
-		else
-		{
-			RespawnAsPawn((ADMPlayerController*)PlayerController, PlayerSpectatorClass, PlayerStartPIE->GetActorTransform());
-		}
-
-		if (DMGameState->PlayerArray.Num() >= MinPlayersToStart)
-		{
-			if (!GetWorld()->GetTimerManager().IsTimerActive(StartCountdownTimerHandle))
-			{
-				LaunchGameStartTimer();
-			}
-		}
+	if (DMGameState->GetMatchState() == EMatchState::InLobby && DMGameState->PlayerArray.Num() >= MinPlayersToStart)
+	{
+		LaunchGameStartTimer();
 	}
 }
 
 void ADMGameMode::Logout(AController* Exiting)
 {
+	if (!Exiting)
+	{
+		return;
+	}
+
 	Super::Logout(Exiting);
 
-	GetWorld()->GetTimerManager().ClearTimer(Map_RespawnPlayerTimerHandles[Exiting]);
-	Map_RespawnPlayerTimerHandles.Remove(Exiting);
+	if (FTimerHandle* RespawnTimer = Map_RespawnPlayerTimerHandles.Find(Exiting))
+	{
+		GetWorld()->GetTimerManager().ClearTimer(*RespawnTimer);
+		Map_RespawnPlayerTimerHandles.Remove(Exiting);
+	}
 
-	if (Exiting->GetPawn()) {
+	if (IsValid(Exiting->GetPawn()))
+	{
 		Exiting->GetPawn()->Destroy();
 	}
 
-	if (GameState->PlayerArray.Num() < MinPlayersToStart)
+	ADMGameState* DMGameState = GetGameState<ADMGameState>();
+	if (DMGameState->GetMatchState() == EMatchState::Starting && DMGameState->PlayerArray.Num() < MinPlayersToStart && IsValid(WeatherActor))
 	{
-		if (GetWorld()->GetTimerManager().IsTimerActive(StartCountdownTimerHandle))
-		{
-			GetWorld()->GetTimerManager().ClearTimer(StartCountdownTimerHandle);
-			WeatherActor->Multicast_PauseChangingWeather();
-
-			GetGameState<ADMGameState>()->SetMatchState(EMatchState::InLobby);
-		}
-
-		if (GetGameState<ADMGameState>()->GetMatchState() == EMatchState::Ongoing)
-		{
-			StopGame();
-			GetWorld()->GetTimerManager().SetTimer(AfterGameTimerHandle, this, &ADMGameMode::RestartGame, RestartGameDelay, false, RestartGameDelay);
-		}
+		WeatherActor->Multicast_PauseChangingWeather();
 	}
 
-	// Is last player?
-	if (GameState->PlayerArray.Num() < 1)
+	if (DMGameState->PlayerArray.Num() == 0)
 	{
 		RestartGame();
+		return;
+	}
+
+	if (DMGameState->PlayerArray.Num() < MinPlayersToStart)
+	{
+		if (DMGameState->GetMatchState() == EMatchState::Starting)
+		{
+			GetWorld()->GetTimerManager().ClearTimer(StartCountdownTimerHandle);
+			GameStartTimer = StartGameDelay;
+			DMGameState->SetGameStartTimer(GameStartTimer);
+			DMGameState->SetMatchState(EMatchState::InLobby);
+		}
+		else if (DMGameState->GetMatchState() == EMatchState::Ongoing)
+		{
+			FinishMatch();
+		}
 	}
 }
 
@@ -188,8 +197,13 @@ void ADMGameMode::GrantStartingItems(APlayerCharacter* PlayerCharacter)
 				FRotator(0, 0, 0),
 				SpawnInfo);
 
+			if (!SpawnedItem)
+			{
+				continue;
+			}
+
 			if (ItemsList[ItemNumber].IfWeaponThenFullyLoaded) {
-				if (AFirearmWeaponItem* WeaponItem = dynamic_cast<AFirearmWeaponItem*>(SpawnedItem)) {
+				if (AFirearmWeaponItem* WeaponItem = Cast<AFirearmWeaponItem>(SpawnedItem)) {
 					WeaponItem->SetAmmo(WeaponItem->GetMaxAmmo());
 				}
 			}
@@ -205,7 +219,10 @@ void ADMGameMode::GrantStartingItems(APlayerCharacter* PlayerCharacter)
 					FRotator(0, 0, 0),
 					SpawnInfo);
 
-				PlayerCharacter->Server_PickupItem_Implementation(SatelliteItem);
+				if (SatelliteItem)
+				{
+					PlayerCharacter->Server_PickupItem_Implementation(SatelliteItem);
+				}
 			}
 		}
 	}
@@ -214,11 +231,10 @@ void ADMGameMode::GrantStartingItems(APlayerCharacter* PlayerCharacter)
 void ADMGameMode::UpdateGameStartTimer()
 {
 	GameStartTimer--;
-	GetGameState<ADMGameState>()->GameStartTimer = GameStartTimer;
+	GetGameState<ADMGameState>()->SetGameStartTimer(GameStartTimer);
 
 	if (GameStartTimer <= 0)
 	{
-		GetWorld()->GetTimerManager().ClearTimer(StartCountdownTimerHandle);
 		StartGame();
 	}
 }
@@ -232,7 +248,10 @@ void ADMGameMode::LaunchGameStartTimer()
 
 	int NextStartTime = EarliestStartTimeInt + UKismetMathLibrary::RandomInteger(LatestStartTimeInt - EarliestStartTimeInt);
 	FTimecode Time = USMPFunctions::SecondsToTimecode(NextStartTime);
-	WeatherActor->SetTimeOfDay(Time, StartGameDelay, (NextStartTime - WeatherActor->GetCurrentTime()) < NEXT_START_TIME_MIN_DELTA);
+	if (IsValid(WeatherActor))
+	{
+		WeatherActor->SetTimeOfDay(Time, StartGameDelay, (NextStartTime - WeatherActor->GetCurrentTime()) < NEXT_START_TIME_MIN_DELTA);
+	}
 
 	GetGameState<ADMGameState>()->SetMatchState(EMatchState::Starting);
 }
@@ -240,51 +259,79 @@ void ADMGameMode::LaunchGameStartTimer()
 void ADMGameMode::UpdateGameTimer()
 {
 	TimeLeft--;
-	GetGameState<ADMGameState>()->TimeLeft = TimeLeft;
+	GetGameState<ADMGameState>()->SetTimeLeft(TimeLeft);
 
 	if (TimeLeft <= 0)
 	{
-		GetWorld()->GetTimerManager().ClearTimer(GameTimerHandle);
-		StopGame();
-		GetWorld()->GetTimerManager().SetTimer(AfterGameTimerHandle, this, &ADMGameMode::RestartGame, RestartGameDelay, false, RestartGameDelay);
+		FinishMatch();
 	}
 }
 
-// Called when the game starts or when spawned
 void ADMGameMode::StartGame()
 {
-	Super::StartGame();
-
-	TArray<ADMPlayerController*> PlayersToSpawn;
-	TArray<AActor*> AllJoinedPlayers;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ADMPlayerController::StaticClass(), AllJoinedPlayers);
-	for (AActor* Actor : AllJoinedPlayers)
+	GetWorld()->GetTimerManager().ClearTimer(StartCountdownTimerHandle);
+	ADMGameState* DMGameState = GetGameState<ADMGameState>();
+	if ((!IsValid(PlayerStartPIE) && AllPlayerStarts.Num() == 0) || DMGameState->PlayerArray.Num() < MinPlayersToStart)
 	{
-		ADMPlayerController* DMPlayerController = Cast<ADMPlayerController>(Actor);
-		PlayersToSpawn.Add(DMPlayerController);
+		GameStartTimer = StartGameDelay;
+		DMGameState->SetGameStartTimer(GameStartTimer);
+		DMGameState->SetMatchState(EMatchState::InLobby);
+		return;
 	}
 
-	for (ADMPlayerController* PlayerController : PlayersToSpawn)
-	{
-		RespawnPlayer(PlayerController);
-	}
-
+	GameStartTimer = 0;
 	TimeLeft = TimeLimit;
-	GetWorld()->GetTimerManager().SetTimer(GameTimerHandle, this, &ADMGameMode::UpdateGameTimer, 1, true, 1);
+	DMGameState->SetGameStartTimer(GameStartTimer);
+	DMGameState->SetTimeLeft(TimeLeft);
+	Super::StartGame();
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		// Super resets kills and deaths without replication notifications on the host.
+		DMGameState->OnPlayerStateUpdated(nullptr);
+	}
 
-	WeatherActor->AddTime(GameTimePass, TimeLimit);
+	for (TActorIterator<ADMPlayerController> PlayerItr(GetWorld()); PlayerItr; ++PlayerItr)
+	{
+		RespawnPlayer(*PlayerItr);
+	}
+
+	GetWorld()->GetTimerManager().SetTimer(GameTimerHandle, this, &ADMGameMode::UpdateGameTimer, 1, true, 1);
+	if (IsValid(WeatherActor) && TimeLimit > 0)
+	{
+		WeatherActor->AddTime(GameTimePass, TimeLimit);
+	}
+}
+
+void ADMGameMode::FinishMatch()
+{
+	StopGame();
+	GetWorld()->GetTimerManager().SetTimer(AfterGameTimerHandle, this, &ADMGameMode::RestartGame, RestartGameDelay, false);
+}
+
+void ADMGameMode::StopGame()
+{
+	FTimerManager& Timers = GetWorld()->GetTimerManager();
+	Timers.ClearTimer(GameTimerHandle);
+	Timers.ClearTimer(StartCountdownTimerHandle);
+	Timers.ClearTimer(AfterGameTimerHandle);
+	for (auto& Entry : Map_RespawnPlayerTimerHandles)
+	{
+		Timers.ClearTimer(Entry.Value);
+	}
+	Map_RespawnPlayerTimerHandles.Empty();
+
+	Super::StopGame();
 }
 
 void ADMGameMode::RestartGame()
 {
+	// Super calls our StopGame, clearing all match and respawn timers.
 	Super::RestartGame();
 
 	GameStartTimer = StartGameDelay;
-
-	for (const auto& Entry : Map_RespawnPlayerTimerHandles)
-	{
-		GetWorld()->GetTimerManager().ClearTimer(Map_RespawnPlayerTimerHandles[Entry.Key]);
-	}
+	TimeLeft = TimeLimit;
+	GetGameState<ADMGameState>()->SetGameStartTimer(GameStartTimer);
+	GetGameState<ADMGameState>()->SetTimeLeft(TimeLeft);
 
 	// Spawning spectators and destroying characters
 	for (TActorIterator<APlayerCharacter> ActorItr(GetWorld()); ActorItr; ++ActorItr)
@@ -293,7 +340,7 @@ void ADMGameMode::RestartGame()
 
 		if (!PlayerCharacter->GetIsDead())
 		{
-			if (ADMPlayerController* DMPlayerController = dynamic_cast<ADMPlayerController*>(PlayerCharacter->GetController())) {
+			if (ADMPlayerController* DMPlayerController = Cast<ADMPlayerController>(PlayerCharacter->GetController())) {
 				RespawnAsPawn(DMPlayerController, PlayerSpectatorClass, PlayerCharacter->GetCameraTransform());
 			}
 		}
@@ -315,65 +362,93 @@ void ADMGameMode::RestartGame()
 
 	if (GameState->PlayerArray.Num() >= MinPlayersToStart)
 	{
-		if (!GetWorld()->GetTimerManager().IsTimerActive(StartCountdownTimerHandle))
-		{
-			LaunchGameStartTimer();
-		}
+		LaunchGameStartTimer();
 	}
 }
 
 void ADMGameMode::RespawnPlayer(ADMPlayerController* PlayerController)
 {
-	GetWorld()->GetTimerManager().ClearTimer(Map_RespawnPlayerTimerHandles[PlayerController]);
+	if (!IsValid(PlayerController) || GetGameState<ADMGameState>()->GetMatchState() != EMatchState::Ongoing)
+	{
+		return;
+	}
 
-	if (PlayerController->GetPawn()) {
+	if (FTimerHandle* RespawnTimer = Map_RespawnPlayerTimerHandles.Find(PlayerController))
+	{
+		GetWorld()->GetTimerManager().ClearTimer(*RespawnTimer);
+		Map_RespawnPlayerTimerHandles.Remove(PlayerController);
+	}
+
+	AActor* PlayerStart = PlayerStartPIE;
+	if (!IsValid(PlayerStart))
+	{
+		if (AllPlayerStarts.Num() == 0)
+		{
+			return;
+		}
+		PlayerStart = AllPlayerStarts[UKismetMathLibrary::RandomInteger(AllPlayerStarts.Num())];
+		if (!IsValid(PlayerStart))
+		{
+			return;
+		}
+	}
+
+	const FTransform SpawnTransform = PlayerStart->GetActorTransform();
+	APlayerCharacter* NewCharacter = Cast<APlayerCharacter>(RespawnAsPawn(PlayerController, PlayerCharacterClass, SpawnTransform, false));
+	if (!IsValid(NewCharacter))
+	{
+		return;
+	}
+
+	if (IsValid(PlayerController->GetPawn()))
+	{
 		PlayerController->GetPawn()->Destroy();
 	}
-
-	if (!PlayerStartPIE)
-	{
-		APlayerStart* PlayerStart = Cast<APlayerStart>(AllPlayerStarts[UKismetMathLibrary::RandomInteger(AllPlayerStarts.Num())]);
-
-		APlayerCharacter* NewCharacter = (APlayerCharacter*) RespawnAsPawn((ADMPlayerController*)PlayerController, PlayerCharacterClass, PlayerStart->GetTransform(), false);
-
-		GrantStartingItems(NewCharacter);
-
-		PlayerController->Possess(NewCharacter);
-		PlayerController->ClientSetRotation(PlayerStart->GetTransform().Rotator());
-	}
-	else
-	{
-		APlayerCharacter* NewCharacter = (APlayerCharacter*) RespawnAsPawn((ADMPlayerController*)PlayerController, PlayerCharacterClass, PlayerStartPIE->GetTransform(), false);
-
-		GrantStartingItems(NewCharacter);
-
-		PlayerController->Possess(NewCharacter);
-		PlayerController->ClientSetRotation(PlayerStartPIE->GetTransform().Rotator());
-	}
+	GrantStartingItems(NewCharacter);
+	PlayerController->Possess(NewCharacter);
+	PlayerController->ClientSetRotation(SpawnTransform.Rotator());
 }
 
 void ADMGameMode::OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser, ADeadBodyBackpack* DeadBodyBackpack)
 {
+	ADMGameState* DMGameState = GetGameState<ADMGameState>();
+	if (DMGameState->GetMatchState() != EMatchState::Ongoing || !IsValid(PlayerCharacter))
+	{
+		return;
+	}
+
 	Super::OnPlayerCharacterDied(PlayerCharacter, Controller, InstigatedBy, DamageCauser, DeadBodyBackpack);
 
-	if (GetGameState<ADMGameState>()->GetMatchState() == EMatchState::Ongoing)
+	ADMPlayerController* DMPlayerController = Cast<ADMPlayerController>(Controller);
+	if (IsValid(DMPlayerController))
 	{
-		if (ADMPlayerController* DMPlayerController = dynamic_cast<ADMPlayerController*>(Controller)) {
-			RespawnAsPawn(DMPlayerController, PlayerSpectatorClass, PlayerCharacter->GetCameraTransform());
-		}
+		RespawnAsPawn(DMPlayerController, PlayerSpectatorClass, PlayerCharacter->GetCameraTransform());
+	}
 
-		FTimerDelegate TimerDelegate;
-		TimerDelegate.BindUFunction(this, FName("RespawnPlayer"), Controller);
-		GetWorld()->GetTimerManager().SetTimer(Map_RespawnPlayerTimerHandles[Controller], TimerDelegate, RespawnDelay, false, RespawnDelay);
-
-		PlayerCharacter->SetLifeSpan(RespawnDelay);
+	const float EffectiveRespawnDelay = FMath::Max(0.01f, static_cast<float>(RespawnDelay));
+	PlayerCharacter->SetLifeSpan(EffectiveRespawnDelay);
+	if (IsValid(DeadBodyBackpack))
+	{
 		DeadBodyBackpack->SetLifeSpan(DroppedItemsRemoveDelay);
+	}
 
-		if (InstigatedBy && InstigatedBy->GetPlayerState<ADMPlayerState>()->KillCount >= ScoreLimit)
-		{
-			StopGame();
-			GetWorld()->GetTimerManager().SetTimer(AfterGameTimerHandle, this, &ADMGameMode::RestartGame, RestartGameDelay, false, RestartGameDelay);
-		}
+	ADMPlayerState* KillerState = IsValid(InstigatedBy) ? InstigatedBy->GetPlayerState<ADMPlayerState>() : nullptr;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		DMGameState->OnPlayerStateUpdated(KillerState);
+	}
+	if (IsValid(KillerState) && KillerState->KillCount >= ScoreLimit)
+	{
+		FinishMatch();
+		return;
+	}
+
+	if (IsValid(DMPlayerController))
+	{
+		FTimerDelegate TimerDelegate;
+		TimerDelegate.BindUObject(this, &ADMGameMode::RespawnPlayer, DMPlayerController);
+		FTimerHandle& RespawnTimer = Map_RespawnPlayerTimerHandles.FindOrAdd(DMPlayerController);
+		GetWorld()->GetTimerManager().SetTimer(RespawnTimer, TimerDelegate, EffectiveRespawnDelay, false);
 	}
 }
 
