@@ -2,7 +2,6 @@
 
 #include "BasePlayerController.h"
 
-#include "StalkerMP/GameModes/BaseGameState.h"
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
 #include "StalkerMP/UI/GameMenu/GameMenuUI.h"
 #include "StalkerMP/UI/GameMenu/SettingsUI.h"
@@ -146,27 +145,6 @@ void ABasePlayerController::BeginPlay()
 			SettingsUI->SetVisibility(ESlateVisibility::Collapsed);
 		}
 
-		CustomGameStartingUI = CustomGameStartingUIClass ? CreateWidget<UUserWidget>(this, CustomGameStartingUIClass) : nullptr;
-		if (CustomGameStartingUI)
-		{
-			CustomGameStartingUI->AddToViewport(CUSTOM_GAME_STARTING_UI_ZORDER);
-			CustomGameStartingUI->SetVisibility(ESlateVisibility::Visible);
-		}
-
-		CustomGameUI = CustomGameUIClass ? CreateWidget<UUserWidget>(this, CustomGameUIClass) : nullptr;
-		if (CustomGameUI)
-		{
-			CustomGameUI->AddToViewport(CUSTOM_GAME_UI_ZORDER);
-			CustomGameUI->SetVisibility(ESlateVisibility::Collapsed);
-		}
-
-		CustomGameEndedUI = CustomGameEndedUIClass ? CreateWidget<UUserWidget>(this, CustomGameEndedUIClass) : nullptr;
-		if (CustomGameEndedUI)
-		{
-			CustomGameEndedUI->AddToViewport(CUSTOM_GAME_UI_ZORDER);
-			CustomGameEndedUI->SetVisibility(ESlateVisibility::Collapsed);
-		}
-
 		TArray<AActor*> FoundActors;
 		UGameplayStatics::GetAllActorsOfClass(GetWorld(), ABaseLevelDataActor::StaticClass(), FoundActors);
 
@@ -178,11 +156,6 @@ void ABasePlayerController::BeginPlay()
 		{
 			OnGamemodeLevelLoadedDelegate.BindUFunction(this, "OnGamemodeLevelLoaded");
 			ABaseLevelDataActor::GamemodeLevelLoadedDelegate.AddUnique(OnGamemodeLevelLoadedDelegate);
-		}
-
-		if (ABaseGameState* BaseGameState = GetWorld()->GetGameState<ABaseGameState>())
-		{
-			BaseGameState->AddLocalPlayer(this);
 		}
 	}
 
@@ -197,11 +170,6 @@ void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (IsLocalController())
 	{
-		if (ABaseGameState* BaseGameState = GetWorld()->GetGameState<ABaseGameState>())
-		{
-			BaseGameState->RemoveLocalPlayer(this);
-		}
-
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
 		{
 			Instance->ClearOnNetworkFailureDelegate_Handle(OnNetworkFailureDelegateHandle);
@@ -239,21 +207,6 @@ void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		BaseGameUI = nullptr;
 	}
 
-	if (CustomGameStartingUI)
-	{
-		CustomGameStartingUI->RemoveFromParent();
-		CustomGameStartingUI = nullptr;
-	}
-	if (CustomGameUI)
-	{
-		CustomGameUI->RemoveFromParent();
-		CustomGameUI = nullptr;
-	}
-	if (CustomGameEndedUI)
-	{
-		CustomGameEndedUI->RemoveFromParent();
-		CustomGameEndedUI = nullptr;
-	}
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -295,45 +248,6 @@ void ABasePlayerController::OnNetworkFailure(ENetworkFailure::Type FailureType, 
 	}
 
 	UGameplayStatics::OpenLevel(GetWorld(), "MainMenu");
-}
-
-void ABasePlayerController::OnMatchStateUpdated(EMatchState NewMatchState)
-{
-	if (CustomGameUI)
-	{
-		CustomGameUI->SetVisibility(ESlateVisibility::Collapsed);
-	}
-	if (CustomGameStartingUI)
-	{
-		CustomGameStartingUI->SetVisibility(ESlateVisibility::Collapsed);
-	}
-	if (CustomGameEndedUI)
-	{
-		CustomGameEndedUI->SetVisibility(ESlateVisibility::Collapsed);
-	}
-
-	switch (NewMatchState)
-	{
-	case EMatchState::InLobby:
-	case EMatchState::Starting:
-		if (CustomGameStartingUI)
-		{
-			CustomGameStartingUI->SetVisibility(ESlateVisibility::Visible);
-		}
-		break;
-	case EMatchState::Ongoing:
-		if (CustomGameUI)
-		{
-			CustomGameUI->SetVisibility(ESlateVisibility::Visible);
-		}
-		break;
-	case EMatchState::Ended:
-		if (CustomGameEndedUI)
-		{
-			CustomGameEndedUI->SetVisibility(ESlateVisibility::Visible);
-		}
-		break;
-	}
 }
 
 void ABasePlayerController::OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser, ADeadBodyBackpack* DeadBodyBackpack)
@@ -609,5 +523,3 @@ void ABasePlayerController::QuitToDesktop()
 
 	UKismetSystemLibrary::QuitGame(GetWorld(), nullptr, EQuitPreference::Quit, false);
 }
-
-

@@ -1,12 +1,11 @@
 @echo off
 setlocal DisableDelayedExpansion
 set "MAP="
-if "%~1"=="" set "MAP=StalkerLevels/Level_Bar/Bar"
-if /i "%~1"=="Bar" set "MAP=StalkerLevels/Level_Bar/Bar"
+if "%~1"=="" set "MAP=DevelopLevel/Develop"
 if /i "%~1"=="Zaton" set "MAP=StalkerLevels/Level_Zaton/Zaton"
 if /i "%~1"=="Develop" set "MAP=DevelopLevel/Develop"
 if not defined MAP (
-    echo Usage: StartLocal.bat [Bar^|Zaton^|Develop] [UE4 options]
+    echo Usage: StartLocal.bat [Develop^|Zaton] [UE4 options]
     exit /b 1
 )
 if not exist "%~dp0Content/Levels/%MAP%.umap" (

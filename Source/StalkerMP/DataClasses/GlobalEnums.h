@@ -87,16 +87,6 @@ enum class ESettingsType : uint8
 	Server				UMETA(DisplayName = "Server")
 };
 
-UENUM(BlueprintType)
-enum class EMatchState : uint8
-{
-	InLobby						UMETA(DisplayName = "InLobby"),
-	Starting					UMETA(DisplayName = "Starting"),
-	Ongoing						UMETA(DisplayName = "Ongoing"),
-	Ended						UMETA(DisplayName = "Ended"),
-	Custom						UMETA(DisplayName = "Custom")
-};
-
 UENUM()
 enum class EOnSessionJoinResult : uint8
 {

@@ -6,7 +6,6 @@
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
 #include "BRLevelDataActor.generated.h"
 
-class ABRZoneActor;
 class ABRBlowoutActor;
 class UMaterialParameterCollection;
 
@@ -23,9 +22,6 @@ class STALKERMP_API ABRLevelDataActor : public ABaseLevelDataActor
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 public:
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "BR")
-		ABRZoneActor* ZoneActor;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "BR")
 		ABRBlowoutActor* BlowoutActor;

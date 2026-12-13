@@ -39,8 +39,6 @@ private:
 	static const int GAME_MENU_ZORDER = 51;
 	static const int SETTINGS_ZORDER = 52;
 
-	static const int CUSTOM_GAME_UI_ZORDER = 1;
-	static const int CUSTOM_GAME_STARTING_UI_ZORDER = 2;
 	static const int BASE_GAME_UI_ZORDER = 3;
 
 
@@ -162,15 +160,6 @@ protected:
 	UPROPERTY()
 		UGameUI* BaseGameUI;
 
-	UPROPERTY()
-		UUserWidget* CustomGameStartingUI;
-
-	UPROPERTY()
-		UUserWidget* CustomGameUI;
-
-	UPROPERTY()
-		UUserWidget* CustomGameEndedUI;
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
 		TSubclassOf<UGameMenuUI> GameMenuUIClass;
 
@@ -179,15 +168,6 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
 		TSubclassOf<UGameUI> BaseGameUIClass;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
-		TSubclassOf<UUserWidget> CustomGameStartingUIClass;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
-		TSubclassOf<UUserWidget> CustomGameUIClass;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
-		TSubclassOf<UUserWidget> CustomGameEndedUIClass;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		USoundMix* MasterSoundMix;
@@ -261,12 +241,6 @@ protected:
 
 
 public:
-
-	// Game
-
-	UFUNCTION()
-		virtual void OnMatchStateUpdated(EMatchState NewMatchState);
-
 
 	// Settings
 

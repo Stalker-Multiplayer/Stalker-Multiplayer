@@ -4,9 +4,9 @@
 
 Открывай `StalkerMP.uproject` в Unreal Engine 4.27.2. Основной проект содержит клиент и сервер. Пути ниже указаны от корня проекта.
 
-- `Source/StalkerMP/` — модуль C++. Начинай с `StalkerMPGameInstance.cpp` для настроек и с `GameModes/` для игровой логики. Общие классы находятся в корне `GameModes/`, специализации в `BR/`, `DM/`, `Test/`, `Lobby/` и `MainMenu/`. `Test` — игровой режим.
+- `Source/StalkerMP/` — модуль C++. Начинай с `StalkerMPGameInstance.cpp` для настроек и с `GameModes/` для игровой логики. Общие классы находятся в корне `GameModes/`, игровой режим в `Test/`, главное меню в `MainMenu/`. В `BR/Actors/` сохранены акторы выброса и точек интереса.
 - `Content/` — ресурсы Unreal. Проверяй связанные Blueprints в `Content/GameModes/`, `Content/Pawns/` и `Content/UI/` при изменении классов C++. Путь Unreal `/Game/` соответствует `Content/`.
-- `Content/Levels/` — меню, лобби, стартовая карта сервера и карты Develop. Вложенный каталог `Content/Levels/StalkerLevels/` — часть основного репозитория с картами Бар и Затон, материалами, текстурами и звуками. Карты используют классы и Blueprints основного проекта.
+- `Content/Levels/` — меню, стартовая карта сервера и карты Develop. Вложенный каталог `Content/Levels/StalkerLevels/` — часть основного репозитория с картой Затон, материалами, текстурами и звуками. Карты используют классы и Blueprints основного проекта.
 - `../Stalker-Multiplayer-Assets/` — отдельный репозиторий исходных материалов и инструментов импорта. Сборка C++ не запускает импорт из Assets.
 
 ## Чтение Blueprint и карт
@@ -16,7 +16,7 @@
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetReader.ps1
 .\Saved\Tools\uasset.exe Content/UI/GameMenu/VideoSettingsUIBP.uasset
-.\Saved\Tools\uasset.exe --nodes Content/GameModes/BR/Actors/Zone/BRZoneActorBP.uasset
+.\Saved\Tools\uasset.exe --nodes Content/GameModes/BR/Actors/Zone/BRBlowoutActorBP.uasset
 .\Saved\Tools\uasset.exe --summary Content/Levels/DevelopLevel/Develop.umap
 ```
 
@@ -54,12 +54,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 
 - Цели UnrealBuildTool в `Source/*.Target.cs` — `StalkerMP` (игра), `StalkerMPEditor` (редактор), `StalkerMPServer` (выделенный сервер). Зависимости модуля перечислены в `Source/StalkerMP/StalkerMP.Build.cs`. Для сборки редактора на Windows запусти `BuildEditor.bat`. Для VS Code запусти `GenerateVSCode.bat`. Он создаёт локальный `StalkerMP.code-workspace` и конфигурацию IntelliSense.
 - В `StalkerMP.uproject` включены OnlineSubsystemSteam, PythonScriptPlugin и EditorScriptingUtilities. В `Config/DefaultEngine.ini` выбран Steam с `SteamDevAppId=480`. Там же заданы GameInstance, стартовые карты клиента и сервера.
-- Для ручной сетевой проверки используй `StartLocalDev.bat [Test|DM|BR]`. Открытый порт ещё не означает готовность — при смене стартового уровня сервер открывает его повторно. Дождись загрузки подуровня режима. Для проверки репликации с двумя клиентами без изменения локальных конфигов см. [TestMultiplayer.bat](README.md#автоматическая-сетевая-проверка).
-- Для быстрого просмотра карты и графики запусти `StartLocal.bat Bar`. Вместо Bar можно указать Zaton или Develop. Карта откроется в режиме Test без сервера и Steam. Подлети к земле и нажми **P**, чтобы выбрать персонажа. См. [README.md](README.md).
-- Для раздельного запуска используй `StartClient.bat` и один из `StartServer_BR.bat`, `StartServer_DM.bat`, `StartServer_Test.bat`. Они передают дополнительные аргументы UE. Сервер использует порт 7778 и QueryPort 27017. Все скрипты запуска вызывают `FindUE427.bat` (переменная `UE427_ROOT` или реестр).
+- Для ручной сетевой проверки используй `StartLocalDev.bat [Develop|Zaton]`. Открытый порт ещё не означает готовность — при смене стартового уровня сервер открывает его повторно. Дождись загрузки подуровня режима. Для проверки репликации с двумя клиентами без изменения локальных конфигов см. [TestMultiplayer.bat](README.md#автоматическая-сетевая-проверка).
+- Для быстрого просмотра карты и графики запусти `StartLocal.bat` для Develop или `StartLocal.bat Zaton` для Затона. Карта откроется в режиме Test без сервера и Steam. Подлети к земле и нажми **P**, чтобы выбрать персонажа. См. [README.md](README.md).
+- Для раздельного запуска используй `StartClient.bat` и `StartServer_Test.bat`. Они передают дополнительные аргументы UE. Сервер использует порт 7778 и QueryPort 27017. Все скрипты запуска вызывают `FindUE427.bat` (переменная `UE427_ROOT` или реестр).
 - `GameFiles/ConfigExamples/` содержит образцы. Проверь фактический путь настроек перед запуском. В `StalkerMPGameInstance.h` значение `SaveDirectory` по умолчанию равно `../../Config`. Параметр `-ServerConfig` задаёт имя файла, по умолчанию `Server.cfg`.
-- `GameModes/ServerStartLevel/ServerStartLevelGameMode.cpp` читает `Maps` и `GameMode`, открывает первую карту и формирует путь к Blueprint режима. В примерах BR использует Zaton, DM — Bar, Test — Develop, Zaton и Bar.
-- Если матч не начинается с одним клиентом, проверь порог в активном конфиге. В примерах `Server_BR.cfg` и `Server_DM.cfg` заданы `BR_MinPlayersToStart=2` и `DM_MinPlayersToStart=2` соответственно. Инструкция со `StartServer.bat` и портом 27016 в статье относится к старой сборке.
+- `GameModes/ServerStartLevel/ServerStartLevelGameMode.cpp` читает `Maps` и `GameMode`, открывает первую карту и формирует путь к Blueprint режима. В образце Test указаны Develop и Zaton.
+- Подуровни `Develop_BR` и `Zaton_BR` сохраняют расстановку лута и выбросы. Режим Test загружает только свой игровой подуровень. Для проверки Затона используй `TestMultiplayer.bat -Map Zaton`.
 
 ## Git и проверка изменений
 

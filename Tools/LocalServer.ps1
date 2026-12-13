@@ -1,15 +1,11 @@
 #Requires -Version 5.1
 param(
-    [ValidateSet('Test', 'DM', 'BR')][string]$Mode = 'Test',
+    [ValidateSet('Develop', 'Zaton')][string]$Map = 'Develop',
     [switch]$SmokeTest,
-    [switch]$ZoneCircle,
     [ValidateRange(1, 1800)][int]$TimeoutSeconds = 180
 )
 
 $ErrorActionPreference = 'Stop'
-if ($ZoneCircle -and (!$SmokeTest -or $Mode -ne 'BR')) {
-    throw '-ZoneCircle requires TestMultiplayer.bat -Mode BR'
-}
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'StalkerMP.uproject'
 $run = Join-Path $root ("Saved\Logs\Local-{0}-{1}" -f (Get-Date -Format yyyyMMdd-HHmmss), $PID)
@@ -29,16 +25,17 @@ if ($SmokeTest) {
 function Start-LocalInstance([string]$Name, [string]$Options) {
     $log = Join-Path $run "$Name.log"
     $arguments = "`"$project`" $Options -NoSteam -abslog=`"$log`""
-    if ($SmokeTest) {
+    if ($SmokeTest -or $Name -eq 'Server') {
         $settings = Join-Path $run $Name
         New-Item -ItemType Directory -Path $settings | Out-Null
         if ($Name -eq 'Server') {
-            Copy-Item -LiteralPath (Join-Path $root "GameFiles\ConfigExamples\Server_$Mode.cfg") -Destination $settings
-            if ($ZoneCircle) {
-                Add-Content -LiteralPath (Join-Path $settings 'Server_BR.cfg') -Value "`nBR_UseZoneCircle=1" -Encoding ASCII
-            }
+            $config = Get-Content -LiteralPath (Join-Path $root 'GameFiles\ConfigExamples\Server_Test.cfg')
+            $config -replace '^Maps=.*$', "Maps=$Map" | Set-Content -LiteralPath (Join-Path $settings 'Server_Test.cfg') -Encoding ASCII
         }
-        $arguments += " -SettingsDir=`"$settings`" -unattended -NullRHI -NoSound -NoSplash -NoCrashDialog -ForceLogFlush"
+        $arguments += " -SettingsDir=`"$settings`""
+    }
+    if ($SmokeTest) {
+        $arguments += ' -unattended -NullRHI -NoSound -NoSplash -NoCrashDialog -ForceLogFlush'
     } else {
         $arguments += ' -log'
     }
@@ -70,11 +67,10 @@ function Wait-LocalEvent($Instance, [string]$Pattern) {
 $instances = @()
 $keepServer = $false
 try {
-    $server = Start-LocalInstance Server "-server -Port=$port -QueryPort=$queryPort -ServerConfig=Server_$Mode.cfg"
+    $server = Start-LocalInstance Server "-server -Port=$port -QueryPort=$queryPort -ServerConfig=Server_Test.cfg"
     $instances += $server
     # ServerStartLevel listens before travel. Wait for the gameplay sublevel on the destination map.
-    $map = if ($SmokeTest -and $Mode -eq 'Test') { 'Develop' } else { '\S+' }
-    Wait-LocalEvent $server "LogStalkerGameMode: Sublevel loaded map=$map mode=$Mode\b"
+    Wait-LocalEvent $server "LogStalkerGameMode: Sublevel loaded map=$map mode=Test\b"
     if (!$SmokeTest) {
         $keepServer = $true
         return
@@ -86,23 +82,6 @@ try {
         Wait-LocalEvent $server "LogStalkerNetwork: Authority players=$count\b"
         foreach ($peer in $instances | Select-Object -Skip 1) {
             Wait-LocalEvent $peer "LogStalkerNetwork: Replicated players=$count\b"
-        }
-    }
-    if ($Mode -ne 'Test') {
-        foreach ($peer in $instances | Select-Object -Skip 1) {
-            Wait-LocalEvent $peer 'LogStalkerNetwork: Replicated match=EMatchState::Ongoing'
-        }
-        # Compare the match forecast, not the earlier time warp during the countdown.
-        $serverLog = Get-Content -LiteralPath $server.Log -Raw
-        if ($serverLog -notmatch '(?s) -> EMatchState::Ongoing.*?LogStalkerWeather: \S+ (forecast seed=[^\r\n]+)') {
-            throw "No match forecast in $($server.Log)"
-        }
-        $forecast = [regex]::Escape($Matches[1])
-        foreach ($peer in $instances | Select-Object -Skip 1) {
-            Wait-LocalEvent $peer "LogStalkerWeather: \S+ $forecast"
-        }
-        if ($ZoneCircle) {
-            Wait-LocalEvent $server 'LogStalkerGameMode: Zone stages=[1-9]\d* duration=[1-9]\d*s'
         }
     }
     Write-Host 'PASS: both clients received the replicated player count.'

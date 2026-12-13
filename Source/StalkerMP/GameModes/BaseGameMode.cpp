@@ -11,7 +11,6 @@
 #include "StalkerMP/GameModes/BasePlayerState.h"
 #include "StalkerMP/Pawns/Spectator/Spectator.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
-#include "StalkerMP/Items/BulletProjectile.h"
 #include "StalkerMP/Levels/WeatherActor.h"
 
 #include "GameFramework/PlayerStart.h"
@@ -53,8 +52,6 @@ void ABaseGameMode::BeginPlay()
 		break;
 	}
 
-	OnPlayerCharacterDiedDelegate.BindUFunction(this, "OnPlayerCharacterDied");
-	APlayerCharacter::OnPlayerCharacterDiedDelegate.AddUnique(OnPlayerCharacterDiedDelegate);
 	OnGamemodeLevelLoadedDelegate.BindUFunction(this, "OnGamemodeLevelLoaded");
 	ABaseLevelDataActor::GamemodeLevelLoadedDelegate.AddUnique(OnGamemodeLevelLoadedDelegate);
 
@@ -67,7 +64,6 @@ void ABaseGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Super::EndPlay(EndPlayReason);
 
-	APlayerCharacter::OnPlayerCharacterDiedDelegate.Remove(OnPlayerCharacterDiedDelegate);
 	ABaseLevelDataActor::GamemodeLevelLoadedDelegate.Remove(OnGamemodeLevelLoadedDelegate);
 }
 
@@ -143,59 +139,4 @@ void ABaseGameMode::OnGamemodeLevelLoaded()
 FString ABaseGameMode::GetGameModeName()
 {
 	return "None";
-}
-
-void ABaseGameMode::StartGame()
-{
-	for (APlayerState* PlayerState : GetGameState<ABaseGameState>()->PlayerArray)
-	{
-		if (ABasePlayerState* BasePlayerState = Cast<ABasePlayerState>(PlayerState))
-		{
-			BasePlayerState->KillCount = 0;
-			BasePlayerState->DeathCount = 0;
-		}
-	}
-
-	// Destroying spectators
-	for (TActorIterator<ASpectator> ActorItr(GetWorld()); ActorItr; ++ActorItr)
-	{
-		ActorItr->Destroy();
-	}
-
-	GetGameState<ABaseGameState>()->SetMatchState(EMatchState::Ongoing);
-}
-
-void ABaseGameMode::StopGame()
-{
-	GetGameState<ABaseGameState>()->SetMatchState(EMatchState::Ended);
-
-	// Destroying bullets
-	for (TActorIterator<ABulletProjectile> ActorItr(GetWorld()); ActorItr; ++ActorItr)
-	{
-		ActorItr->Destroy();
-	}
-}
-
-void ABaseGameMode::RestartGame()
-{
-	StopGame();
-	GetGameState<ABaseGameState>()->SetMatchState(EMatchState::InLobby);
-}
-
-void ABaseGameMode::OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser, ADeadBodyBackpack* DeadBodyBackpack)
-{
-	if (InstigatedBy && InstigatedBy != Controller)
-	{
-		if (ABasePlayerState* KillerState = InstigatedBy->GetPlayerState<ABasePlayerState>())
-		{
-			++KillerState->KillCount;
-		}
-	}
-	if (Controller)
-	{
-		if (ABasePlayerState* VictimState = Controller->GetPlayerState<ABasePlayerState>())
-		{
-			++VictimState->DeathCount;
-		}
-	}
 }

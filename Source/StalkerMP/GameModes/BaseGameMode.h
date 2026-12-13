@@ -11,7 +11,6 @@
 
 class ABasePlayerController;
 class APlayerCharacter;
-class ADeadBodyBackpack;
 class ASpectator;
 class AWeatherActor;
 
@@ -49,7 +48,6 @@ public:
 
 private:
 
-	FScriptDelegate OnPlayerCharacterDiedDelegate;
 	FScriptDelegate OnGamemodeLevelLoadedDelegate;
 
 
@@ -80,23 +78,8 @@ protected:
 	UFUNCTION()
 		virtual FString GetGameModeName();
 
-	UFUNCTION()
-		virtual void StartGame();
-
-	UFUNCTION()
-		virtual void StopGame();
-
-	UFUNCTION()
-		virtual void RestartGame();
-
-
 public:
 
 	UFUNCTION()
 		APawn* RespawnAsPawn(ABasePlayerController* PlayerController, TSubclassOf<APawn> PawnClass, FTransform SpawnTransform, bool AutoPossess = true, bool DestroyOldPawn = false);
-
-	UFUNCTION()
-		virtual void OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser, ADeadBodyBackpack* DeadBodyBackpack);
-
-
 };
