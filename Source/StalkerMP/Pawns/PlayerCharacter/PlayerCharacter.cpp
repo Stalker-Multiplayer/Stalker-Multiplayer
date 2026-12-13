@@ -2,6 +2,8 @@
 
 #include "PlayerCharacter.h"
 
+#include "PlayerFlashlight.h"
+#include "StalkerMP/StalkerMP.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/DataClasses/GlobalEnums.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
@@ -42,7 +44,6 @@
 #include "Kismet/GameplayStatics.h"
 #include "Animation/AnimBlueprint.h"
 #include "Net/UnrealNetwork.h"
-#include "UObject/ConstructorHelpers.h"
 
 
 FOnPlayerCharacterDiedDelegate APlayerCharacter::OnPlayerCharacterDiedDelegate = FOnPlayerCharacterDiedDelegate();
@@ -74,36 +75,8 @@ APlayerCharacter::APlayerCharacter()
 
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
 	Flashlight->SetupAttachment(PlayerCamera);
-	// Start in front of the head, which casts shadows even in first person.
-	Flashlight->SetRelativeLocation(FVector(20.f, 0.f, 4.f));
-	Flashlight->SetMobility(EComponentMobility::Movable);
-	Flashlight->bUseInverseSquaredFalloff = false;
-	Flashlight->LightFalloffExponent = 4.f;
-	Flashlight->IntensityUnits = ELightUnits::Unitless;
-	Flashlight->Intensity = 5.f;
-	Flashlight->LightColor = FColor(230, 240, 255);
-	Flashlight->AttenuationRadius = 2800.f;
-	Flashlight->InnerConeAngle = 8.f;
-	Flashlight->OuterConeAngle = 24.f;
-	Flashlight->CastShadows = true;
-	Flashlight->MaxDrawDistance = 10000.f;
-	Flashlight->MaxDistanceFadeRange = 2000.f;
-	Flashlight->SetVisibility(false);
-
 	FlashlightGlow = CreateDefaultSubobject<UMaterialBillboardComponent>(TEXT("FlashlightGlow"));
-	FlashlightGlow->SetupAttachment(Flashlight);
-	FlashlightGlow->SetRelativeLocation(FVector(-6.f, 0.f, 0.f));
-	FlashlightGlow->SetOwnerNoSee(true);
-	FlashlightGlow->SetVisibility(false);
-	if (!IsRunningDedicatedServer())
-	{
-		static ConstructorHelpers::FObjectFinder<UMaterialInterface> GlowMaterial(
-			TEXT("/Game/Levels/StalkerLevels/Materials/glow/glow_torch_r2_Mat.glow_torch_r2_Mat"));
-		if (GlowMaterial.Succeeded())
-		{
-			FlashlightGlow->AddElement(GlowMaterial.Object, nullptr, false, 12.f, 12.f, nullptr);
-		}
-	}
+	PlayerFlashlight::Configure(*Flashlight, *FlashlightGlow);
 
 	FirstPersonMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("FirstPersonMesh"));
 	FirstPersonMesh->SetOnlyOwnerSee(true);
@@ -268,10 +241,9 @@ void APlayerCharacter::Tick(float DeltaSeconds)
 	// GetBaseAimRotation reconstructs pitch from APawn::RemoteViewPitch on simulated proxies.
 	LookRotator = Controller ? GetControlRotation() : GetBaseAimRotation();
 
-	// Only the local player's camera is rotated by the camera manager.
-	if (bFlashlightOn && GetNetMode() != NM_DedicatedServer && !IsLocallyControlled())
+	if (bFlashlightOn)
 	{
-		Flashlight->SetWorldRotation(LookRotator);
+		PlayerFlashlight::UpdateRemoteRotation(*Flashlight, *this, LookRotator);
 	}
 
 	if (HasAuthority() || IsLocallyControlled())
@@ -979,22 +951,9 @@ void APlayerCharacter::SetFlashlightOn(bool bEnabled)
 
 void APlayerCharacter::OnRep_FlashlightOn()
 {
-	if (GetNetMode() == NM_DedicatedServer)
-	{
-		return;
-	}
-
-	const bool bVisible = bFlashlightOn && !IsDead;
-	if (bVisible && !IsLocallyControlled())
-	{
-		// Replication can enable the light before Tick has updated LookRotator.
-		Flashlight->SetWorldRotation(Controller ? GetControlRotation() : GetBaseAimRotation());
-	}
-	else
-	{
-		Flashlight->SetRelativeRotation(FRotator::ZeroRotator);
-	}
-	Flashlight->SetVisibility(bVisible, true);
+	UE_LOG(LogStalkerPlayer, Log, TEXT("Flashlight Character=%s On=%d Authority=%d Local=%d"),
+		*GetName(), bFlashlightOn, HasAuthority(), IsLocallyControlled());
+	PlayerFlashlight::SetVisible(*Flashlight, *this, bFlashlightOn && !IsDead);
 }
 
 
