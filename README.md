@@ -2,7 +2,7 @@
 
 ## Первый запуск
 
-1. Установи Unreal Engine 5.8.4 с поддержкой Win64, инструменты C++ x64 для Visual Studio, Windows SDK и Git LFS. Проверена сборка с Build Tools 2026, MSVC 14.52 и SDK 10.0.26100. Для игры нужны DX12 и Shader Model 6.
+1. Установи Unreal Engine 5.8.4 с поддержкой Win64, инструменты C++ x64 для Visual Studio, Windows SDK и Git LFS. Для сборки редактора выбери также отдельный компонент **.NET Framework 4.8.1 SDK** в Visual Studio Installer. Проверена сборка с Build Tools 2026, MSVC 14.52 и SDK 10.0.26100. Для игры нужны DX12 и Shader Model 6.
 2. Из корня проекта выполни `git lfs pull`. Карты Develop и Затон входят в основной репозиторий. Для запуска игры отдельный репозиторий Assets не нужен.
 3. Закрой Unreal Editor и запусти `BuildEditor.bat`. Он собирает `StalkerMPEditor Win64 Development`. Если движок не зарегистрирован, задай в PowerShell `$env:UE58_ROOT = 'D:\Games\UE_5.8'` и повтори `.\BuildEditor.bat`. Скрипты проверяют патч по `Engine/Build/Build.version`.
 4. Запусти `StartLocal.bat Develop`. При первом запуске движку потребуется время на компиляцию шейдеров.
