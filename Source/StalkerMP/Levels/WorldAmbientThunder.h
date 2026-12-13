@@ -29,13 +29,16 @@ class STALKERMP_API AWorldAmbientThunder : public ABaseWorldAmbientEffect
 public:
 	AWorldAmbientThunder();
 	virtual void BeginPlay() override;
-	virtual void Update(float NewWeatherLerp, float FadeTime);
+	virtual void Update(float NewWeatherLerp, float FadeTime) override;
 
 
 
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
+
+	FTimerHandle NextThunderTimerHandle;
+	bool bFlashActive = false;
 
 	UPROPERTY()
 		FTimerHandle ThunderTimerHandle;
@@ -89,6 +92,8 @@ protected:
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
 private:
+
+	void SetFlashActive(bool bActive);
 
 	UFUNCTION()
 		void SetupNextThunder();

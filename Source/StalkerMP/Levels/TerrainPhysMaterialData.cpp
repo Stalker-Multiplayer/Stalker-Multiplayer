@@ -4,10 +4,10 @@
 #include "TerrainPhysMaterialData.h"
 
 #include "Components/SphereComponent.h"
-#include "Kismet/KismetRenderingLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/TextureRenderTarget2D.h"
-#include "Engine/Canvas.h"
+#include "TextureResource.h"
+#include "UnrealClient.h"
 
 // Sets default values
 ATerrainPhysMaterialData::ATerrainPhysMaterialData()
@@ -28,96 +28,61 @@ ATerrainPhysMaterialData::ATerrainPhysMaterialData()
 #endif
 }
 
-// For some reason this doesn't work in C++, but works in Blueprint
-
-/*void ATerrainPhysMaterialData::Tick(float DeltaTime)
+void ATerrainPhysMaterialData::SetTerrainMaskRenderTarget(UTextureRenderTarget2D* TheTerrainMaskRenderTarget)
 {
-	Super::Tick(DeltaTime);
-
-	if (!HasAuthority() && !TerrainMaskRenderTarget)
-	{
-		TerrainMaskRenderTarget = UKismetRenderingLibrary::CreateRenderTarget2D(GetWorld(), TerrainMask->GetSizeX(), TerrainMask->GetSizeY());
-		UCanvas* Canvas;
-		FVector2D Size;
-		FDrawToRenderTargetContext Context;
-		UKismetRenderingLibrary::BeginDrawCanvasToRenderTarget(GetWorld(), TerrainMaskRenderTarget, Canvas, Size, Context);
-		Canvas->K2_DrawTexture(TerrainMask, FVector2D(), Size, FVector2D(), FVector2D::UnitVector, FLinearColor::White, EBlendMode::BLEND_Opaque);
-		UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(GetWorld(), Context);
-		//UKismetRenderingLibrary::ReadRenderTargetUV(GetWorld(), TerrainMaskRenderTarget, 0, 0);
-	}
-
-	SetActorTickEnabled(false);
-}*/
+	TerrainMaskRenderTarget = TheTerrainMaskRenderTarget;
+	CachedMaskPixels.Empty();
+	CachedMaskWidth = 0;
+	CachedMaskHeight = 0;
+}
 
 TEnumAsByte<EPhysicalSurface> ATerrainPhysMaterialData::GetSurfaceAt(FHitResult HitResult)
 {
 	FVector2D UV;
-	UGameplayStatics::FindCollisionUV(HitResult, 0, UV);
-
-	if (TerrainMaskRenderTarget)
-	{
-		FColor PixelColor = UKismetRenderingLibrary::ReadRenderTargetUV(GetWorld(), TerrainMaskRenderTarget, UV.X, UV.Y);
-
-		if (PixelColor.R > PixelColor.G)
-		{
-			if (PixelColor.R > PixelColor.B)
-			{
-				if (PixelColor.R > PixelColor.A)
-				{
-					return PhysSurface_Red;
-				}
-				else
-				{
-					return PhysSurface_Alpha;
-				}
-			}
-			else
-			{
-				if (PixelColor.B > PixelColor.A)
-				{
-					return PhysSurface_Blue;
-				}
-				else
-				{
-					return PhysSurface_Alpha;
-				}
-			}
-		}
-		else
-		{
-			if (PixelColor.G > PixelColor.B)
-			{
-				if (PixelColor.G > PixelColor.A)
-				{
-					if (HitResult.Location.Z >= GreenThreshold)
-					{
-						return PhysSurface_GreenPositive;
-					}
-					else
-					{
-						return PhysSurface_GreenNegative;
-					}
-				}
-				else
-				{
-					return PhysSurface_Alpha;
-				}
-			}
-			else
-			{
-				if (PixelColor.B > PixelColor.A)
-				{
-					return PhysSurface_Blue;
-				}
-				else
-				{
-					return PhysSurface_Alpha;
-				}
-			}
-		}
-	}
-	else
+	if (!IsValid(TerrainMaskRenderTarget) || GetNetMode() == NM_DedicatedServer
+		|| !UGameplayStatics::FindCollisionUV(HitResult, 0, UV) || UV.ContainsNaN())
 	{
 		return EPhysicalSurface::SurfaceType_Default;
 	}
+
+	// Blueprint draws a static mask. Read it once per target, even if readback fails.
+	if (CachedMaskWidth == 0)
+	{
+		FTextureRenderTargetResource* Resource = TerrainMaskRenderTarget->GameThread_GetRenderTargetResource();
+		if (!Resource || TerrainMaskRenderTarget->SizeX <= 0 || TerrainMaskRenderTarget->SizeY <= 0)
+		{
+			return EPhysicalSurface::SurfaceType_Default;
+		}
+
+		CachedMaskWidth = TerrainMaskRenderTarget->SizeX;
+		CachedMaskHeight = TerrainMaskRenderTarget->SizeY;
+		if (!Resource->ReadPixels(CachedMaskPixels)
+			|| CachedMaskPixels.Num() != static_cast<int64>(CachedMaskWidth) * CachedMaskHeight)
+		{
+			CachedMaskPixels.Empty();
+		}
+	}
+	if (CachedMaskPixels.Num() == 0)
+	{
+		return EPhysicalSurface::SurfaceType_Default;
+	}
+
+	const int32 X = FMath::Clamp(FMath::FloorToInt(FMath::Clamp(UV.X, 0.0f, 1.0f) * CachedMaskWidth), 0, CachedMaskWidth - 1);
+	const int32 Y = FMath::Clamp(FMath::FloorToInt(FMath::Clamp(UV.Y, 0.0f, 1.0f) * CachedMaskHeight), 0, CachedMaskHeight - 1);
+	const FColor& Pixel = CachedMaskPixels[Y * CachedMaskWidth + X];
+
+	// Preserve the original tie order, alpha before blue, green and red.
+	if (Pixel.A >= Pixel.B && Pixel.A >= Pixel.G && Pixel.A >= Pixel.R)
+	{
+		return PhysSurface_Alpha;
+	}
+	if (Pixel.B >= Pixel.G && Pixel.B >= Pixel.R)
+	{
+		return PhysSurface_Blue;
+	}
+	if (Pixel.G >= Pixel.R)
+	{
+		return HitResult.Location.Z >= GreenThreshold ? PhysSurface_GreenPositive : PhysSurface_GreenNegative;
+	}
+	return PhysSurface_Red;
 }

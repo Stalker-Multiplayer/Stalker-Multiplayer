@@ -7,7 +7,8 @@
 
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
-#include "Engine/Public/TimerManager.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "EngineUtils.h"
 
@@ -33,6 +34,7 @@ AWorldAmbientThunder::AWorldAmbientThunder()
 	LightComponent->SetMobility(EComponentMobility::Movable);
 	LightComponent->bEnableLightShaftBloom = true;
 	LightComponent->Intensity = 0;
+	LightComponent->SetVisibility(false);
 	LightComponent->BloomScale = 0.025;
 	LightComponent->BloomMaxBrightness = 10;
 	LightComponent->bUseRayTracedDistanceFieldShadows = true;
@@ -43,6 +45,7 @@ AWorldAmbientThunder::AWorldAmbientThunder()
 void AWorldAmbientThunder::BeginPlay()
 {
 	Super::BeginPlay();
+	SetFlashActive(false);
 
 	for (TActorIterator<AWeatherActor> ActorItr(GetWorld()); ActorItr; ++ActorItr)
 	{
@@ -53,33 +56,38 @@ void AWorldAmbientThunder::BeginPlay()
 
 void AWorldAmbientThunder::Update(float NewWeatherLerp, float FadeTime)
 {
-	if (NewWeatherLerp > 0.5)
+	FTimerManager& Timers = GetWorld()->GetTimerManager();
+	if (NewWeatherLerp <= 0.5f || !IsValid(WeatherActor))
 	{
-		if (!GetWorld()->GetTimerManager().IsTimerActive(ThunderTimerHandle))
-		{
-			SetupNextThunder();
-		}
+		Timers.ClearTimer(NextThunderTimerHandle);
+		Timers.ClearTimer(ThunderTimerHandle);
+		SetFlashActive(false);
 	}
-	else
+	else if (HasAuthority() && !Timers.IsTimerActive(NextThunderTimerHandle))
 	{
-		GetWorld()->GetTimerManager().ClearAllTimersForObject(this);
+		SetupNextThunder();
 	}
 }
 
 void AWorldAmbientThunder::SetupNextThunder()
 {
 	int ThunderDelay = UKismetMathLibrary::RandomInteger(MaxThunderDelay - MinThunderDelay) + MinThunderDelay;
-	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::ShowThunder, ThunderDelay, false);
+	GetWorld()->GetTimerManager().SetTimer(NextThunderTimerHandle, this, &AWorldAmbientThunder::ShowThunder, ThunderDelay, false);
 }
 
 void AWorldAmbientThunder::ShowThunder()
 {
+	if (!IsValid(WeatherActor))
+	{
+		return;
+	}
+
 	FRotator LightRotator = FRotator(
 		UKismetMathLibrary::RandomInteger(MaxThunderRotation.Pitch - MinThunderRotation.Pitch) + MinThunderRotation.Pitch,
 		UKismetMathLibrary::RandomInteger(MaxThunderRotation.Yaw - MinThunderRotation.Yaw) + MinThunderRotation.Yaw,
 		UKismetMathLibrary::RandomInteger(MaxThunderRotation.Roll - MinThunderRotation.Roll) + MinThunderRotation.Roll
 	);
-	int ThunderSound = UKismetMathLibrary::RandomInteger(ThunderSounds.Num());
+	const int ThunderSound = ThunderSounds.Num() > 0 ? FMath::RandHelper(ThunderSounds.Num()) : INDEX_NONE;
 	SoundDelay = UKismetMathLibrary::RandomFloatInRange(MinSoundDelay, MaxSoundDelay);
 
 	Multicast_ShowThunder(LightRotator, ThunderSound, SoundDelay);
@@ -88,43 +96,75 @@ void AWorldAmbientThunder::ShowThunder()
 
 void AWorldAmbientThunder::Multicast_ShowThunder_Implementation(FRotator LightRotator, int ThunderSoundIndex, float NewSoundDelay)
 {
+	if (GetNetMode() == NM_DedicatedServer || !IsValid(WeatherActor))
+	{
+		return;
+	}
+
+	SetFlashActive(false);
 	LightComponent->SetWorldRotation(LightRotator);
-	AudioComponent->SetSound(ThunderSounds[ThunderSoundIndex]);
+	AudioComponent->SetSound(ThunderSounds.IsValidIndex(ThunderSoundIndex) ? ThunderSounds[ThunderSoundIndex] : nullptr);
 	SoundDelay = NewSoundDelay;
 	ShowThunderLight1();
 }
 
+void AWorldAmbientThunder::SetFlashActive(bool bActive)
+{
+	if (bActive && IsValid(WeatherActor))
+	{
+		LastFogMaxOpacity = WeatherActor->GetFogMaxOpacity();
+		WeatherActor->SetFogMaxOpacity(0.9f);
+		LightComponent->SetIntensity(10);
+		LightComponent->SetVisibility(true);
+		bFlashActive = true;
+	}
+	else
+	{
+		LightComponent->SetIntensity(0);
+		LightComponent->SetVisibility(false);
+		if (bFlashActive && IsValid(WeatherActor))
+		{
+			WeatherActor->SetFogMaxOpacity(LastFogMaxOpacity);
+		}
+		bFlashActive = false;
+	}
+}
+
 void AWorldAmbientThunder::ShowThunderLight1()
 {
-	LastFogMaxOpacity = WeatherActor->GetFogMaxOpacity();
-	LightComponent->SetIntensity(10);
-	WeatherActor->SetFogMaxOpacity(0.9f);
-	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::HideThunderLight1, 0.05, false);
+	SetFlashActive(true);
+	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::HideThunderLight1, 0.05f, false);
 }
 
 void AWorldAmbientThunder::HideThunderLight1()
 {
-	LightComponent->SetIntensity(0);
-	WeatherActor->SetFogMaxOpacity(LastFogMaxOpacity);
-	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::ShowThunderLight2, 0.05, false);
+	SetFlashActive(false);
+	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::ShowThunderLight2, 0.05f, false);
 }
 
 void AWorldAmbientThunder::ShowThunderLight2()
 {
-	LastFogMaxOpacity = WeatherActor->GetFogMaxOpacity();
-	LightComponent->SetIntensity(10);
-	WeatherActor->SetFogMaxOpacity(0.9f);
-	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::HideThunderLight2, 0.05, false);
+	SetFlashActive(true);
+	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::HideThunderLight2, 0.05f, false);
 }
 
 void AWorldAmbientThunder::HideThunderLight2()
 {
-	LightComponent->SetIntensity(0);
-	WeatherActor->SetFogMaxOpacity(LastFogMaxOpacity);
-	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::PlayThunderSound, SoundDelay, false, SoundDelay);
+	SetFlashActive(false);
+	if (SoundDelay > 0)
+	{
+		GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::PlayThunderSound, SoundDelay, false);
+	}
+	else
+	{
+		PlayThunderSound();
+	}
 }
 
 void AWorldAmbientThunder::PlayThunderSound()
 {
-	AudioComponent->Play();
+	if (AudioComponent->Sound)
+	{
+		AudioComponent->Play();
+	}
 }

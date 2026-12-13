@@ -160,16 +160,31 @@ void AWeatherActor::BeginPlay()
 	onTimeChangeCallback.BindUFunction(this, FName{ TEXT("ApplyCurrentWeatherTimeline") });
 	ChangingWeatherTimeline->AddInterpFloat(ChangingTimeCurve, onTimeChangeCallback);
 
-	FString AllowedWeathersConfig = GetGameInstance<UStalkerMPGameInstance>()
-		->GetStringSettingValue(ESettingsType::Server, ALLOWED_WEATHERS_SETTING_KEY, DEFAULT_ALLOWED_WEATHERS);
-	AllowedWeathersConfig.ParseIntoArray(AllowedWeathers, TEXT(","), true);
-	CurrentWeatherType = AllowedWeathers[UKismetMathLibrary::RandomInteger(AllowedWeathers.Num())];
-	NextWeatherType = AllowedWeathers[UKismetMathLibrary::RandomInteger(AllowedWeathers.Num())];
-
-	if (HasAuthority())
+	if (GetNetMode() == NM_DedicatedServer)
 	{
 		RainParticleSystem->Deactivate();
 		RainDepthCaptureComponent2D->Deactivate();
+	}
+
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	const FString Config = Settings ? Settings->GetStringSettingValue(ESettingsType::Server, ALLOWED_WEATHERS_SETTING_KEY, DEFAULT_ALLOWED_WEATHERS) : DEFAULT_ALLOWED_WEATHERS;
+	TArray<FString> ConfiguredWeathers;
+	Config.ParseIntoArray(ConfiguredWeathers, TEXT(","), true);
+	SetAllowedWeathers(ConfiguredWeathers);
+	if (AllowedWeathers.Num() == 0)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s has no usable weather data"), *GetName());
+		return;
+	}
+
+	if (HasAuthority())
+	{
+		CurrentWeatherType = AllowedWeathers[FMath::RandHelper(AllowedWeathers.Num())];
+		const FNormalWeatherTypeData* InitialWeather = Weathers.Find(CurrentWeatherType);
+		if (!InitialWeather)
+		{
+			return;
+		}
 
 		TimelinePositionReplicated = true;
 		TimelineLengthReplicated = true;
@@ -177,7 +192,7 @@ void AWeatherActor::BeginPlay()
 		CurrentWeatherDatasReplicated = true;
 		CurrentWeatherTypesReplicated = true;
 
-		CurrentWeatherDatas = Weathers[CurrentWeatherType].Hours;
+		CurrentWeatherDatas = InitialWeather->Hours;
 		for (int i = 0; i < CurrentWeatherDatas.Num(); i++)
 		{
 			CurrentWeatherTypes.Add(CurrentWeatherType);
@@ -196,7 +211,36 @@ void AWeatherActor::BeginPlay()
 	}
 
 	AWorldAmbientEffectManager* WorldAmbientEffectManager = GetWorld()->SpawnActor<AWorldAmbientEffectManager>(AWorldAmbientEffectManager::StaticClass(), FActorSpawnParameters());
-	WorldAmbientEffectManager->SetWeatherActor(this);
+	if (WorldAmbientEffectManager)
+	{
+		WorldAmbientEffectManager->SetWeatherActor(this);
+	}
+}
+
+void AWeatherActor::SetAllowedWeathers(const TArray<FString> &TheAllowedWeathers)
+{
+	auto IsUnavailable = [this](const FString& Type)
+	{
+		const FNormalWeatherTypeData* Data = Weathers.Find(Type);
+		return !Data || Data->Hours.Num() == 0;
+	};
+
+	AllowedWeathers = TheAllowedWeathers;
+	for (FString& Type : AllowedWeathers)
+	{
+		Type.TrimStartAndEndInline();
+	}
+	AllowedWeathers.RemoveAll(IsUnavailable);
+	if (AllowedWeathers.Num() == 0)
+	{
+		DEFAULT_ALLOWED_WEATHERS.ParseIntoArray(AllowedWeathers, TEXT(","), true);
+		AllowedWeathers.RemoveAll(IsUnavailable);
+	}
+	if (AllowedWeathers.Num() == 0)
+	{
+		Weathers.GetKeys(AllowedWeathers);
+		AllowedWeathers.RemoveAll(IsUnavailable);
+	}
 }
 
 void AWeatherActor::Tick(float DeltaSeconds)
@@ -247,7 +291,7 @@ bool AWeatherActor::IsEverythingReplicated()
 
 void AWeatherActor::OnEverythingReplicated()
 {
-	if (IsEverythingReplicated())
+	if (IsEverythingReplicated() && CurrentWeatherDatas.Num() >= 2 && CurrentWeatherTypes.Num() == CurrentWeatherDatas.Num())
 	{
 		CurrentWeather = CurrentWeatherDatas[0];
 		CurrentWeatherType = CurrentWeatherTypes[0];
@@ -314,16 +358,20 @@ void AWeatherActor::ApplyCurrentWeatherTimeline(float Val)
 
 	CurrentTime = Val;
 
-	if (!HasAuthority())
+	if (GetNetMode() != NM_DedicatedServer)
 	{
 		Update(Val, CurrentWeather, NextWeather);
+	}
+	else
+	{
+		// Replicated ambient effects need the blend even without rendering.
+		WeatherLerpValue = CalculateWeatherLerpF(CurrentWeather.StartTime, NextWeather.StartTime, Val);
 	}
 }
 
 void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeatherTimeOfDayData NextWeatherData)
 {
 	FWeatherTimeOfDayData LerpedWeather = LerpWeatherF(WeatherData, NextWeatherData, Time);
-	WeatherLerpValue = CalculateWeatherLerpF(WeatherData.StartTime, NextWeatherData.StartTime, Time);
 
 	/*if (!HasAuthority())
 		if (WeatherLerpValue < 0 || WeatherLerpValue > 1)
@@ -400,6 +448,11 @@ void AWeatherActor::AddTime(FTimecode Time, int SecondsForChange)
 
 void AWeatherActor::SetTimeOfDay(FTimecode FinalTime, int SecondsForChange, bool ForceNextDay)
 {
+	if (AllowedWeathers.Num() == 0)
+	{
+		return;
+	}
+
 	FString LastWeatherType = NextWeatherType;
 	for (int i = 1; i < CurrentWeatherTypes.Num(); i++)
 	{
@@ -429,6 +482,11 @@ void AWeatherActor::SetTimeOfDay(FTimecode FinalTime, int SecondsForChange, bool
 
 void AWeatherActor::Multicast_GenerateWeather_Implementation(FGenerateWeatherData GenerateWeatherData)
 {
+	if (GenerateWeatherData.AllowedWeathers.Num() == 0)
+	{
+		return;
+	}
+
 	if (!IsEverythingReplicated())
 	{
 		MissedGenerateWeatherRequest = GenerateWeatherData;
@@ -515,7 +573,10 @@ void AWeatherActor::Multicast_GenerateWeather_Implementation(FGenerateWeatherDat
 		CurrentWeatherDatas.Add(NextWeather);
 		CurrentWeatherTypes.Add(NextWeatherType);
 
-		while (WillBeNextDay || USMPFunctions::TimecodeToSeconds(CurrentWeather.StartTime) <= FinalTimeInSeconds)
+		constexpr int MaxWeatherSteps = 256;
+		int WeatherSteps = 0;
+		while (WeatherSteps++ < MaxWeatherSteps
+			&& (WillBeNextDay || USMPFunctions::TimecodeToSeconds(CurrentWeather.StartTime) <= FinalTimeInSeconds))
 		{
 			NextWeatherType = CalculateNextWeatherType(RandomStream, GenerateWeatherData.AllowedWeathers);
 
@@ -527,7 +588,7 @@ void AWeatherActor::Multicast_GenerateWeather_Implementation(FGenerateWeatherDat
 			{
 				WillBeNextDay = false;
 
-				if (USMPFunctions::TimecodeToSeconds(CurrentWeather.StartTime) < FinalTimeInSeconds)
+				if (USMPFunctions::TimecodeToSeconds(CurrentWeather.StartTime) <= FinalTimeInSeconds)
 				{
 					break;
 				}
@@ -568,9 +629,19 @@ void AWeatherActor::OverrideWeatherNormal(const TArray<FString> &BetweenWeatherT
 
 void AWeatherActor::Multicast_OverrideWeatherNormal_Implementation(FOverrideWeatherNormalData OverrideWeatherNormalData)
 {
+	if (OverrideWeatherNormalData.BetweenTimes.Num() != OverrideWeatherNormalData.BetweenWeatherTypes.Num())
+	{
+		return;
+	}
+
 	TArray<FWeatherTimeOfDayData> BetweenWeathers;
 	for (int i = 0; i < OverrideWeatherNormalData.BetweenTimes.Num(); i++)
 	{
+		const FNormalWeatherTypeData* Data = Weathers.Find(OverrideWeatherNormalData.BetweenWeatherTypes[i]);
+		if (!Data || Data->Hours.Num() == 0)
+		{
+			return;
+		}
 		FWeatherTimeOfDayData WeatherData = FindWeatherData(OverrideWeatherNormalData.BetweenTimes[i], OverrideWeatherNormalData.BetweenWeatherTypes[i]);
 		WeatherData.StartTime = OverrideWeatherNormalData.BetweenTimes[i];
 		BetweenWeathers.Add(WeatherData);
@@ -597,9 +668,18 @@ void AWeatherActor::Multicast_OverrideWeatherSpecial_Implementation(FOverrideWea
 	int StartFullTimeSeconds = USMPFunctions::TimecodeToSeconds(OverrideWeatherSpecialData.StartFullTime);
 	int EndFullTimeSeconds = USMPFunctions::TimecodeToSeconds(OverrideWeatherSpecialData.EndFullTime);
 
-	TArray<FWeatherTimeOfDayData> WeathersToInsert = SpecialWeathers[OverrideWeatherSpecialData.WeatherType].Hours;
+	FSpecialWeatherTypeData* Special = SpecialWeathers.Find(OverrideWeatherSpecialData.WeatherType);
+	if (!Special || Special->Hours.Num() == 0)
+	{
+		return;
+	}
+	TArray<FWeatherTimeOfDayData> WeathersToInsert = Special->Hours;
 
 	int WeathersToInsertTimespan = USMPFunctions::TimecodeToSeconds(WeathersToInsert[WeathersToInsert.Num() - 1].StartTime);
+	if (WeathersToInsertTimespan <= 0)
+	{
+		return;
+	}
 	int OverrideTimeDiff = EndFullTimeSeconds - StartFullTimeSeconds;
 	if (OverrideTimeDiff < 0)
 	{
@@ -619,11 +699,17 @@ void AWeatherActor::Multicast_OverrideWeatherSpecial_Implementation(FOverrideWea
 		WeathersToInsert[i].StartTime = USMPFunctions::SecondsToTimecode(WeatherSeconds);
 	}
 
-	DoOverrideWeather(OverrideWeatherSpecialData.Seed, WeathersToInsert, SpecialWeathers[OverrideWeatherSpecialData.WeatherType].WeatherTypes, OverrideWeatherSpecialData.StartTime, OverrideWeatherSpecialData.EndTime, false);
+	DoOverrideWeather(OverrideWeatherSpecialData.Seed, WeathersToInsert, Special->WeatherTypes, OverrideWeatherSpecialData.StartTime, OverrideWeatherSpecialData.EndTime, false);
 }
 
 void AWeatherActor::DoOverrideWeather(int Seed, TArray<FWeatherTimeOfDayData> &WeathersToInsert, TArray<FString> &WeatherTypesToInsert, FTimecode StartTime, FTimecode EndTime, bool KeepSunMovement)
 {
+	if (AllowedWeathers.Num() == 0 || CurrentWeatherDatas.Num() < 2 || CurrentWeatherDatas.Num() != CurrentWeatherTypes.Num()
+		|| WeathersToInsert.Num() == 0 || WeathersToInsert.Num() != WeatherTypesToInsert.Num())
+	{
+		return;
+	}
+
 	FRandomStream RandomStream = FRandomStream(Seed);
 
 	ValidateAndFixTimecode(StartTime);

@@ -20,7 +20,6 @@ class STALKERMP_API ATerrainPhysMaterialData : public AActor
 
 public:	
 	ATerrainPhysMaterialData();
-	//virtual void Tick(float DeltaTime) override;
 
 
 
@@ -30,6 +29,10 @@ private:
 
 	UPROPERTY()
 		UTextureRenderTarget2D* TerrainMaskRenderTarget;
+
+	TArray<FColor> CachedMaskPixels;
+	int32 CachedMaskWidth = 0;
+	int32 CachedMaskHeight = 0;
 
 
 protected:
@@ -66,7 +69,7 @@ protected:
 protected:
 
 	UFUNCTION(BlueprintCallable)
-		void SetTerrainMaskRenderTarget(UTextureRenderTarget2D* TheTerrainMaskRenderTarget) { TerrainMaskRenderTarget = TheTerrainMaskRenderTarget; }
+		void SetTerrainMaskRenderTarget(UTextureRenderTarget2D* TheTerrainMaskRenderTarget);
 
 
 public:

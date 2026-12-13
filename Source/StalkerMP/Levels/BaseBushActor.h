@@ -6,7 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "BaseBushActor.generated.h"
 
-class UInstancedStaticMeshComponent;
+class UStaticMeshComponent;
 class USoundBase;
 
 USTRUCT()
@@ -49,6 +49,8 @@ private:
 	UPROPERTY()
 		TMap<AActor*, FBushArrayWrapper> Map_TouchedBushes;
 
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> BoundMeshes;
+
 	UPROPERTY()
 		FTimerHandle PlaySoundsTimerHandle;
 
@@ -74,6 +76,8 @@ protected:
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
 private:
+
+	void BindMesh(UStaticMeshComponent* Mesh);
 
 	UFUNCTION()
 		void PlaySounds();

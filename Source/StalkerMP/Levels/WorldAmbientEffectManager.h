@@ -19,7 +19,7 @@ struct FAmbientEffectsArray
 public:
 
 	UPROPERTY()
-		TArray<ABaseWorldAmbientEffect*> Effects;
+		TSet<ABaseWorldAmbientEffect*> Effects;
 
 };
 
@@ -51,7 +51,7 @@ private:
 		TMap<FString, FAmbientEffectsArray> EffectsMap;
 
 	UPROPERTY()
-		TArray<FString> WeatherTypes;
+		TArray<ABaseWorldAmbientEffect*> RegisteredEffects;
 
 
 

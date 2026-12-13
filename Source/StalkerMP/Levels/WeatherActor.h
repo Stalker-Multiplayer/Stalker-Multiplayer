@@ -479,7 +479,7 @@ public:
 		TArray<FString> GetSpecialWeathersTypes();
 
 	UFUNCTION()
-		void SetAllowedWeathers(const TArray<FString> &TheAllowedWeathers) { AllowedWeathers = TheAllowedWeathers; };
+		void SetAllowedWeathers(const TArray<FString> &TheAllowedWeathers);
 
 	UFUNCTION()
 		void AddTime(FTimecode Time, int SecondsForChange);

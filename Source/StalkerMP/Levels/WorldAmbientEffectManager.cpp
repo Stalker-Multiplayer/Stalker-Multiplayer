@@ -21,93 +21,59 @@ void AWorldAmbientEffectManager::BeginPlay()
 {
 	Super::BeginPlay();
 
+	const ENetMode NetMode = GetNetMode();
 	for (TActorIterator<ABaseWorldAmbientEffect> ActorItr(GetWorld()); ActorItr; ++ActorItr)
 	{
-		ABaseWorldAmbientEffect* WorldAmbientEffect = *ActorItr;
-
-		// Only add server effects to server manager and client effects to client manager
-		if ((GetNetMode() < ENetMode::NM_Client) == WorldAmbientEffect->GetIsReplicated())
+		ABaseWorldAmbientEffect* Effect = *ActorItr;
+		if ((NetMode == NM_DedicatedServer && !Effect->GetIsReplicated())
+			|| (NetMode == NM_Client && Effect->GetIsReplicated()))
 		{
-			for (FString WeatherType : WorldAmbientEffect->RequiredWeathers)
-			{
-				if (!EffectsMap.Contains(WeatherType))
-				{
-					EffectsMap.Add(WeatherType, FAmbientEffectsArray());
-				}
+			continue;
+		}
 
-				EffectsMap[WeatherType].Effects.Add(WorldAmbientEffect);
-			}
+		RegisteredEffects.Add(Effect);
+		for (const FString& WeatherType : Effect->RequiredWeathers)
+		{
+			EffectsMap.FindOrAdd(WeatherType).Effects.Add(Effect);
 		}
 	}
-
-	EffectsMap.GetKeys(WeatherTypes);
 }
 
-// TODO Optimize this. Find a better way than using .contains()
 void AWorldAmbientEffectManager::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	FString CurrentWeatherType = WeatherActor->GetCurrentWeatherType();
-	FString NextWeatherType = WeatherActor->GetNextWeatherType();
-	int CurrentTime = WeatherActor->GetCurrentTime();
-	for (FString WeatherType : WeatherTypes)
+	if (!IsValid(WeatherActor))
 	{
-		for (ABaseWorldAmbientEffect* WorldAmbientEffect : EffectsMap[WeatherType].Effects)
-		{
-			if (!WorldAmbientEffect->RequiredWeathers.Contains(CurrentWeatherType)
-				&& !WorldAmbientEffect->RequiredWeathers.Contains(NextWeatherType))
-			{
-				WorldAmbientEffect->Update(0, WorldAmbientEffect->DefaultFadeTime);
-			}
-		}
+		return;
 	}
 
-	if (EffectsMap.Contains(CurrentWeatherType))
-	{
-		for (ABaseWorldAmbientEffect* WorldAmbientEffect : EffectsMap[CurrentWeatherType].Effects)
-		{
-			if (CurrentTime >= WorldAmbientEffect->StartTimeInt && CurrentTime <= WorldAmbientEffect->EndTimeInt)
-			{
-				if (WorldAmbientEffect->AffectedByWeatherLerp)
-				{
-					if (EffectsMap.Contains(NextWeatherType) && EffectsMap[NextWeatherType].Effects.Contains(WorldAmbientEffect))
-					{
-						WorldAmbientEffect->Update(1, WorldAmbientEffect->DefaultFadeTime);
-					}
-					else
-					{
-						WorldAmbientEffect->Update(1 - WeatherActor->GetWeatherLerpValue(), GetActorTickInterval());
-					}
-				}
-				else
-				{
-					WorldAmbientEffect->Update(1, WorldAmbientEffect->DefaultFadeTime);
-				}
-			}
-			else
-			{
-				WorldAmbientEffect->Update(0, WorldAmbientEffect->DefaultFadeTime);
-			}
-		}
-	}
+	const FAmbientEffectsArray* Current = EffectsMap.Find(WeatherActor->GetCurrentWeatherType());
+	const FAmbientEffectsArray* Next = EffectsMap.Find(WeatherActor->GetNextWeatherType());
+	const int CurrentTime = WeatherActor->GetCurrentTime();
+	const float Lerp = WeatherActor->GetWeatherLerpValue();
 
-	if (EffectsMap.Contains(NextWeatherType))
+	for (ABaseWorldAmbientEffect* Effect : RegisteredEffects)
 	{
-		for (ABaseWorldAmbientEffect* WorldAmbientEffect : EffectsMap[NextWeatherType].Effects)
+		if (!IsValid(Effect))
 		{
-			if (CurrentTime >= WorldAmbientEffect->StartTimeInt && CurrentTime <= WorldAmbientEffect->EndTimeInt &&
-				(!EffectsMap.Contains(CurrentWeatherType) || !EffectsMap[CurrentWeatherType].Effects.Contains(WorldAmbientEffect)))
-			{
-				if (WorldAmbientEffect->AffectedByWeatherLerp)
-				{
-					WorldAmbientEffect->Update(WeatherActor->GetWeatherLerpValue(), GetActorTickInterval());
-				}
-				else
-				{
-					WorldAmbientEffect->Update(1, WorldAmbientEffect->DefaultFadeTime);
-				}
-			}
+			continue;
+		}
+
+		const bool bCurrent = Current && Current->Effects.Contains(Effect);
+		const bool bNext = Next && Next->Effects.Contains(Effect);
+		const bool bInTime = CurrentTime >= Effect->StartTimeInt && CurrentTime <= Effect->EndTimeInt;
+		if ((!bCurrent && !bNext) || !bInTime)
+		{
+			Effect->Update(0, Effect->DefaultFadeTime);
+		}
+		else if ((bCurrent && bNext) || !Effect->AffectedByWeatherLerp)
+		{
+			Effect->Update(1, Effect->DefaultFadeTime);
+		}
+		else
+		{
+			Effect->Update(bCurrent ? 1.0f - Lerp : Lerp, GetActorTickInterval());
 		}
 	}
 }

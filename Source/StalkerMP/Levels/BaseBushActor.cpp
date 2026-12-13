@@ -3,10 +3,10 @@
 
 #include "BaseBushActor.h"
 
-#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
-#include "Kismet/KismetMathLibrary.h"
-#include "Engine/Public/TimerManager.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "Engine/StaticMeshActor.h"
 
 // Sets default values
@@ -22,36 +22,30 @@ void ABaseBushActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (!HasAuthority() && BushTouchSound)
+	if (GetNetMode() != NM_DedicatedServer && BushTouchSound)
 	{
 		for (UActorComponent* Child : GetComponents())
 		{
-			if (UStaticMeshComponent* StaticMesh = dynamic_cast<UStaticMeshComponent*>(Child)) {
-				StaticMesh->OnComponentBeginOverlap.AddDynamic(this, &ABaseBushActor::OnBeginOverlap);
-				StaticMesh->OnComponentEndOverlap.AddDynamic(this, &ABaseBushActor::OnEndOverlap);
-			}
-			else if (UInstancedStaticMeshComponent* InstancedMesh = dynamic_cast<UInstancedStaticMeshComponent*>(Child)) {
-				InstancedMesh->OnComponentBeginOverlap.AddDynamic(this, &ABaseBushActor::OnBeginOverlap);
-				InstancedMesh->OnComponentEndOverlap.AddDynamic(this, &ABaseBushActor::OnEndOverlap);
-			}
+			BindMesh(Cast<UStaticMeshComponent>(Child));
 		}
 
 		for (AActor* LevelActor : LevelActors)
 		{
-			if (AStaticMeshActor* StaticMesh = dynamic_cast<AStaticMeshActor*>(LevelActor)) {
-				StaticMesh->GetStaticMeshComponent()->OnComponentBeginOverlap.AddDynamic(this, &ABaseBushActor::OnBeginOverlap);
-				StaticMesh->GetStaticMeshComponent()->OnComponentEndOverlap.AddDynamic(this, &ABaseBushActor::OnEndOverlap);
+			if (!IsValid(LevelActor) || !IsValid(LevelActor->GetRootComponent()))
+			{
+				continue;
+			}
+			if (AStaticMeshActor* MeshActor = Cast<AStaticMeshActor>(LevelActor))
+			{
+				BindMesh(MeshActor->GetStaticMeshComponent());
 			}
 			else
 			{
 				TArray<USceneComponent*> ChildComponents;
 				LevelActor->GetRootComponent()->GetChildrenComponents(true, ChildComponents);
-				for (USceneComponent* ChildComponent : ChildComponents)
+				for (USceneComponent* Child : ChildComponents)
 				{
-					if (UStaticMeshComponent* ChildStaticMesh = dynamic_cast<UStaticMeshComponent*>(ChildComponent)) {
-						ChildStaticMesh->OnComponentBeginOverlap.AddDynamic(this, &ABaseBushActor::OnBeginOverlap);
-						ChildStaticMesh->OnComponentEndOverlap.AddDynamic(this, &ABaseBushActor::OnEndOverlap);
-					}
+					BindMesh(Cast<UStaticMeshComponent>(Child));
 				}
 			}
 		}
@@ -60,72 +54,72 @@ void ABaseBushActor::BeginPlay()
 	}
 }
 
+void ABaseBushActor::BindMesh(UStaticMeshComponent* Mesh)
+{
+	if (IsValid(Mesh))
+	{
+		Mesh->OnComponentBeginOverlap.AddUniqueDynamic(this, &ABaseBushActor::OnBeginOverlap);
+		Mesh->OnComponentEndOverlap.AddUniqueDynamic(this, &ABaseBushActor::OnEndOverlap);
+		BoundMeshes.Add(Mesh);
+	}
+}
+
 void ABaseBushActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	Super::EndPlay(EndPlayReason);
-
-	if (!HasAuthority())
+	if (GetNetMode() != NM_DedicatedServer)
 	{
-		GetWorld()->GetTimerManager().ClearAllTimersForObject(this);
+		GetWorld()->GetTimerManager().ClearTimer(PlaySoundsTimerHandle);
 		Map_TouchedBushes.Empty();
 
-		for (UActorComponent* Child : GetComponents())
+		for (const TWeakObjectPtr<UStaticMeshComponent>& BoundMesh : BoundMeshes)
 		{
-			if (UStaticMeshComponent* StaticMesh = dynamic_cast<UStaticMeshComponent*>(Child)) {
-				StaticMesh->OnComponentBeginOverlap.RemoveAll(this);
-				StaticMesh->OnComponentEndOverlap.RemoveAll(this);
-			}
-			else if (UInstancedStaticMeshComponent* InstancedMesh = dynamic_cast<UInstancedStaticMeshComponent*>(Child)) {
-				InstancedMesh->OnComponentBeginOverlap.RemoveAll(this);
-				InstancedMesh->OnComponentEndOverlap.RemoveAll(this);
-			}
-		}
-
-		for (AActor* LevelActor : LevelActors)
-		{
-			if (AStaticMeshActor* StaticMesh = dynamic_cast<AStaticMeshActor*>(LevelActor)) {
-				StaticMesh->GetStaticMeshComponent()->OnComponentBeginOverlap.RemoveAll(this);
-				StaticMesh->GetStaticMeshComponent()->OnComponentEndOverlap.RemoveAll(this);
-			}
-			else
+			if (UStaticMeshComponent* Mesh = BoundMesh.Get())
 			{
-				TArray<USceneComponent*> ChildComponents;
-				LevelActor->GetRootComponent()->GetChildrenComponents(true, ChildComponents);
-				for (USceneComponent* ChildComponent : ChildComponents)
-				{
-					if (UStaticMeshComponent* ChildStaticMesh = dynamic_cast<UStaticMeshComponent*>(ChildComponent)) {
-						ChildStaticMesh->OnComponentBeginOverlap.RemoveAll(this);
-						ChildStaticMesh->OnComponentEndOverlap.RemoveAll(this);
-					}
-				}
+				Mesh->OnComponentBeginOverlap.RemoveAll(this);
+				Mesh->OnComponentEndOverlap.RemoveAll(this);
 			}
 		}
+		BoundMeshes.Empty();
 	}
+
+	Super::EndPlay(EndPlayReason);
 }
 
 void ABaseBushActor::OnBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	if (!Map_TouchedBushes.Contains(OtherActor))
+	if (IsValid(OtherActor))
 	{
-		Map_TouchedBushes.Add(OtherActor, FBushArrayWrapper());
+		Map_TouchedBushes.FindOrAdd(OtherActor).Array.AddUnique(OverlappedComponent);
 	}
-
-	Map_TouchedBushes[OtherActor].Array.AddUnique(OverlappedComponent);
 }
 
 void ABaseBushActor::OnEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
 {
-	Map_TouchedBushes[OtherActor].Array.Remove(OverlappedComponent);
+	if (FBushArrayWrapper* Bushes = Map_TouchedBushes.Find(OtherActor))
+	{
+		Bushes->Array.Remove(OverlappedComponent);
+		if (Bushes->Array.Num() == 0)
+		{
+			Map_TouchedBushes.Remove(OtherActor);
+		}
+	}
 }
 
 void ABaseBushActor::PlaySounds()
 {
-	for (const TPair<AActor*, FBushArrayWrapper>& pair : Map_TouchedBushes)
+	for (auto It = Map_TouchedBushes.CreateIterator(); It; ++It)
 	{
-		if (pair.Value.Array.Num() > 0)
+		AActor* OtherActor = It.Key();
+		if (!IsValid(OtherActor) || It.Value().Array.Num() == 0)
 		{
-			UGameplayStatics::SpawnSoundAtLocation(GetWorld(), BushTouchSound, pair.Key->GetActorLocation(), FRotator(0, 0, 0),
-				pair.Key->GetVelocity().Size() / OtherActorSpeedForDefaultVolume);
+			It.RemoveCurrent();
+			continue;
+		}
+
+		if (OtherActorSpeedForDefaultVolume > 0)
+		{
+			UGameplayStatics::SpawnSoundAtLocation(GetWorld(), BushTouchSound, OtherActor->GetActorLocation(), FRotator::ZeroRotator,
+				OtherActor->GetVelocity().Size() / OtherActorSpeedForDefaultVolume);
 		}
 	}
 }
