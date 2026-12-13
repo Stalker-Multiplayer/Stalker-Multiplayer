@@ -153,6 +153,7 @@ public:
 	// Misc
 	static const FName ACTION_ACTION;
 	static const FName ACTION_TOGGLE_MAP;
+	static const FName ACTION_TOGGLE_FLASHLIGHT;
 	static const FName ACTION_MENU;
 	static const FName ACTION_MOUSE_WHEEL_UP;
 	static const FName ACTION_MOUSE_WHEEL_DOWN;

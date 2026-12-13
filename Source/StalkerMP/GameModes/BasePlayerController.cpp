@@ -129,6 +129,7 @@ const FName ABasePlayerController::ACTION_USE_FIRST_AID_KIT = "UseFirstAidKit";
 // Misc
 const FName ABasePlayerController::ACTION_ACTION = "Action";
 const FName ABasePlayerController::ACTION_TOGGLE_MAP = "ToggleMap";
+const FName ABasePlayerController::ACTION_TOGGLE_FLASHLIGHT = "ToggleFlashlight";
 const FName ABasePlayerController::ACTION_MENU = "Menu";
 const FName ABasePlayerController::ACTION_MOUSE_WHEEL_UP = "MouseWheelUp";
 const FName ABasePlayerController::ACTION_MOUSE_WHEEL_DOWN = "MouseWheelDown";

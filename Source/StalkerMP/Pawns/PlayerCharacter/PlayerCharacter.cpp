@@ -25,9 +25,12 @@
 #include "Components/AudioComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/MaterialBillboardComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/Scene.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
@@ -39,6 +42,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Animation/AnimBlueprint.h"
 #include "Net/UnrealNetwork.h"
+#include "UObject/ConstructorHelpers.h"
 
 
 FOnPlayerCharacterDiedDelegate APlayerCharacter::OnPlayerCharacterDiedDelegate = FOnPlayerCharacterDiedDelegate();
@@ -67,6 +71,39 @@ APlayerCharacter::APlayerCharacter()
 	PlayerCamera->SetRelativeLocationAndRotation(FVector(0, 0, 80), FRotator(0, 0, 0));
 	PlayerCamera->bUsePawnControlRotation = true;
 	PlayerCamera->SetupAttachment(GetCapsuleComponent());
+
+	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
+	Flashlight->SetupAttachment(PlayerCamera);
+	// Start in front of the head, which casts shadows even in first person.
+	Flashlight->SetRelativeLocation(FVector(20.f, 0.f, 4.f));
+	Flashlight->SetMobility(EComponentMobility::Movable);
+	Flashlight->bUseInverseSquaredFalloff = false;
+	Flashlight->LightFalloffExponent = 4.f;
+	Flashlight->IntensityUnits = ELightUnits::Unitless;
+	Flashlight->Intensity = 5.f;
+	Flashlight->LightColor = FColor(230, 240, 255);
+	Flashlight->AttenuationRadius = 2800.f;
+	Flashlight->InnerConeAngle = 8.f;
+	Flashlight->OuterConeAngle = 24.f;
+	Flashlight->CastShadows = true;
+	Flashlight->MaxDrawDistance = 10000.f;
+	Flashlight->MaxDistanceFadeRange = 2000.f;
+	Flashlight->SetVisibility(false);
+
+	FlashlightGlow = CreateDefaultSubobject<UMaterialBillboardComponent>(TEXT("FlashlightGlow"));
+	FlashlightGlow->SetupAttachment(Flashlight);
+	FlashlightGlow->SetRelativeLocation(FVector(-6.f, 0.f, 0.f));
+	FlashlightGlow->SetOwnerNoSee(true);
+	FlashlightGlow->SetVisibility(false);
+	if (!IsRunningDedicatedServer())
+	{
+		static ConstructorHelpers::FObjectFinder<UMaterialInterface> GlowMaterial(
+			TEXT("/Game/Levels/StalkerLevels/Materials/glow/glow_torch_r2_Mat.glow_torch_r2_Mat"));
+		if (GlowMaterial.Succeeded())
+		{
+			FlashlightGlow->AddElement(GlowMaterial.Object, nullptr, false, 12.f, 12.f, nullptr);
+		}
+	}
 
 	FirstPersonMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("FirstPersonMesh"));
 	FirstPersonMesh->SetOnlyOwnerSee(true);
@@ -140,6 +177,7 @@ void APlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	PlayerInputComponent->BindAction(ABasePlayerController::ACTION_SPRINT, IE_Released, this, &APlayerCharacter::StopSprinting);
 
 	PlayerInputComponent->BindAction(ABasePlayerController::ACTION_ACTION, IE_Pressed, this, &APlayerCharacter::DoAction);
+	PlayerInputComponent->BindAction(ABasePlayerController::ACTION_TOGGLE_FLASHLIGHT, IE_Pressed, this, &APlayerCharacter::ToggleFlashlight);
 
 	PlayerInputComponent->BindAction(ABasePlayerController::ACTION_FIRE_PRIMARY, IE_Pressed, this, &APlayerCharacter::StartFiringPrimary);
 	PlayerInputComponent->BindAction(ABasePlayerController::ACTION_FIRE_PRIMARY, IE_Released, this, &APlayerCharacter::StopFiringPrimary);
@@ -169,6 +207,7 @@ void APlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME_CONDITION(APlayerCharacter, Health, COND_OwnerOnly);
 	DOREPLIFETIME(APlayerCharacter, WeaponHoldState);
 	DOREPLIFETIME(APlayerCharacter, IsDead);
+	DOREPLIFETIME(APlayerCharacter, bFlashlightOn);
 }
 
 void APlayerCharacter::BeginPlay()
@@ -229,6 +268,12 @@ void APlayerCharacter::Tick(float DeltaSeconds)
 	// GetBaseAimRotation reconstructs pitch from APawn::RemoteViewPitch on simulated proxies.
 	LookRotator = Controller ? GetControlRotation() : GetBaseAimRotation();
 
+	// Only the local player's camera is rotated by the camera manager.
+	if (bFlashlightOn && GetNetMode() != NM_DedicatedServer && !IsLocallyControlled())
+	{
+		Flashlight->SetWorldRotation(LookRotator);
+	}
+
 	if (HasAuthority() || IsLocallyControlled())
 	{
 		if (ShouldCancelLongAction())
@@ -286,6 +331,7 @@ void APlayerCharacter::PossessedBy(AController* NewController)
 
 void APlayerCharacter::UnPossessed()
 {
+	SetFlashlightOn(false);
 	Client_OnUnpossess();
 
 	GetMovementComponent()->StopMovementImmediately();
@@ -777,6 +823,7 @@ void APlayerCharacter::OnRep_IsDead()
 
 void APlayerCharacter::ApplyDeathState()
 {
+	SetFlashlightOn(false);
 	SetActorTickEnabled(false);
 	GetWorld()->GetTimerManager().ClearTimer(ItemLocationUpdateTimerHandle);
 	AfterHolsterAction.Unbind();
@@ -895,6 +942,60 @@ FRotator APlayerCharacter::GetLookRotator()
 }
 
 
+
+
+// ------------------------------------------------------------------------- Flashlight --------------------------------------------------------------------------
+
+void APlayerCharacter::ToggleFlashlight()
+{
+	ABasePlayerController* PlayerController = GetController<ABasePlayerController>();
+	if (!IsDead && PlayerController && !PlayerController->IsAnyMenuVisible())
+	{
+		Server_ToggleFlashlight();
+	}
+}
+
+bool APlayerCharacter::Server_ToggleFlashlight_Validate()
+{
+	return true;
+}
+
+void APlayerCharacter::Server_ToggleFlashlight_Implementation()
+{
+	if (Controller && !IsDead)
+	{
+		SetFlashlightOn(!bFlashlightOn);
+	}
+}
+
+void APlayerCharacter::SetFlashlightOn(bool bEnabled)
+{
+	if (bFlashlightOn != bEnabled)
+	{
+		bFlashlightOn = bEnabled;
+		OnRep_FlashlightOn();
+	}
+}
+
+void APlayerCharacter::OnRep_FlashlightOn()
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	const bool bVisible = bFlashlightOn && !IsDead;
+	if (bVisible && !IsLocallyControlled())
+	{
+		// Replication can enable the light before Tick has updated LookRotator.
+		Flashlight->SetWorldRotation(Controller ? GetControlRotation() : GetBaseAimRotation());
+	}
+	else
+	{
+		Flashlight->SetRelativeRotation(FRotator::ZeroRotator);
+	}
+	Flashlight->SetVisibility(bVisible, true);
+}
 
 
 // ------------------------------------------------------------------------- HUD --------------------------------------------------------------------------

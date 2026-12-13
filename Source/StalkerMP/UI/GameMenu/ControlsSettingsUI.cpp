@@ -5,6 +5,12 @@
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
+#include "Blueprint/WidgetTree.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/InputKeySelector.h"
+#include "Components/ScrollBox.h"
+#include "Components/TextBlock.h"
 #include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerInput.h"
 #include "Templates/UnrealTemplate.h"
@@ -58,9 +64,66 @@ void UControlsSettingsUI::NativeConstruct()
 	//Misc
 	ReadAndApplyKeySetting(EPlayerAction::UseAction);
 	ReadAndApplyKeySetting(EPlayerAction::ToggleMap);
+	AddFlashlightRow();
+	ReadAndApplyKeySetting(EPlayerAction::ToggleFlashlight);
 
 	// Rebuild the controller's mappings once, without flushing Input.ini.
 	UInputSettings::GetInputSettings()->ForceRebuildKeymaps();
+}
+
+void UControlsSettingsUI::AddFlashlightRow()
+{
+	if (FlashlightPrimary)
+	{
+		return;
+	}
+
+	// Match the two key selectors in the Misc section of ControlsSettingsUIBP.
+	UWidget* MapKey = GetWidgetFromName(TEXT("KeySelector_toggleMap_first"));
+	UPanelWidget* MapRow = MapKey ? MapKey->GetParent() : nullptr;
+	UScrollBox* List = MapRow ? Cast<UScrollBox>(MapRow->GetParent()) : nullptr;
+	if (!ensure(List))
+	{
+		return;
+	}
+
+	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	auto AddColumn = [Row](UWidget* Widget, float Width)
+	{
+		UHorizontalBoxSlot* Column = Row->AddChildToHorizontalBox(Widget);
+		FSlateChildSize Size(ESlateSizeRule::Fill);
+		Size.Value = Width;
+		Column->SetSize(Size);
+		Column->SetPadding(FMargin(16.f));
+	};
+
+	UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	Label->SetText(NSLOCTEXT("ControlsSettings", "ToggleFlashlight", "Toggle flashlight"));
+	AddColumn(Label, 0.3f);
+
+	FlashlightPrimary = WidgetTree->ConstructWidget<UInputKeySelector>(UInputKeySelector::StaticClass());
+	FlashlightSecondary = WidgetTree->ConstructWidget<UInputKeySelector>(UInputKeySelector::StaticClass());
+	for (UInputKeySelector* Selector : { FlashlightPrimary, FlashlightSecondary })
+	{
+		Selector->SetNoKeySpecifiedText(FText::GetEmpty());
+		AddColumn(Selector, 0.35f);
+	}
+	FlashlightPrimary->OnKeySelected.AddDynamic(this, &UControlsSettingsUI::OnFlashlightPrimarySelected);
+	FlashlightSecondary->OnKeySelected.AddDynamic(this, &UControlsSettingsUI::OnFlashlightSecondarySelected);
+	List->AddChild(Row);
+}
+
+// As in the Blueprint's CalculateSelectedKeys, selecting the same chord clears it.
+void UControlsSettingsUI::OnFlashlightPrimarySelected(FInputChord SelectedKey)
+{
+	UpdateKeyBinding(EPlayerAction::ToggleFlashlight,
+		SelectedKey == FlashlightPrimaryKey ? FInputChord() : SelectedKey, FlashlightSecondaryKey);
+}
+
+void UControlsSettingsUI::OnFlashlightSecondarySelected(FInputChord SelectedKey)
+{
+	UpdateKeyBinding(EPlayerAction::ToggleFlashlight,
+		FlashlightPrimaryKey, SelectedKey == FlashlightSecondaryKey ? FInputChord() : SelectedKey);
 }
 
 FString UControlsSettingsUI::PlayerActionToConfigName(EPlayerAction PlayerAction, bool IsSecondary)
@@ -96,6 +159,7 @@ FString UControlsSettingsUI::PlayerActionToConfigName(EPlayerAction PlayerAction
 	// Misc
 	case EPlayerAction::UseAction: ConfigName = ABasePlayerController::ACTION_ACTION.ToString(); break;
 	case EPlayerAction::ToggleMap: ConfigName = ABasePlayerController::ACTION_TOGGLE_MAP.ToString(); break;
+	case EPlayerAction::ToggleFlashlight: ConfigName = ABasePlayerController::ACTION_TOGGLE_FLASHLIGHT.ToString(); break;
 	}
 
 	if (IsSecondary)
@@ -137,6 +201,7 @@ FString UControlsSettingsUI::DefaultPlayerActionKey(EPlayerAction PlayerAction, 
 		// Misc
 	case EPlayerAction::UseAction: if (!IsSecondary) return DEFAULT_ACTION; else return DEFAULT_ACTION_SECONDARY;
 	case EPlayerAction::ToggleMap: if (!IsSecondary) return DEFAULT_TOGGLE_MAP; else return DEFAULT_TOGGLE_MAP_SECONDARY;
+	case EPlayerAction::ToggleFlashlight: return IsSecondary ? DEFAULT_TOGGLE_FLASHLIGHT_SECONDARY : DEFAULT_TOGGLE_FLASHLIGHT;
 	}
 
 	return "";
@@ -200,6 +265,9 @@ void UControlsSettingsUI::PlayerActionToActionNames(EPlayerAction PlayerAction, 
 		break;
 	case EPlayerAction::ToggleMap:
 		ActionNames.Add(ABasePlayerController::ACTION_TOGGLE_MAP);
+		break;
+	case EPlayerAction::ToggleFlashlight:
+		ActionNames.Add(ABasePlayerController::ACTION_TOGGLE_FLASHLIGHT);
 		break;
 	}
 }
@@ -383,7 +451,21 @@ void UControlsSettingsUI::SetKeyBinding(EPlayerAction PlayerAction, FInputChord 
 		Settings->SaveSettings(ESettingsType::Controls);
 	}
 
-	OnKeySet(PlayerAction, InputChord_primary, InputChord_secondary);
+	// The Blueprint only knows about the selectors it owns.
+	if (PlayerAction == EPlayerAction::ToggleFlashlight)
+	{
+		FlashlightPrimaryKey = InputChord_primary;
+		FlashlightSecondaryKey = InputChord_secondary;
+		if (FlashlightPrimary && FlashlightSecondary)
+		{
+			FlashlightPrimary->SetSelectedKey(InputChord_primary);
+			FlashlightSecondary->SetSelectedKey(InputChord_secondary);
+		}
+	}
+	else
+	{
+		OnKeySet(PlayerAction, InputChord_primary, InputChord_secondary);
+	}
 }
 
 void UControlsSettingsUI::UpdateKeyBinding(EPlayerAction PlayerAction, FInputChord InputChord_primary, FInputChord InputChord_secondary)

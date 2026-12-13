@@ -21,7 +21,9 @@ class UInventoryUI;
 
 class UAudioComponent;
 class UCameraComponent;
+class UMaterialBillboardComponent;
 class USphereComponent;
+class USpotLightComponent;
 class USoundBase;
 
 DECLARE_DELEGATE(FActionDelegate);
@@ -163,6 +165,15 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 		UCameraComponent* PlayerCamera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Flashlight")
+		USpotLightComponent* Flashlight;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Flashlight")
+		UMaterialBillboardComponent* FlashlightGlow;
+
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_FlashlightOn, Category = "Flashlight")
+		bool bFlashlightOn = false;
 
 	/** Pawn mesh: 1st person view (arms; seen only by self) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
@@ -439,6 +450,18 @@ private:
 
 	UFUNCTION()
 		void OnRep_IsDead();
+
+
+	// Flashlight
+
+	void ToggleFlashlight();
+	void SetFlashlightOn(bool bEnabled);
+
+	UFUNCTION(Server, Reliable, WithValidation)
+		void Server_ToggleFlashlight();
+
+	UFUNCTION()
+		void OnRep_FlashlightOn();
 
 
 	// HUD

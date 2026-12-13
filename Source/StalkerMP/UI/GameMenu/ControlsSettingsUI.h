@@ -4,10 +4,13 @@
 
 #include "CoreMinimal.h"
 
+#include "Framework/Commands/InputChord.h"
 #include "StalkerMP/DataClasses/GlobalEnums.h"
 #include "StalkerMP/UI/GameMenu/BaseMenuUI.h"
 
 #include "ControlsSettingsUI.generated.h"
+
+class UInputKeySelector;
 
 /**
  * 
@@ -73,6 +76,8 @@ private:
 	const FString DEFAULT_ACTION_SECONDARY = "None,False,False,False,False";
 	const FString DEFAULT_TOGGLE_MAP = "M,False,False,False,False";
 	const FString DEFAULT_TOGGLE_MAP_SECONDARY = "None,False,False,False,False";
+	const FString DEFAULT_TOGGLE_FLASHLIGHT = "L,False,False,False,False";
+	const FString DEFAULT_TOGGLE_FLASHLIGHT_SECONDARY = "None,False,False,False,False";
 
 
 // ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
@@ -91,6 +96,15 @@ private:
 	UPROPERTY()
 		bool IsBusySettingKeys = false;
 
+	UPROPERTY()
+		UInputKeySelector* FlashlightPrimary;
+
+	UPROPERTY()
+		UInputKeySelector* FlashlightSecondary;
+
+	FInputChord FlashlightPrimaryKey;
+	FInputChord FlashlightSecondaryKey;
+
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
@@ -99,6 +113,14 @@ private:
 
 
 	// Key bindings
+
+	void AddFlashlightRow();
+
+	UFUNCTION()
+		void OnFlashlightPrimarySelected(FInputChord SelectedKey);
+
+	UFUNCTION()
+		void OnFlashlightSecondarySelected(FInputChord SelectedKey);
 
 	UFUNCTION()
 		FString PlayerActionToConfigName(EPlayerAction PlayerAction, bool IsSecondary);
