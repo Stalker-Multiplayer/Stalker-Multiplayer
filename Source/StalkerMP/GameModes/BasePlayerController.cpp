@@ -9,6 +9,7 @@
 #include "StalkerMP/UI/GameUI.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
+#include "StalkerMP/Settings/VideoSettings.h"
 
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
@@ -16,7 +17,6 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/InputComponent.h"
-#include "GameFramework/InputSettings.h"
 #include "GameFramework/PlayerState.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -24,47 +24,6 @@
 #include "Engine/World.h"
 #include "UnrealClient.h"
 
-
-// Video
-const FString ABasePlayerController::FULLSCREEN_MODE_SETTING_KEY = "FullscreenMode";
-const float ABasePlayerController::DEFAULT_FULLSCREEN_MODE = 1;
-const FString ABasePlayerController::SCREEN_RESOLUTION_SETTING_KEY = "ScreenResolution";
-const FString ABasePlayerController::DEFAULT_SCREEN_RESOLUTION = "NULL";
-const FString ABasePlayerController::SCREEN_PERCENTAGE_SETTING_KEY = "ScreenPercentage";
-const int ABasePlayerController::DEFAULT_SCREEN_PERCENTAGE = 100;
-const FString ABasePlayerController::BRIGHTNESS_SETTING_KEY = "Brightness";
-const float ABasePlayerController::DEFAULT_BRIGHTNESS = 2.2;
-const FString ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY = "FieldOfView";
-const int ABasePlayerController::DEFAULT_FIELD_OF_VIEW = 90;
-const FString ABasePlayerController::ANTIALIASING_METHOD_SETTING_KEY = "AntialiasingMethod";
-const int ABasePlayerController::DEFAULT_ANTIALIASING_METHOD = 1;
-const FString ABasePlayerController::ANTIALIASING_QUALITY_SETTING_KEY = "AntialiasingQuality";
-const int ABasePlayerController::DEFAULT_ANTIALIASING_QUALITY = 2;
-const FString ABasePlayerController::EFFECTS_QUALITY_SETTING_KEY = "EffectsQuality";
-const int ABasePlayerController::DEFAULT_EFFECTS_QUALITY = 2;
-const FString ABasePlayerController::POST_PROCESS_QUALITY_SETTING_KEY = "PostProcessQuality";
-const int ABasePlayerController::DEFAULT_POST_PROCESS_QUALITY = 2;
-const FString ABasePlayerController::SHADOW_QUALITY_SETTING_KEY = "ShadowQuality";
-const int ABasePlayerController::DEFAULT_SHADOW_QUALITY = 2;
-const FString ABasePlayerController::TEXTURE_QUALITY_SETTING_KEY = "TextureQuality";
-const int ABasePlayerController::DEFAULT_TEXTURE_QUALITY = 2;
-const FString ABasePlayerController::AMBIENT_OCCLUSION_SETTING_KEY = "AmbientOcclusion";
-const int ABasePlayerController::DEFAULT_AMBIENT_OCCLUSION = 1;
-const FString ABasePlayerController::BLOOM_SETTING_KEY = "Bloom";
-const int ABasePlayerController::DEFAULT_BLOOM = 1;
-const FString ABasePlayerController::PARALLAX_SETTING_KEY = "Parallax";
-const int ABasePlayerController::DEFAULT_PARALLAX = 0;
-const FString ABasePlayerController::FOLIAGE_DENSITY_SETTING_KEY = "FoliageDensity";
-const int ABasePlayerController::DEFAULT_FOLIAGE_DENSITY = 4;
-const FString ABasePlayerController::FOLIAGE_DISTANCE_SETTING_KEY = "FoliageDistance";
-const int ABasePlayerController::DEFAULT_FOLIAGE_DISTANCE = 2;
-const FString ABasePlayerController::SHOW_FPS_SETTING_KEY = "ShowFPS";
-const int ABasePlayerController::DEFAULT_SHOW_FPS = 0;
-const FString ABasePlayerController::FPS_LIMIT_SETTING_KEY = "FPSLimit";
-const int ABasePlayerController::DEFAULT_FPS_LIMIT = 0;
-const TArray<int> ABasePlayerController::FPS_LIMIT_OPTIONS = { 30, 60, 90, 120, 144, 165, 240, 0 };
-const FString ABasePlayerController::VSYNC_SETTING_KEY = "VSync";
-const int ABasePlayerController::DEFAULT_VSYNC = 0;
 
 // Sound
 const FString ABasePlayerController::MASTER_VOLUME_SETTING_KEY = "MasterVolume";
@@ -158,22 +117,12 @@ void ABasePlayerController::BeginPlay()
 			OnFloatSettingUpdated(GAME_VOLUME_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Sound, GAME_VOLUME_SETTING_KEY, DEFAULT_GAME_VOLUME));
 			OnFloatSettingUpdated(MUSIC_VOLUME_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Sound, MUSIC_VOLUME_SETTING_KEY, DEFAULT_MUSIC_VOLUME));
 
-			OnIntSettingUpdated(SCREEN_PERCENTAGE_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, SCREEN_PERCENTAGE_SETTING_KEY, DEFAULT_SCREEN_PERCENTAGE));
-			OnFloatSettingUpdated(BRIGHTNESS_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Video, BRIGHTNESS_SETTING_KEY, DEFAULT_BRIGHTNESS));
-			OnIntSettingUpdated(ANTIALIASING_METHOD_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, ANTIALIASING_METHOD_SETTING_KEY, DEFAULT_ANTIALIASING_METHOD));
-			OnIntSettingUpdated(ANTIALIASING_QUALITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, ANTIALIASING_QUALITY_SETTING_KEY, DEFAULT_ANTIALIASING_QUALITY));
-			OnIntSettingUpdated(EFFECTS_QUALITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, EFFECTS_QUALITY_SETTING_KEY, DEFAULT_EFFECTS_QUALITY));
-			OnIntSettingUpdated(POST_PROCESS_QUALITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, POST_PROCESS_QUALITY_SETTING_KEY, DEFAULT_POST_PROCESS_QUALITY));
-			OnIntSettingUpdated(SHADOW_QUALITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, SHADOW_QUALITY_SETTING_KEY, DEFAULT_SHADOW_QUALITY));
-			OnIntSettingUpdated(TEXTURE_QUALITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, TEXTURE_QUALITY_SETTING_KEY, DEFAULT_TEXTURE_QUALITY));
-			OnIntSettingUpdated(AMBIENT_OCCLUSION_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, AMBIENT_OCCLUSION_SETTING_KEY, DEFAULT_AMBIENT_OCCLUSION));
-			OnIntSettingUpdated(BLOOM_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, BLOOM_SETTING_KEY, DEFAULT_BLOOM));
-			OnIntSettingUpdated(PARALLAX_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, PARALLAX_SETTING_KEY, DEFAULT_PARALLAX));
-			OnIntSettingUpdated(FOLIAGE_DENSITY_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, FOLIAGE_DENSITY_SETTING_KEY, DEFAULT_FOLIAGE_DENSITY));
-			OnIntSettingUpdated(FOLIAGE_DISTANCE_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, FOLIAGE_DISTANCE_SETTING_KEY, DEFAULT_FOLIAGE_DISTANCE));
-			OnIntSettingUpdated(SHOW_FPS_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, SHOW_FPS_SETTING_KEY, DEFAULT_SHOW_FPS));
-			OnIntSettingUpdated(FPS_LIMIT_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, FPS_LIMIT_SETTING_KEY, DEFAULT_FPS_LIMIT));
-			OnIntSettingUpdated(VSYNC_SETTING_KEY, Instance->GetIntSettingValue(ESettingsType::Video, VSYNC_SETTING_KEY, DEFAULT_VSYNC));
+			OnIntSettingUpdated(StalkerVideo::ScreenPercentage.Key, StalkerVideo::ScreenPercentage.Read(*Instance));
+			OnFloatSettingUpdated(StalkerVideo::BrightnessKey, StalkerVideo::ReadBrightness(*Instance));
+			for (const FVideoIntSetting& Setting : StalkerVideo::AdvancedSettings)
+			{
+				OnIntSettingUpdated(Setting.Key, Setting.Read(*Instance));
+			}
 		}
 
 		OnFloatSettingValueUpdatedDelegate.BindUFunction(this, "OnFloatSettingUpdated");
@@ -439,184 +388,49 @@ void ABasePlayerController::OnFloatSettingUpdated(FString Key, float Value)
 	{
 		SetVerticalSensitivity(Value);
 	}
-	else if (Key.Equals(BRIGHTNESS_SETTING_KEY))
+	else if (Key.Equals(StalkerVideo::BrightnessKey))
 	{
 		FString Command = FString::Printf(TEXT("r.gamma %f"), Value);
 		ConsoleCommand(*Command);
 	}
 }
 
-int ABasePlayerController::NormalizeFPSLimit(int Value)
-{
-	return FPS_LIMIT_OPTIONS.Contains(Value) ? Value : DEFAULT_FPS_LIMIT;
-}
-
 void ABasePlayerController::OnIntSettingUpdated(FString Key, int Value)
 {
-	if (Key.Equals(SCREEN_PERCENTAGE_SETTING_KEY))
+	if (Key.Equals(StalkerVideo::ScreenPercentage.Key))
 	{
-		FString Command = FString::Printf(TEXT("r.ScreenPercentage %d"), Value);
-		ConsoleCommand(*Command);
+		ConsoleCommand(FString::Printf(TEXT("%s %d"), StalkerVideo::ScreenPercentage.ConsoleVariable, Value));
+		return;
 	}
-	else if (Key.Equals(ANTIALIASING_METHOD_SETTING_KEY))
+
+	for (const FVideoIntSetting& Setting : StalkerVideo::AdvancedSettings)
 	{
-		FString Command = FString::Printf(TEXT("r.DefaultFeature.AntiAliasing %d"), Value);
-		ConsoleCommand(*Command);
+		if (Setting.ConsoleVariable && Key.Equals(Setting.Key))
+		{
+			ConsoleCommand(FString::Printf(TEXT("%s %d"), Setting.ConsoleVariable, Value));
+			return;
+		}
 	}
-	else if (Key.Equals(ANTIALIASING_QUALITY_SETTING_KEY))
-	{
-		FString Command = FString::Printf(TEXT("sg.AntiAliasingQuality %d"), Value);
-		ConsoleCommand(*Command);
-	}
-	else if (Key.Equals(EFFECTS_QUALITY_SETTING_KEY))
-	{
-		FString Command = FString::Printf(TEXT("sg.EffectsQuality %d"), Value);
-		ConsoleCommand(*Command);
-	}
-	else if (Key.Equals(POST_PROCESS_QUALITY_SETTING_KEY))
-	{
-		FString Command = FString::Printf(TEXT("sg.PostProcessQuality %d"), Value);
-		ConsoleCommand(*Command);
-	}
-	else if (Key.Equals(SHADOW_QUALITY_SETTING_KEY))
-	{
-		FString Command = FString::Printf(TEXT("sg.ShadowQuality %d"), Value);
-		ConsoleCommand(*Command);
-	}
-	else if (Key.Equals(TEXTURE_QUALITY_SETTING_KEY))
-	{
-		FString Command = FString::Printf(TEXT("sg.TextureQuality %d"), Value);
-		ConsoleCommand(*Command);
-	}
-	else if (Key.Equals(AMBIENT_OCCLUSION_SETTING_KEY))
-	{
-		FString Command = FString::Printf(TEXT("ShowFlag.ScreenSpaceAO %d"), Value);
-		ConsoleCommand(*Command);
-	}
-	else if (Key.Equals(BLOOM_SETTING_KEY))
-	{
-		FString Command = FString::Printf(TEXT("ShowFlag.Bloom %d"), Value);
-		ConsoleCommand(*Command);
-	}
-	else if (Key.Equals(PARALLAX_SETTING_KEY))
+
+	if (Key.Equals(StalkerVideo::Parallax.Key))
 	{
 		UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, UseParallaxParameterName, Value);
 	}
-	else if (Key.Equals(FOLIAGE_DENSITY_SETTING_KEY))
+	else if (Key.Equals(StalkerVideo::FPSLimit.Key))
 	{
-		FString Command = FString::Printf(TEXT("sg.FoliageQuality %d"), Value);
-		ConsoleCommand(*Command);
+		ConsoleCommand(FString::Printf(TEXT("t.MaxFPS %d"), StalkerVideo::EffectiveFPSLimit(Value, IsMenuOrLobby())));
 	}
-	else if (Key.Equals(FOLIAGE_DISTANCE_SETTING_KEY))
-	{
-		FString Command = FString::Printf(TEXT("sg.ViewDistanceQuality %d"), Value);
-		ConsoleCommand(*Command);
-	}
-	else if (Key.Equals(FPS_LIMIT_SETTING_KEY))
-	{
-		int Limit = NormalizeFPSLimit(Value);
-		if (IsMenuOrLobby() && (Limit == 0 || Limit > 60))
-		{
-			Limit = 60;
-		}
-		ConsoleCommand(FString::Printf(TEXT("t.MaxFPS %d"), Limit));
-	}
-	else if (Key.Equals(VSYNC_SETTING_KEY))
+	else if (Key.Equals(StalkerVideo::VSync.Key))
 	{
 		ConsoleCommand(Value == 1 ? TEXT("r.VSync 1") : TEXT("r.VSync 0"));
 	}
-	else if (Key.Equals(SHOW_FPS_SETTING_KEY) && GEngine && GEngine->GameViewport)
+	else if (Key.Equals(StalkerVideo::ShowFPS.Key) && GEngine && GEngine->GameViewport)
 	{
-		bool FPSShown = GEngine->GameViewport->IsStatEnabled("FPS");
-		if ((Value <= 0 && FPSShown) || (Value > 0 && !FPSShown))
+		if (GEngine->GameViewport->IsStatEnabled("FPS") != (Value > 0))
 		{
 			ConsoleCommand(TEXT("stat FPS"));
 		}
 	}
-}
-
-void ABasePlayerController::SetKeyActionBinding(FName ActionName, FInputChord InputChord_primary, FInputChord InputChord_secondary)
-{
-	RemoveKeyActionBinding(ActionName);
-
-	if (InputChord_primary.Key == InputChord_secondary.Key)
-	{
-		InputChord_secondary = FInputChord();
-	}
-
-	UInputSettings* InputSettings = UInputSettings::GetInputSettings();
-
-	if (InputChord_primary.Key != EKeys::Invalid)
-	{
-		FInputActionKeyMapping InputActionKeyMapping = FInputActionKeyMapping(ActionName, InputChord_primary.Key, InputChord_primary.bShift, InputChord_primary.bCtrl, InputChord_primary.bAlt, InputChord_primary.bCmd);
-		InputSettings->AddActionMapping(InputActionKeyMapping, true);
-	}
-
-	if (InputChord_secondary.Key != EKeys::Invalid)
-	{
-		FInputActionKeyMapping InputActionKeyMapping = FInputActionKeyMapping(ActionName, InputChord_secondary.Key, InputChord_secondary.bShift, InputChord_secondary.bCtrl, InputChord_secondary.bAlt, InputChord_secondary.bCmd);
-		InputSettings->AddActionMapping(InputActionKeyMapping, true);
-	}
-
-	InputSettings->SaveKeyMappings();
-}
-
-void ABasePlayerController::SetKeyAxisBinding(FName ActionName, int AxisValue, FInputChord InputChord_primary, FInputChord InputChord_secondary)
-{
-	RemoveKeyAxisBinding(ActionName);
-
-	if (InputChord_primary.Key == InputChord_secondary.Key)
-	{
-		InputChord_secondary = FInputChord();
-	}
-
-	UInputSettings* InputSettings = UInputSettings::GetInputSettings();
-
-	if (InputChord_primary.Key != EKeys::Invalid)
-	{
-		FInputAxisKeyMapping InputAxisKeyMapping = FInputAxisKeyMapping(ActionName, InputChord_primary.Key, AxisValue);
-		InputSettings->AddAxisMapping(InputAxisKeyMapping, true);
-	}
-
-	if (InputChord_secondary.Key != EKeys::Invalid)
-	{
-		FInputAxisKeyMapping InputAxisKeyMapping = FInputAxisKeyMapping(ActionName, InputChord_secondary.Key, AxisValue);
-		InputSettings->AddAxisMapping(InputAxisKeyMapping, true);
-	}
-
-	InputSettings->SaveKeyMappings();
-}
-
-void ABasePlayerController::RemoveKeyActionBinding(FName ActionName)
-{
-	UInputSettings* InputSettings = UInputSettings::GetInputSettings();
-
-	// Saving as an action
-	TArray<FInputActionKeyMapping> AllAssignedActions;
-	InputSettings->GetActionMappingByName(ActionName, AllAssignedActions);
-
-	for (FInputActionKeyMapping AssignedAction : AllAssignedActions)
-	{
-		InputSettings->RemoveActionMapping(AssignedAction, true);
-	}
-
-	InputSettings->SaveKeyMappings();
-}
-
-void ABasePlayerController::RemoveKeyAxisBinding(FName ActionName)
-{
-	UInputSettings* InputSettings = UInputSettings::GetInputSettings();
-
-	// Saving as an axis
-	TArray<FInputAxisKeyMapping> AllAssignedAxis;
-	InputSettings->GetAxisMappingByName(ActionName, AllAssignedAxis);
-
-	for (FInputAxisKeyMapping AssignedAction : AllAssignedAxis)
-	{
-		InputSettings->RemoveAxisMapping(AssignedAction, true);
-	}
-
-	InputSettings->SaveKeyMappings();
 }
 
 void ABasePlayerController::OnMenuButtonPressed()

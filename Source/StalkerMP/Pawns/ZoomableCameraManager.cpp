@@ -5,7 +5,7 @@
 
 #include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/Levels/WeatherActor.h"
-#include "StalkerMP/GameModes/BasePlayerController.h"
+#include "StalkerMP/Settings/VideoSettings.h"
 
 #include "EngineUtils.h"
 
@@ -19,8 +19,7 @@ void AZoomableCameraManager::BeginPlay()
 {
 	Super::BeginPlay();
 
-	OnIntSettingUpdated(ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
-		->GetIntSettingValue(ESettingsType::Video, ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY, ABasePlayerController::DEFAULT_FIELD_OF_VIEW));
+	OnIntSettingUpdated(StalkerVideo::FieldOfView.Key, StalkerVideo::FieldOfView.Read(*GetGameInstance<UStalkerMPGameInstance>()));
 
 	OnIntSettingValueUpdatedDelegate.BindUFunction(this, "OnIntSettingUpdated");
 	UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.AddUnique(OnIntSettingValueUpdatedDelegate);
@@ -70,7 +69,7 @@ void AZoomableCameraManager::UpdateCamera(float DeltaTime)
 
 void AZoomableCameraManager::OnIntSettingUpdated(FString Key, int Value)
 {
-	if (Key.Equals(ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY))
+	if (Key.Equals(StalkerVideo::FieldOfView.Key))
 	{
 		BaseFieldOfView = Value;
 		SetZoomScale(ZoomScale);

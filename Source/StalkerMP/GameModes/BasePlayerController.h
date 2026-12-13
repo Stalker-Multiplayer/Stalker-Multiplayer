@@ -49,47 +49,6 @@ public:
 	static const int PLAYER_CHARACTER_UI_ZORDER = 0;
 	static const int PLAYER_CHARACTER_INVENTORY_ZORDER = 4;
 
-	// Video
-	static const FString FULLSCREEN_MODE_SETTING_KEY;
-	static const float DEFAULT_FULLSCREEN_MODE;
-	static const FString SCREEN_RESOLUTION_SETTING_KEY;
-	static const FString DEFAULT_SCREEN_RESOLUTION;
-	static const FString SCREEN_PERCENTAGE_SETTING_KEY;
-	static const int DEFAULT_SCREEN_PERCENTAGE;
-	static const FString BRIGHTNESS_SETTING_KEY;
-	static const float DEFAULT_BRIGHTNESS;
-	static const FString FIELD_OF_VIEW_SETTING_KEY;
-	static const int DEFAULT_FIELD_OF_VIEW;
-	static const FString ANTIALIASING_METHOD_SETTING_KEY;
-	static const int DEFAULT_ANTIALIASING_METHOD;
-	static const FString ANTIALIASING_QUALITY_SETTING_KEY;
-	static const int DEFAULT_ANTIALIASING_QUALITY;
-	static const FString EFFECTS_QUALITY_SETTING_KEY;
-	static const int DEFAULT_EFFECTS_QUALITY;
-	static const FString POST_PROCESS_QUALITY_SETTING_KEY;
-	static const int DEFAULT_POST_PROCESS_QUALITY;
-	static const FString SHADOW_QUALITY_SETTING_KEY;
-	static const int DEFAULT_SHADOW_QUALITY;
-	static const FString TEXTURE_QUALITY_SETTING_KEY;
-	static const int DEFAULT_TEXTURE_QUALITY;
-	static const FString AMBIENT_OCCLUSION_SETTING_KEY;
-	static const int DEFAULT_AMBIENT_OCCLUSION;
-	static const FString BLOOM_SETTING_KEY;
-	static const int DEFAULT_BLOOM;
-	static const FString PARALLAX_SETTING_KEY;
-	static const int DEFAULT_PARALLAX;
-	static const FString FOLIAGE_DENSITY_SETTING_KEY;
-	static const int DEFAULT_FOLIAGE_DENSITY;
-	static const FString FOLIAGE_DISTANCE_SETTING_KEY;
-	static const int DEFAULT_FOLIAGE_DISTANCE;
-	static const FString SHOW_FPS_SETTING_KEY;
-	static const int DEFAULT_SHOW_FPS;
-	static const FString FPS_LIMIT_SETTING_KEY;
-	static const int DEFAULT_FPS_LIMIT;
-	static const TArray<int> FPS_LIMIT_OPTIONS;
-	static const FString VSYNC_SETTING_KEY;
-	static const int DEFAULT_VSYNC;
-
 	// Sound
 	static const FString MASTER_VOLUME_SETTING_KEY;
 	static const float DEFAULT_MASTER_VOLUME;
@@ -311,25 +270,11 @@ public:
 
 	// Settings
 
-	static int NormalizeFPSLimit(int Value);
-
 	UFUNCTION()
 		void SetHorizontalSensitivity(float Sensitivity) { HorizontalSensitivity = Sensitivity; }
 
 	UFUNCTION()
 		float GetHorizontalSensitivity() { return HorizontalSensitivity; }
-
-	UFUNCTION()
-		void SetKeyActionBinding(FName ActionName, FInputChord InputChord_primary, FInputChord InputChord_secondary);
-
-	UFUNCTION()
-		void SetKeyAxisBinding(FName ActionName, int AxisValue, FInputChord InputChord_primary, FInputChord InputChord_secondary);
-
-	UFUNCTION()
-		void RemoveKeyActionBinding(FName ActionName);
-
-	UFUNCTION()
-		void RemoveKeyAxisBinding(FName ActionName);
 
 	UFUNCTION()
 		void SetVerticalSensitivity(float Sensitivity) { VerticalSensitivity = Sensitivity; }

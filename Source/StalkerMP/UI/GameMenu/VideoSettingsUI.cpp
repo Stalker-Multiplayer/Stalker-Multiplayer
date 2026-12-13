@@ -2,14 +2,13 @@
 
 #include "VideoSettingsUI.h"
 
-#include "StalkerMP/GameModes/BasePlayerController.h"
+#include "StalkerMP/Settings/VideoSettings.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/CheckBox.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
-#include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -33,115 +32,28 @@ void UVideoSettingsUI::NativeConstruct()
 
 	GameUserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
 
-	TArray<int> FullscreenOptions;
-	FullscreenOptions.Add(0);
-	FullscreenOptions.Add(1);
-	FullscreenOptions.Add(2);
-	OnFullscreenModeOptionsUpdated(FullscreenOptions);
-
-	SetFullscreenMode(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::FULLSCREEN_MODE_SETTING_KEY,
-		ABasePlayerController::DEFAULT_FULLSCREEN_MODE));
-
-	FString ResolutionString = Settings->GetStringSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::SCREEN_RESOLUTION_SETTING_KEY,
-		ABasePlayerController::DEFAULT_SCREEN_RESOLUTION);
-
-	FIntPoint Resolution;
-	if (ResolutionString.Equals(ABasePlayerController::DEFAULT_SCREEN_RESOLUTION))
-	{
-		Resolution = FIntPoint(1024, 768);
-	}
-	else
-	{
-		FString Width;
-		FString Height;
-		ResolutionString.Split("x", &Width, &Height);
-		Resolution = FIntPoint(FCString::Atoi(*Width), FCString::Atoi(*Height));
-	}
-	SetScreenResolution(Resolution);
-
+	OnFullscreenModeOptionsUpdated({ 0, 1, 2 });
+	SetFullscreenMode(StalkerVideo::FullscreenMode.Read(*Settings));
+	SetScreenResolution(StalkerVideo::ReadResolution(*Settings));
 	ApplyScreenSettings();
 
-	SetScreenPercentage(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::SCREEN_PERCENTAGE_SETTING_KEY,
-		ABasePlayerController::DEFAULT_SCREEN_PERCENTAGE));
-
-	SetBrightness(Settings->GetFloatSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::BRIGHTNESS_SETTING_KEY,
-		ABasePlayerController::DEFAULT_BRIGHTNESS));
-
-	SetFieldOfView(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY,
-		ABasePlayerController::DEFAULT_FIELD_OF_VIEW));
+	SetScreenPercentage(StalkerVideo::ScreenPercentage.Read(*Settings));
+	SetBrightness(StalkerVideo::ReadBrightness(*Settings));
+	SetFieldOfView(StalkerVideo::FieldOfView.Read(*Settings));
 
 	FillQualityOptions();
-
-	SetAntialiasingMethod(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::ANTIALIASING_METHOD_SETTING_KEY,
-		ABasePlayerController::DEFAULT_ANTIALIASING_METHOD));
-
-	SetAntialiasingQuality(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::ANTIALIASING_QUALITY_SETTING_KEY,
-		ABasePlayerController::DEFAULT_ANTIALIASING_QUALITY));
-
-	SetEffectsQuality(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::EFFECTS_QUALITY_SETTING_KEY,
-		ABasePlayerController::DEFAULT_EFFECTS_QUALITY));
-
-	SetPostProcessQuality(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::POST_PROCESS_QUALITY_SETTING_KEY,
-		ABasePlayerController::DEFAULT_POST_PROCESS_QUALITY));
-
-	SetShadowQuality(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::SHADOW_QUALITY_SETTING_KEY,
-		ABasePlayerController::DEFAULT_SHADOW_QUALITY));
-
-	SetTextureQuality(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::TEXTURE_QUALITY_SETTING_KEY,
-		ABasePlayerController::DEFAULT_TEXTURE_QUALITY));
-
-	SetAmbientOcclusion(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::AMBIENT_OCCLUSION_SETTING_KEY,
-		ABasePlayerController::DEFAULT_AMBIENT_OCCLUSION) > 0);
-
-	SetBloom(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::BLOOM_SETTING_KEY,
-		ABasePlayerController::DEFAULT_BLOOM) > 0);
-
-	SetParallax((bool) Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::PARALLAX_SETTING_KEY,
-		ABasePlayerController::DEFAULT_PARALLAX));
-
-	SetFoliageDensity(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::FOLIAGE_DENSITY_SETTING_KEY,
-		ABasePlayerController::DEFAULT_FOLIAGE_DENSITY));
-
-	SetFoliageDistance(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::FOLIAGE_DISTANCE_SETTING_KEY,
-		ABasePlayerController::DEFAULT_FOLIAGE_DISTANCE));
-
-	SetShowFPS(Settings->GetIntSettingValue(
-		ESettingsType::Video,
-		ABasePlayerController::SHOW_FPS_SETTING_KEY,
-		ABasePlayerController::DEFAULT_SHOW_FPS) > 0);
-
+	SetAntialiasingMethod(StalkerVideo::AntialiasingMethod.Read(*Settings));
+	SetAntialiasingQuality(StalkerVideo::AntialiasingQuality.Read(*Settings));
+	SetEffectsQuality(StalkerVideo::EffectsQuality.Read(*Settings));
+	SetPostProcessQuality(StalkerVideo::PostProcessQuality.Read(*Settings));
+	SetShadowQuality(StalkerVideo::ShadowQuality.Read(*Settings));
+	SetTextureQuality(StalkerVideo::TextureQuality.Read(*Settings));
+	SetAmbientOcclusion(StalkerVideo::AmbientOcclusion.Read(*Settings) > 0);
+	SetBloom(StalkerVideo::Bloom.Read(*Settings) > 0);
+	SetParallax(StalkerVideo::Parallax.Read(*Settings) != 0);
+	SetFoliageDensity(StalkerVideo::FoliageDensity.Read(*Settings));
+	SetFoliageDistance(StalkerVideo::FoliageDistance.Read(*Settings));
+	SetShowFPS(StalkerVideo::ShowFPS.Read(*Settings) > 0);
 	InitializeFrameRateSettings(Settings);
 }
 
@@ -149,67 +61,44 @@ void UVideoSettingsUI::InitializeFrameRateSettings(UStalkerMPGameInstance* Setti
 {
 	if (!FPSLimitComboBox)
 	{
-		// Append to the existing Advanced list in VideoSettingsUIBP, after Show FPS.
-		UWidget* ShowFPS = GetWidgetFromName(TEXT("CheckBox_showFPS"));
-		UPanelWidget* Row = ShowFPS ? ShowFPS->GetParent() : nullptr;
-		UVerticalBox* List = Row ? Cast<UVerticalBox>(Row->GetParent()) : nullptr;
-		if (!ensure(List))
+		if (!ensure(VerticalBox_65))
 		{
 			return;
 		}
 
-		auto AddRow = [this, List](const FText& Caption, UWidget* Control)
-		{
-			UHorizontalBox* NewRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			Label->SetText(Caption);
-			UHorizontalBoxSlot* LabelSlot = NewRow->AddChildToHorizontalBox(Label);
-			LabelSlot->SetPadding(FMargin(16.f));
-			FSlateChildSize LabelSize(ESlateSizeRule::Fill);
-			LabelSize.Value = 0.7f;
-			LabelSlot->SetSize(LabelSize);
-			UHorizontalBoxSlot* ControlSlot = NewRow->AddChildToHorizontalBox(Control);
-			List->AddChildToVerticalBox(NewRow);
-			return ControlSlot;
-		};
-
 		FPSLimitComboBox = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass());
-		for (int Limit : ABasePlayerController::FPS_LIMIT_OPTIONS)
+		for (int Limit : StalkerVideo::FPSLimitOptions)
 		{
 			FPSLimitComboBox->AddOption(Limit == 0
 				? NSLOCTEXT("VideoSettings", "Unlimited", "Unlimited").ToString()
 				: FString::FromInt(Limit));
 		}
 		FPSLimitComboBox->SetToolTipText(NSLOCTEXT("VideoSettings", "FPSLimitHint", "The main menu and lobby are capped at 60 FPS."));
-		UHorizontalBoxSlot* LimitSlot = AddRow(NSLOCTEXT("VideoSettings", "FPSLimit", "FPS Limit"), FPSLimitComboBox);
-		FSlateChildSize LimitSize(ESlateSizeRule::Fill);
-		LimitSize.Value = 0.3f;
-		LimitSlot->SetSize(LimitSize);
-		LimitSlot->SetPadding(FMargin(0.f, 16.f, 16.f, 16.f));
+		UHorizontalBox* LimitRow = AddSettingsRow(VerticalBox_65, NSLOCTEXT("VideoSettings", "FPSLimit", "FPS Limit"), 0.7f);
+		AddSettingsColumn(LimitRow, FPSLimitComboBox, 0.3f, FMargin(0.f, 16.f, 16.f, 16.f));
 
 		VSyncCheckBox = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass());
-		AddRow(NSLOCTEXT("VideoSettings", "VSync", "VSync"), VSyncCheckBox)->SetVerticalAlignment(VAlign_Center);
+		UHorizontalBox* VSyncRow = AddSettingsRow(VerticalBox_65, NSLOCTEXT("VideoSettings", "VSync", "VSync"), 0.7f);
+		VSyncRow->AddChildToHorizontalBox(VSyncCheckBox)->SetVerticalAlignment(VAlign_Center);
 
 		FPSLimitComboBox->OnSelectionChanged.AddDynamic(this, &UVideoSettingsUI::OnFPSLimitChanged);
 		VSyncCheckBox->OnCheckStateChanged.AddDynamic(this, &UVideoSettingsUI::OnVSyncChanged);
 	}
 
-	const int Limit = ABasePlayerController::NormalizeFPSLimit(Settings->GetIntSettingValue(
-		ESettingsType::Video, ABasePlayerController::FPS_LIMIT_SETTING_KEY, ABasePlayerController::DEFAULT_FPS_LIMIT));
-	const bool bVSync = Settings->GetIntSettingValue(
-		ESettingsType::Video, ABasePlayerController::VSYNC_SETTING_KEY, ABasePlayerController::DEFAULT_VSYNC) == 1;
-	FPSLimitComboBox->SetSelectedIndex(ABasePlayerController::FPS_LIMIT_OPTIONS.IndexOfByKey(Limit));
+	const int Limit = StalkerVideo::NormalizeFPSLimit(StalkerVideo::FPSLimit.Read(*Settings));
+	const bool bVSync = StalkerVideo::VSync.Read(*Settings) == 1;
+	FPSLimitComboBox->SetSelectedIndex(StalkerVideo::FPSLimitOptions.IndexOfByKey(Limit));
 	VSyncCheckBox->SetIsChecked(bVSync);
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::FPS_LIMIT_SETTING_KEY, Limit);
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::VSYNC_SETTING_KEY, bVSync ? 1 : 0);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::FPSLimit.Key, Limit);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::VSync.Key, bVSync ? 1 : 0);
 }
 
 void UVideoSettingsUI::OnFPSLimitChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
 {
 	const int Index = FPSLimitComboBox->FindOptionIndex(SelectedItem);
-	if (!bIsInitializing && ABasePlayerController::FPS_LIMIT_OPTIONS.IsValidIndex(Index))
+	if (!bIsInitializing && StalkerVideo::FPSLimitOptions.IsValidIndex(Index))
 	{
-		ApplyIntSetting(ESettingsType::Video, ABasePlayerController::FPS_LIMIT_SETTING_KEY, ABasePlayerController::FPS_LIMIT_OPTIONS[Index]);
+		ApplyIntSetting(ESettingsType::Video, StalkerVideo::FPSLimit.Key, StalkerVideo::FPSLimitOptions[Index]);
 	}
 }
 
@@ -217,7 +106,7 @@ void UVideoSettingsUI::OnVSyncChanged(bool bChecked)
 {
 	if (!bIsInitializing)
 	{
-		ApplyIntSetting(ESettingsType::Video, ABasePlayerController::VSYNC_SETTING_KEY, bChecked ? 1 : 0);
+		ApplyIntSetting(ESettingsType::Video, StalkerVideo::VSync.Key, bChecked ? 1 : 0);
 	}
 }
 
@@ -266,8 +155,8 @@ void UVideoSettingsUI::ApplyScreenSettings()
 
 	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
 	{
-		Settings->PutIntSettingValue(ESettingsType::Video, ABasePlayerController::FULLSCREEN_MODE_SETTING_KEY, CurrentWindowMode);
-		Settings->PutStringSettingValue(ESettingsType::Video, ABasePlayerController::SCREEN_RESOLUTION_SETTING_KEY,
+		Settings->PutIntSettingValue(ESettingsType::Video, StalkerVideo::FullscreenMode.Key, CurrentWindowMode);
+		Settings->PutStringSettingValue(ESettingsType::Video, StalkerVideo::ScreenResolutionKey,
 			FString::FromInt(CurrentResolution.X) + TEXT("x") + FString::FromInt(CurrentResolution.Y));
 		if (!bIsInitializing)
 		{
@@ -281,146 +170,118 @@ void UVideoSettingsUI::ApplyScreenSettings()
 
 // ------------------------------------------------------------------------- Advanced Settings --------------------------------------------------------------------------
 
-int UVideoSettingsUI::ClampIntValue(int Value, int Min, int Max)
-{
-	if (Value < Min)
-	{
-		Value = Min;
-	}
-	else if (Value > Max)
-	{
-		Value = Max;
-	}
-
-	return Value;
-}
-
-float UVideoSettingsUI::ClampFloatValue(float Value, float Min, float Max)
-{
-	if (Value < Min)
-	{
-		Value = Min;
-	}
-	else if (Value > Max)
-	{
-		Value = Max;
-	}
-
-	return Value;
-}
-
 void UVideoSettingsUI::SetScreenPercentage(int ScreenPercentage)
 {
-	ScreenPercentage = ClampIntValue(ScreenPercentage, 50, 100);
+	ScreenPercentage = FMath::Clamp(ScreenPercentage, 50, 100);
 	OnScreenPercentageUpdated(ScreenPercentage);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::SCREEN_PERCENTAGE_SETTING_KEY, ScreenPercentage);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::ScreenPercentage.Key, ScreenPercentage);
 }
 
 void UVideoSettingsUI::SetBrightness(float Brightness)
 {
-	Brightness = ClampFloatValue(Brightness, 0.5f, 5.0f);
+	Brightness = FMath::Clamp(Brightness, 0.5f, 5.0f);
 	OnBrightnessUpdated(Brightness);
 
-	ApplyFloatSetting(ESettingsType::Video, ABasePlayerController::BRIGHTNESS_SETTING_KEY, Brightness);
+	ApplyFloatSetting(ESettingsType::Video, StalkerVideo::BrightnessKey, Brightness);
 }
 
 void UVideoSettingsUI::SetFieldOfView(int FieldOfView)
 {
-	FieldOfView = ClampIntValue(FieldOfView, 60, 120);
+	FieldOfView = FMath::Clamp(FieldOfView, 60, 120);
 	OnFieldOfViewUpdated(FieldOfView);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY, FieldOfView);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::FieldOfView.Key, FieldOfView);
 }
 
 void UVideoSettingsUI::SetAntialiasingMethod(int AntialiasingMethod)
 {
-	AntialiasingMethod = ClampIntValue(AntialiasingMethod, 0, 2);
+	AntialiasingMethod = FMath::Clamp(AntialiasingMethod, 0, 2);
 	OnAntialiasingMethodUpdated(AntialiasingMethod);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::ANTIALIASING_METHOD_SETTING_KEY, AntialiasingMethod);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::AntialiasingMethod.Key, AntialiasingMethod);
 }
 
 void UVideoSettingsUI::SetAntialiasingQuality(int AntialiasingQuality)
 {
-	AntialiasingQuality = ClampIntValue(AntialiasingQuality, 1, 4);
+	AntialiasingQuality = FMath::Clamp(AntialiasingQuality, 1, 4);
 	OnAntialiasingQualityUpdated(AntialiasingQuality);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::ANTIALIASING_QUALITY_SETTING_KEY, AntialiasingQuality);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::AntialiasingQuality.Key, AntialiasingQuality);
 }
 
 void UVideoSettingsUI::SetEffectsQuality(int EffectsQuality)
 {
-	EffectsQuality = ClampIntValue(EffectsQuality, 0, 4);
+	EffectsQuality = FMath::Clamp(EffectsQuality, 0, 4);
 	OnEffectsQualityUpdated(EffectsQuality);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::EFFECTS_QUALITY_SETTING_KEY, EffectsQuality);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::EffectsQuality.Key, EffectsQuality);
 }
 
 void UVideoSettingsUI::SetPostProcessQuality(int PostProcessQuality)
 {
-	PostProcessQuality = ClampIntValue(PostProcessQuality, 0, 4);
+	PostProcessQuality = FMath::Clamp(PostProcessQuality, 0, 4);
 	OnPostProcessQualityUpdated(PostProcessQuality);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::POST_PROCESS_QUALITY_SETTING_KEY, PostProcessQuality);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::PostProcessQuality.Key, PostProcessQuality);
 }
 
 void UVideoSettingsUI::SetShadowQuality(int ShadowQuality)
 {
-	ShadowQuality = ClampIntValue(ShadowQuality, 0, 4);
+	ShadowQuality = FMath::Clamp(ShadowQuality, 0, 4);
 	OnShadowQualityUpdated(ShadowQuality);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::SHADOW_QUALITY_SETTING_KEY, ShadowQuality);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::ShadowQuality.Key, ShadowQuality);
 }
 
 void UVideoSettingsUI::SetTextureQuality(int TextureQuality)
 {
-	TextureQuality = ClampIntValue(TextureQuality, 0, 4);
+	TextureQuality = FMath::Clamp(TextureQuality, 0, 4);
 	OnTextureQualityUpdated(TextureQuality);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::TEXTURE_QUALITY_SETTING_KEY, TextureQuality);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::TextureQuality.Key, TextureQuality);
 }
 
 void UVideoSettingsUI::SetAmbientOcclusion(bool AmbientOcclusion)
 {
 	OnAmbientOcclusionUpdated(AmbientOcclusion);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::AMBIENT_OCCLUSION_SETTING_KEY, AmbientOcclusion);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::AmbientOcclusion.Key, AmbientOcclusion);
 }
 
 void UVideoSettingsUI::SetBloom(bool Bloom)
 {
 	OnBloomUpdated(Bloom);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::BLOOM_SETTING_KEY, Bloom);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::Bloom.Key, Bloom);
 }
 
 void UVideoSettingsUI::SetParallax(bool Parallax)
 {
 	OnParallaxUpdated(Parallax);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::PARALLAX_SETTING_KEY, Parallax);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::Parallax.Key, Parallax);
 }
 
 void UVideoSettingsUI::SetFoliageDensity(int FoliageDensity)
 {
-	FoliageDensity = ClampIntValue(FoliageDensity, 0, 4);
+	FoliageDensity = FMath::Clamp(FoliageDensity, 0, 4);
 	OnFoliageDensityUpdated(FoliageDensity);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::FOLIAGE_DENSITY_SETTING_KEY, FoliageDensity);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::FoliageDensity.Key, FoliageDensity);
 }
 
 void UVideoSettingsUI::SetFoliageDistance(int FoliageDistance)
 {
-	FoliageDistance = ClampIntValue(FoliageDistance, 0, 4);
+	FoliageDistance = FMath::Clamp(FoliageDistance, 0, 4);
 	OnFoliageDistanceUpdated(FoliageDistance);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::FOLIAGE_DISTANCE_SETTING_KEY, FoliageDistance);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::FoliageDistance.Key, FoliageDistance);
 }
 
 void UVideoSettingsUI::SetShowFPS(bool ShowFPS)
 {
 	OnShowFPSUpdated(ShowFPS);
 
-	ApplyIntSetting(ESettingsType::Video, ABasePlayerController::SHOW_FPS_SETTING_KEY, ShowFPS ? 1 : 0);
+	ApplyIntSetting(ESettingsType::Video, StalkerVideo::ShowFPS.Key, ShowFPS ? 1 : 0);
 }

@@ -12,6 +12,7 @@
 class UCheckBox;
 class UGameUserSettings;
 class UStalkerMPGameInstance;
+class UVerticalBox;
 
 /**
  * 
@@ -36,6 +37,9 @@ public:
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
+
+	UPROPERTY(meta = (BindWidget))
+	UVerticalBox* VerticalBox_65;
 
 	UPROPERTY()
 		UGameUserSettings* GameUserSettings;
@@ -96,12 +100,6 @@ protected:
 
 
 	// Advanced Settings
-
-	UFUNCTION()
-		int ClampIntValue(int Value, int Min, int Max);
-
-	UFUNCTION()
-		float ClampFloatValue(float Value, float Min, float Max);
 
 	UFUNCTION(BlueprintCallable)
 		void SetScreenPercentage(int ScreenPercentage);
