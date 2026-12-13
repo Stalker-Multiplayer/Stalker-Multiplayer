@@ -55,7 +55,7 @@ void ABaseGameMode::BeginPlay()
 	OnGamemodeLevelLoadedDelegate.BindUFunction(this, "OnGamemodeLevelLoaded");
 	ABaseLevelDataActor::GamemodeLevelLoadedDelegate.AddUnique(OnGamemodeLevelLoadedDelegate);
 
-	FString GamemodeLevelName = UGameplayStatics::GetCurrentLevelName(GetWorld(), true) + "_" + GetGameModeName();
+	FString GamemodeLevelName = UGameplayStatics::GetCurrentLevelName(GetWorld(), true) + "_" + GetGameplayLayer();
 	UE_LOG(LogStalkerGameMode, Log, TEXT("Loading sublevel=%s"), *GamemodeLevelName);
 	UGameplayStatics::LoadStreamLevel(GetWorld(), FName(*GamemodeLevelName), true, true, FLatentActionInfo());
 }

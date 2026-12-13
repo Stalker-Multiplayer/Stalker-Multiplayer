@@ -127,6 +127,13 @@ public:
 	UPROPERTY()
 		FString LastWeatherType;
 
+	// Keep the same transition on every peer, even if a client is behind a keyframe.
+	UPROPERTY()
+		TArray<FWeatherTimeOfDayData> TransitionKeys;
+
+	UPROPERTY()
+		TArray<FString> TransitionTypes;
+
 	UPROPERTY()
 		int StartTime = -1;
 
@@ -270,7 +277,8 @@ private:
 		float CurrentTime;
 
 	UPROPERTY(ReplicatedUsing = OnRep_TimelinePosition)
-		float TimelinePosition = 0;
+		// A client joining at position zero must still receive the initial notification.
+		float TimelinePosition = -1;
 
 	UPROPERTY()
 		bool TimelinePositionReplicated = false;
@@ -487,6 +495,8 @@ public:
 
 	UFUNCTION()
 		void AddTime(FTimecode Time, int SecondsForChange);
+
+	void StartDayCycle(int32 DayLengthMinutes);
 
 	UFUNCTION()
 		void SetTimeOfDay(FTimecode FinalTime, int SecondsForChange, bool ForceNextDay);

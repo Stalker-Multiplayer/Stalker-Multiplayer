@@ -120,7 +120,7 @@ private:
 public:
 
 	UFUNCTION()
-		void SpawnItems();
+		int32 SpawnItems();
 
 	UFUNCTION()
 		int GetTotalItemsWeight() { return TotalItemsWeight; }

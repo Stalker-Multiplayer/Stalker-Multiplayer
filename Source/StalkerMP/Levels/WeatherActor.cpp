@@ -467,6 +467,22 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 	}
 }
 
+void AWeatherActor::StartDayCycle(int32 DayLengthMinutes)
+{
+	if (!HasAuthority() || !ChangingWeatherTimeline || !WeatherDataIsReady)
+	{
+		UE_LOG(LogStalkerWeather, Error, TEXT("Cannot start day cycle before weather initialization"));
+		return;
+	}
+
+	// Generate a new forecast at each quarter day, including across midnight.
+	const FTimecode Step(6, 0, 0, 0, false);
+	const int32 Duration = FMath::Clamp(DayLengthMinutes, 1, 1440) * 60 / 4;
+	ChangingWeatherTimeline->SetTimelineFinishedFunc(
+		FOnTimelineEventStatic::CreateUObject(this, &AWeatherActor::AddTime, Step, Duration));
+	AddTime(Step, Duration);
+}
+
 void AWeatherActor::AddTime(FTimecode Time, int SecondsForChange)
 {
 	int FinalSeconds = CurrentTime + USMPFunctions::TimecodeToSeconds(Time);
@@ -482,17 +498,20 @@ void AWeatherActor::AddTime(FTimecode Time, int SecondsForChange)
 
 void AWeatherActor::SetTimeOfDay(FTimecode FinalTime, int SecondsForChange, bool ForceNextDay)
 {
-	if (AllowedWeathers.Num() == 0)
+	if (!HasAuthority() || AllowedWeathers.Num() == 0 || (SecondsForChange > 1 && CurrentWeatherTypes.Num() < 2)
+		|| CurrentWeatherTypes.Num() != CurrentWeatherDatas.Num())
 	{
 		return;
 	}
 
 	FString LastWeatherType = NextWeatherType;
+	int32 TransitionLength = CurrentWeatherTypes.Num();
 	for (int i = 1; i < CurrentWeatherTypes.Num(); i++)
 	{
 		if (AllowedWeathers.Contains(CurrentWeatherTypes[i]))
 		{
 			LastWeatherType = CurrentWeatherTypes[i];
+			TransitionLength = i + 1;
 			break;
 		}
 	}
@@ -503,6 +522,12 @@ void AWeatherActor::SetTimeOfDay(FTimecode FinalTime, int SecondsForChange, bool
 	}
 
 	FGenerateWeatherData GenerateWeatherData;
+	if (SecondsForChange > 1)
+	{
+		// The server decides which keys survive, including any active weather override.
+		GenerateWeatherData.TransitionKeys.Append(CurrentWeatherDatas.GetData(), TransitionLength);
+		GenerateWeatherData.TransitionTypes.Append(CurrentWeatherTypes.GetData(), TransitionLength);
+	}
 	GenerateWeatherData.LastWeatherType = LastWeatherType;
 	GenerateWeatherData.StartTime = CurrentTime;
 	GenerateWeatherData.Seed = FMath::Rand();
@@ -557,24 +582,8 @@ void AWeatherActor::Multicast_GenerateWeather_Implementation(FGenerateWeatherDat
 	}
 	else
 	{
-		int IndexToDeleteFrom = -1;
-		for (int i = 1; i < CurrentWeatherTypes.Num(); i++)
-		{
-			if (AllowedWeathers.Contains(CurrentWeatherTypes[i]))
-			{
-				IndexToDeleteFrom = i + 1;
-				break;
-			}
-		}
-
-		if (IndexToDeleteFrom >= 0)
-		{
-			while (CurrentWeatherDatas.Num() > IndexToDeleteFrom)
-			{
-				CurrentWeatherDatas.RemoveAt(IndexToDeleteFrom);
-				CurrentWeatherTypes.RemoveAt(IndexToDeleteFrom);
-			}
-		}
+		CurrentWeatherDatas = MoveTemp(GenerateWeatherData.TransitionKeys);
+		CurrentWeatherTypes = MoveTemp(GenerateWeatherData.TransitionTypes);
 
 		CurrentWeather = CurrentWeatherDatas[CurrentWeatherDatas.Num() - 1];
 		CurrentWeatherType = CurrentWeatherTypes[CurrentWeatherTypes.Num() - 1];

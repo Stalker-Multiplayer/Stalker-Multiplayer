@@ -78,6 +78,8 @@ protected:
 	UFUNCTION()
 		virtual FString GetGameModeName();
 
+	virtual FString GetGameplayLayer() { return GetGameModeName(); }
+
 public:
 
 	UFUNCTION()

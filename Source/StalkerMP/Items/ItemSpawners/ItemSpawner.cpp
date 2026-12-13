@@ -60,16 +60,17 @@ void AItemSpawner::BeginPlay()
 	}
 }
 
-void AItemSpawner::SpawnItems()
+int32 AItemSpawner::SpawnItems()
 {
 	if (!HasAuthority() || ItemSpawnRegionsInside.Num() == 0)
 	{
-		return;
+		return 0;
 	}
 
 	int ItemsWeightLeft = TotalItemsWeight;
 	TArray<AItemSpawnRegion*> EmptyItemSpawnRegions = ItemSpawnRegionsInside;
 	EmptyItemSpawnRegions.RemoveAll([](AItemSpawnRegion* Region) { return !IsValid(Region); });
+	const int32 AvailableRegions = EmptyItemSpawnRegions.Num();
 
 	// Look up existing unique items once, even if an entry occurs in several lists.
 	SpawnedItemClasses.Reset();
@@ -159,6 +160,7 @@ void AItemSpawner::SpawnItems()
 		}
 	}
 	SpawnedItemClasses.Reset();
+	return AvailableRegions - EmptyItemSpawnRegions.Num();
 }
 
 ABaseItem* AItemSpawner::SpawnItem(AItemSpawnRegion* ItemSpawnRegion, FSpawnableItemData SpawnableItemData)
