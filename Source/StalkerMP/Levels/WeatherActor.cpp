@@ -15,7 +15,9 @@
 #include "Particles/ParticleSystemComponent.h"
 #include "Curves/CurveFloat.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Net/UnrealNetwork.h"
@@ -164,6 +166,11 @@ void AWeatherActor::BeginPlay()
 	{
 		RainParticleSystem->Deactivate();
 		RainDepthCaptureComponent2D->Deactivate();
+	}
+	else if (GetWorld()->IsGameWorld())
+	{
+		const FString Map = UGameplayStatics::GetCurrentLevelName(this, true);
+		bAdjustDaylight = Map == TEXT("Bar") || Map == TEXT("Zaton");
 	}
 
 	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
@@ -369,9 +376,44 @@ void AWeatherActor::ApplyCurrentWeatherTimeline(float Val)
 	}
 }
 
+void AWeatherActor::AdjustDaylight(FWeatherTimeOfDayData& Weather) const
+{
+	// The directional light also supplies moonlight. Fade the adjustment with the sky, fog and blowouts.
+	const FLinearColor& Sky = Weather.SkyLightColor;
+	const float Luminance = Sky.R * 0.2126f + Sky.G * 0.7152f + Sky.B * 0.0722f;
+	const float Blend = FMath::Clamp(WeatherLerpValue, 0.f, 1.f);
+	const float NormalWeather = FMath::Lerp(CurrentWeatherType.StartsWith(TEXT("blowout")) ? 0.f : 1.f,
+		NextWeatherType.StartsWith(TEXT("blowout")) ? 0.f : 1.f, Blend);
+	const float Daylight = NormalWeather * FMath::SmoothStep(0.021f, 0.046f, Luminance)
+		* (1.f - FMath::SmoothStep(0.05f, 0.15f, Weather.FogDensity));
+	if (Daylight == 0.f)
+	{
+		return;
+	}
+
+	const auto ClearSkyWeight = [](const FString& Type)
+	{
+		return Type == TEXT("clear") ? 1.f : (Type == TEXT("partly") ? 0.25f : 0.f);
+	};
+	const float Clear = FMath::Lerp(ClearSkyWeight(CurrentWeatherType), ClearSkyWeight(NextWeatherType), Blend);
+	const float LowSun = 1.f - FMath::SmoothStep(0.047f, 0.066f, Luminance);
+
+	// Strengthen direct sunlight at noon and bring out shaded surfaces towards evening.
+	Weather.SunLightIntensity *= 1.f + Daylight * (0.25f + 0.20f * Clear);
+	Weather.SkyLightIntensity *= 1.f + Daylight * (0.14f + Clear * (0.06f + 0.24f * LowSun));
+	const float SkyScale = 1.f - 0.10f * Daylight * Clear;
+	Weather.SkyColor.R *= SkyScale;
+	Weather.SkyColor.G *= SkyScale;
+	Weather.SkyColor.B *= SkyScale;
+}
+
 void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeatherTimeOfDayData NextWeatherData)
 {
 	FWeatherTimeOfDayData LerpedWeather = LerpWeatherF(WeatherData, NextWeatherData, Time);
+	if (bAdjustDaylight)
+	{
+		AdjustDaylight(LerpedWeather);
+	}
 
 	/*if (!HasAuthority())
 		if (WeatherLerpValue < 0 || WeatherLerpValue > 1)

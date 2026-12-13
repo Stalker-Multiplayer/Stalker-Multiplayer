@@ -252,6 +252,8 @@ private:
 	UPROPERTY()
 		float WeatherLerpValue = 0;
 
+	bool bAdjustDaylight = false;
+
 	UPROPERTY()
 		FString CurrentWeatherType;
 
@@ -405,6 +407,8 @@ private:
 
 	UFUNCTION()
 		void ApplyCurrentWeatherTimeline(float Val);
+
+	void AdjustDaylight(FWeatherTimeOfDayData& Weather) const;
 
 	UFUNCTION()
 		FString CalculateNextWeatherType(FRandomStream &RandomStream, const TArray<FString> &TheAllowedWeathers);
