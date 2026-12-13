@@ -17,4 +17,4 @@ set "OPTIONS=%*"
 if not "%~1"=="" set "OPTIONS=%OPTIONS:* =%"
 if "%~2"=="" set "OPTIONS="
 call "%~dp0FindUE427.bat" || exit /b 1
-start "" "%UE427_ROOT%\Engine\Binaries\Win64\UE4Editor.exe" "%~dp0StalkerMP.uproject" "/Game/Levels/%MAP%?game=/Game/GameModes/Test/Logic/TestGameModeBP.TestGameModeBP_C" -game -NoSteam -log %OPTIONS%
+start "" "%UE427_ROOT%\Engine\Binaries\Win64\UE4Editor.exe" "%~dp0StalkerMP.uproject" "/Game/Levels/%MAP%" -game -PreviewMap -NoSteam -log %OPTIONS%

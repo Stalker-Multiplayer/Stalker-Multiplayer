@@ -26,6 +26,11 @@ void AServerStartLevelGameMode::BeginPlay()
 
 	FString GameMode = Instance->GetStringSettingValue(ESettingsType::Server, GAMEMODE_SETTING_KEY, DefaultGameMode);
 	GameMode.TrimStartAndEndInline();
+	// Existing installations can still have Server.cfg from the retired Test mode.
+	if (GameMode.Equals(TEXT("Test"), ESearchCase::IgnoreCase))
+	{
+		GameMode = TEXT("Zone");
+	}
 
 	const FString LevelsSetting = Instance->GetStringSettingValue(ESettingsType::Server, MAPS_SETTING_KEY, DefaultMaps);
 	TArray<FString> Maps;

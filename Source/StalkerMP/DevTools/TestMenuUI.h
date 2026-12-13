@@ -6,7 +6,7 @@
 #include "Blueprint/UserWidget.h"
 #include "TestMenuUI.generated.h"
 
-class ATestPlayerController;
+class UDevToolsComponent;
 
 /**
  * 
@@ -22,7 +22,7 @@ class STALKERMP_API UTestMenuUI : public UUserWidget
 private:
 
 	UPROPERTY()
-		ATestPlayerController* PlayerController;
+		UDevToolsComponent* Tools;
 
 
 
@@ -54,8 +54,7 @@ protected:
 
 public:
 
-	UFUNCTION(BlueprintCallable)
-		void SetPlayerController(ATestPlayerController* ThePlayerController) { PlayerController = ThePlayerController; }
+	void SetTools(UDevToolsComponent* InTools) { Tools = InTools; }
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintPure)
 		void SetNormalWeatherTypes(const TArray<FString> &WeatherTypes);

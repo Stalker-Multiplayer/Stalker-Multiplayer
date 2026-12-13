@@ -1,6 +1,9 @@
 #include "ZoneGameMode.h"
 
 #include "StalkerMP/StalkerMP.h"
+#include "StalkerMP/DevTools/DevToolsComponent.h"
+#include "StalkerMP/GameModes/BasePlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/GameModes/BR/Actors/BRBlowoutActor.h"
 #include "StalkerMP/Items/ItemSpawners/ItemSpawner.h"
@@ -21,6 +24,12 @@ void AZoneGameMode::StartWorld()
 	if (bWorldReady)
 	{
 		return;
+	}
+
+	// Develop's hand-placed items share the same world as the generated Zone loot.
+	if (UGameplayStatics::GetCurrentLevelName(this, true) == TEXT("Develop"))
+	{
+		UGameplayStatics::LoadStreamLevel(this, TEXT("Develop_Test"), true, true, FLatentActionInfo());
 	}
 
 	for (TActorIterator<ABRBlowoutActor> It(GetWorld()); It; ++It)
@@ -65,6 +74,15 @@ void AZoneGameMode::EnterZone(APlayerController* Player)
 	{
 		return;
 	}
+	if (GetNetMode() == NM_Standalone && FParse::Param(FCommandLine::Get(), TEXT("PreviewMap")))
+	{
+		RespawnAsPawn(Cast<ABasePlayerController>(Player),
+			LoadClass<APawn>(nullptr, TEXT("/Game/Pawns/Spectator/SpectatorBP.SpectatorBP_C")),
+			FTransform(FVector(0, 0, 1000)));
+		return;
+	}
+
+	UDevToolsComponent::GrantTo(Player);
 	RestartPlayer(Player);
 	if (Cast<APlayerCharacter>(Player->GetPawn()))
 	{

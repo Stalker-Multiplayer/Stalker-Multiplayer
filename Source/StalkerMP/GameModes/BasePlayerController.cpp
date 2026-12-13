@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "BasePlayerController.h"
+#include "StalkerMP/DevTools/DevToolsComponent.h"
 
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
 #include "StalkerMP/UI/GameMenu/GameMenuUI.h"
@@ -222,6 +223,10 @@ void ABasePlayerController::SetupInputComponent()
 		InputComponent->BindAction(ABasePlayerController::ACTION_MOUSE_WHEEL_UP, IE_Pressed, this, &ABasePlayerController::OnMouseWheelUp);
 		InputComponent->BindAction(ABasePlayerController::ACTION_MOUSE_WHEEL_DOWN, IE_Pressed, this, &ABasePlayerController::OnMouseWheelDown);
 		InputComponent->BindAction(ABasePlayerController::ACTION_TOGGLE_MAP, IE_Pressed, this, &ABasePlayerController::ToggleMapUI);
+		if (UDevToolsComponent* Tools = FindComponentByClass<UDevToolsComponent>())
+		{
+			Tools->BindInput(InputComponent);
+		}
 	}
 }
 
@@ -377,12 +382,14 @@ void ABasePlayerController::OnMouseWheelDown()
 
 bool ABasePlayerController::IsAnyMenuVisible()
 {
+	const UDevToolsComponent* Tools = FindComponentByClass<UDevToolsComponent>();
 	bool CustomUIVisible = false;
 	if (APlayerCharacter* PlayerCharacter = Cast<APlayerCharacter>(GetPawn())) {
 		CustomUIVisible = PlayerCharacter->IsCustomUIVisible();
 	}
 
 	return IsGameMenuVisible()
+		|| (Tools && Tools->IsMenuVisible())
 		|| (BaseGameUI && BaseGameUI->IsMapVisible())
 		|| CustomUIVisible;
 }
@@ -395,6 +402,10 @@ bool ABasePlayerController::IsGameMenuVisible()
 
 void ABasePlayerController::HideAllUI(bool HideCustom)
 {
+	if (UDevToolsComponent* Tools = FindComponentByClass<UDevToolsComponent>())
+	{
+		Tools->HideMenu();
+	}
 	ShowSettingsUI(false);
 	ShowGameMenuUI(false);
 	ShowGameUI(false);

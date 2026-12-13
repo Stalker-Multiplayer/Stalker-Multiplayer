@@ -4,7 +4,7 @@
 
 Открывай `StalkerMP.uproject` в Unreal Engine 4.27.2. Основной проект содержит клиент и сервер. Пути ниже указаны от корня проекта.
 
-- `Source/StalkerMP/` — модуль C++. Начинай с `StalkerMPGameInstance.cpp` для настроек и с `GameModes/` для игровой логики. Общие классы находятся в корне `GameModes/`, основной режим в `Zone/`, режим разработчика в `Test/`, главное меню в `MainMenu/`. В `BR/Actors/` сохранены акторы выброса и точек интереса.
+- `Source/StalkerMP/` — модуль C++. Настройки в `StalkerMPGameInstance.cpp`, общие классы в `GameModes/`, единственный игровой режим в `GameModes/Zone/`, главное меню в `GameModes/MainMenu/`. В `GameModes/BR/Actors/` сохранены акторы выброса и точек интереса. Меню разработчика и сетевые команды находятся в `DevTools/`.
 - `Content/` — ресурсы Unreal. Проверяй связанные Blueprints в `Content/GameModes/`, `Content/Pawns/` и `Content/UI/` при изменении классов C++. Путь Unreal `/Game/` соответствует `Content/`.
 - `Content/Levels/` — меню, стартовая карта сервера и карты Develop. Вложенный каталог `Content/Levels/StalkerLevels/` — часть основного репозитория с картой Затон, материалами, текстурами и звуками. Карты используют классы и Blueprints основного проекта.
 - `../Stalker-Multiplayer-Assets/` — отдельный репозиторий исходных материалов и инструментов импорта. Сборка C++ не запускает импорт из Assets.
@@ -62,13 +62,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 
 - Цели UnrealBuildTool в `Source/*.Target.cs` — `StalkerMP` (игра), `StalkerMPEditor` (редактор), `StalkerMPServer` (выделенный сервер). Зависимости модуля перечислены в `Source/StalkerMP/StalkerMP.Build.cs`. Для сборки редактора на Windows запусти `BuildEditor.bat`. Для VS Code запусти `GenerateVSCode.bat`. Он создаёт локальный `StalkerMP.code-workspace` и конфигурацию IntelliSense.
 - В `StalkerMP.uproject` включены OnlineSubsystemSteam, PythonScriptPlugin и EditorScriptingUtilities. В `Config/DefaultEngine.ini` выбран Steam с `SteamDevAppId=480`. Там же заданы GameInstance, стартовые карты клиента и сервера.
-- Проверяй изменения игровых механик на выделенном сервере минимум с одним клиентом. `StartLocal.bat` открывает Develop в Test, `StartLocal.bat Zaton` открывает Затон в Zone. Для двух клиентов укажи число после режима, например `StartLocal.bat Develop Zone 2`. В Test подлети к земле и нажми **P**, чтобы выбрать персонажа.
+- Проверяй игровые механики на выделенном сервере минимум с одним клиентом. `StartLocal.bat` открывает Develop, `StartLocal.bat Zaton 2` — Затон с двумя клиентами. Обе карты запускают Zone. **P** открывает Dev Tools. Для обычной игры без меню добавь `-NoDevTools`. Новые инструменты должны вызывать штатные системы мира с проверкой разрешений на сервере.
 - `Tools/LocalServer.ps1` ждёт загрузки игрового подуровня и определяет порт после смены карты. Закрой все клиентские окна запуска для остановки его сервера. Для проверки репликации с двумя клиентами без изменения локальных конфигов см. [TestMultiplayer.bat](README.md#автоматическая-сетевая-проверка).
 - Standalone оставлен для просмотра карты и графики через `PreviewMap.bat [Develop|Zaton]`. Поддержку геймплея в Standalone не предусматриваем.
-- Для раздельного запуска используй `StartClient.bat` и один из `StartServer_Test.bat`, `StartServer_Zone.bat`. Они передают дополнительные аргументы UE. Сервер использует порт 7778 и QueryPort 27017. Все скрипты запуска вызывают `FindUE427.bat` (переменная `UE427_ROOT` или реестр).
+- Для раздельного запуска используй `StartServer_Zone.bat` и `StartClient.bat`. Они передают дополнительные аргументы UE. Сервер использует порт 7778 и QueryPort 27017. Все скрипты запуска вызывают `FindUE427.bat` (переменная `UE427_ROOT` или реестр).
 - `GameFiles/ConfigExamples/` содержит образцы. Проверь фактический путь настроек перед запуском. В `StalkerMPGameInstance.h` значение `SaveDirectory` по умолчанию равно `../../Config`. Параметр `-ServerConfig` задаёт имя файла, по умолчанию `Server.cfg`.
-- `GameModes/ServerStartLevel/ServerStartLevelGameMode.cpp` читает `Maps` и `GameMode`, открывает первую карту и формирует путь к Blueprint режима. В образце Test указаны Develop и Zaton.
-- Подуровни `Develop_BR` и `Zaton_BR` сохраняют расстановку лута и выбросы. Zone загружает их через `GetGameplayLayer()`. Test загружает свой подуровень. Проверяй Zone командой `TestMultiplayer.bat -Mode Zone -Map Zaton`.
+- `GameModes/ServerStartLevel/ServerStartLevelGameMode.cpp` читает `Maps` и `GameMode`, открывает первую карту и формирует путь к Blueprint режима. В `Server_Zone.cfg` выбрана карта Zaton.
+- Подуровни `Develop_BR` и `Zaton_BR` сохраняют расстановку лута и выбросы. Zone загружает их через `GetGameplayLayer()`. На Develop дополнительно загружается площадка `Develop_Test`. Исторические имена `Test` у ресурсов карты и UI не означают отдельный режим. Проверяй Zone командой `TestMultiplayer.bat -Map Zaton`.
 
 ## Git и проверка изменений
 
