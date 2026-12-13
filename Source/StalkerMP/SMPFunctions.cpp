@@ -17,6 +17,7 @@ FTimecode USMPFunctions::ParseTimeString(FString TimeString)
 
 FTimecode USMPFunctions::SecondsToTimecode(int SecondsVal)
 {
+	SecondsVal = ((SecondsVal % SECONDS_IN_DAY) + SECONDS_IN_DAY) % SECONDS_IN_DAY;
 	int Hours = SecondsVal / SECONDS_IN_HOUR;
 	int Minutes = (SecondsVal - Hours * SECONDS_IN_HOUR) / 60;
 	int Seconds = (SecondsVal - Hours * SECONDS_IN_HOUR - Minutes * 60);

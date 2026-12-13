@@ -15,16 +15,41 @@ const FString AServerStartLevelGameMode::MAPS_SETTING_KEY = "Maps";
 // Called when the game starts or when spawned
 void AServerStartLevelGameMode::BeginPlay()
 {
-	FString GameMode = GetGameInstance<UStalkerMPGameInstance>()->GetStringSettingValue(ESettingsType::Server, GAMEMODE_SETTING_KEY, DefaultGameMode);
+	Super::BeginPlay();
 
-	FString LevelsSetting = GetGameInstance<UStalkerMPGameInstance>()->GetStringSettingValue(ESettingsType::Server, MAPS_SETTING_KEY, DefaultMaps);
-	FString StartingLevel = LevelsSetting;
-	LevelsSetting = LevelsSetting.Replace(TEXT(" "), TEXT(""));
-	LevelsSetting.Split(",", &StartingLevel, &LevelsSetting);
-	FString GamemodeLevel = StartingLevel + "_" + GameMode;
+	UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Instance)
+	{
+		return;
+	}
+
+	FString GameMode = Instance->GetStringSettingValue(ESettingsType::Server, GAMEMODE_SETTING_KEY, DefaultGameMode);
+	GameMode.TrimStartAndEndInline();
+
+	const FString LevelsSetting = Instance->GetStringSettingValue(ESettingsType::Server, MAPS_SETTING_KEY, DefaultMaps);
+	TArray<FString> Maps;
+	LevelsSetting.ParseIntoArray(Maps, TEXT(","), true);
+	TArray<FString> FallbackMaps;
+	DefaultMaps.ParseIntoArray(FallbackMaps, TEXT(","), true);
+	Maps.Append(FallbackMaps);
+
+	FString StartingLevel;
+	for (const FString& Map : Maps)
+	{
+		StartingLevel = Map.TrimStartAndEnd();
+		if (!StartingLevel.IsEmpty())
+		{
+			break;
+		}
+	}
+	if (StartingLevel.IsEmpty())
+	{
+		UE_LOG(LogTemp, Error, TEXT("No starting map configured"));
+		return;
+	}
 
 	FString Options;
-	if (!DefaultGameMode.Equals(""))
+	if (!GameMode.IsEmpty())
 	{
 		Options = "Game=/Game/GameModes/{GM}/Logic/{GM}GameModeBP.{GM}GameModeBP_C";
 		Options = Options.Replace(TEXT("{GM}"), *GameMode);

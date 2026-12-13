@@ -11,8 +11,9 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine.h"
 #include "Kismet/KismetMathLibrary.h"
-#include "Kismet/KismetSystemLibrary.h"
-#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "OnlineSubsystemNames.h"
 
 
 const FString UStalkerMPGameInstance::SERVER_NAME_SETTING_KEY = "ServerName";
@@ -26,7 +27,7 @@ FOnStringSettingValueUpdatedDelegate UStalkerMPGameInstance::OnStringSettingValu
 
 void UStalkerMPGameInstance::Init()
 {
-	//Super::Init();
+	Super::Init();
 
 	LoadAllSettings();
 
@@ -38,9 +39,9 @@ void UStalkerMPGameInstance::Init()
 
 void UStalkerMPGameInstance::Shutdown()
 {
-	//Super::Shutdown();
-
 	DestroyOnlineSubsystem();
+
+	Super::Shutdown();
 }
 
 
@@ -65,82 +66,82 @@ void UStalkerMPGameInstance::LoadAllSettings()
 
 FString UStalkerMPGameInstance::ParseLaunchOption(FString Key, FString Fallback)
 {
-	TArray<FString> OptionsArray;
-	FString CommandLine = UKismetSystemLibrary::GetCommandLine();
-	CommandLine.ParseIntoArray(OptionsArray, TEXT(" "), true);
+	FString Value;
+	return FParse::Value(FCommandLine::Get(), *(FString(TEXT("-")) + Key + TEXT("=")), Value) ? Value : Fallback;
+}
 
-	for (FString Option : OptionsArray)
+TMap<FString, FString>* UStalkerMPGameInstance::GetSettingsMap(ESettingsType SettingsType, FString* OutFileName)
+{
+	switch (SettingsType)
 	{
-		if (Option.StartsWith("-" + Key)) {
-			FString _;
-			FString Value;
-			Option.Split("=", &_, &Value);
-
-			return Value;
+	case ESettingsType::General:
+		if (OutFileName)
+		{
+			*OutFileName = GeneralSettingsFileName;
 		}
+		return &Map_GeneralSettings;
+	case ESettingsType::Video:
+		if (OutFileName)
+		{
+			*OutFileName = VideoSettingsFileName;
+		}
+		return &Map_VideoSettings;
+	case ESettingsType::Sound:
+		if (OutFileName)
+		{
+			*OutFileName = SoundSettingsFileName;
+		}
+		return &Map_SoundSettings;
+	case ESettingsType::Controls:
+		if (OutFileName)
+		{
+			*OutFileName = ControlsSettingsFileName;
+		}
+		return &Map_ControlsSettings;
+	case ESettingsType::Server:
+		if (OutFileName)
+		{
+			*OutFileName = ServerSettingsFileName;
+		}
+		return &Map_ServerSettings;
+	default:
+		return nullptr;
 	}
-
-	return Fallback;
 }
 
 void UStalkerMPGameInstance::LoadSettings(ESettingsType SettingsType)
 {
-	IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
-
-	if (PlatformFile.CreateDirectoryTree(*SaveDirectory))
+	FString FileName;
+	TMap<FString, FString>* Settings = GetSettingsMap(SettingsType, &FileName);
+	if (!Settings || !FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*SaveDirectory))
 	{
-		TMap<FString, FString>* MapToSaveTo;
-		FString FileName;
-		switch (SettingsType)
+		return;
+	}
+
+	Settings->Empty();
+	TArray<FString> LoadedSettings;
+	FFileHelper::LoadFileToStringArray(LoadedSettings, *(SaveDirectory / FileName), FFileHelper::EHashOptions::None);
+
+	for (const FString& Line : LoadedSettings)
+	{
+		FString Setting;
+		if (!Line.Split(TEXT("#"), &Setting, nullptr))
 		{
-		case ESettingsType::General:
-			MapToSaveTo = &Map_GeneralSettings;
-			FileName = GeneralSettingsFileName;
-			break;
-		case ESettingsType::Video:
-			MapToSaveTo = &Map_VideoSettings;
-			FileName = VideoSettingsFileName;
-			break;
-		case ESettingsType::Sound:
-			MapToSaveTo = &Map_SoundSettings;
-			FileName = SoundSettingsFileName;
-			break;
-		case ESettingsType::Controls:
-			MapToSaveTo = &Map_ControlsSettings;
-			FileName = ControlsSettingsFileName;
-			break;
-		case ESettingsType::Server:
-			MapToSaveTo = &Map_ServerSettings;
-			FileName = ServerSettingsFileName;
-			break;
-		default:
-			TMap<FString, FString> TempMap;
-			MapToSaveTo = &TempMap;
-			FileName = "";
+			Setting = Line;
+		}
+		Setting.TrimStartAndEndInline();
+
+		FString Key;
+		FString Value;
+		if (Setting.IsEmpty() || !Setting.Split(TEXT("="), &Key, &Value))
+		{
+			continue;
 		}
 
-		FString AbsoluteFilePath = SaveDirectory + "/" + *FileName;
-
-		MapToSaveTo->Empty();
-		TArray<FString> LoadedSettings;
-		FFileHelper::LoadFileToStringArray(LoadedSettings, *AbsoluteFilePath, FFileHelper::EHashOptions::None);
-
-		for (FString Setting : LoadedSettings)
+		Key.TrimStartAndEndInline();
+		Value.TrimStartAndEndInline();
+		if (!Key.IsEmpty())
 		{
-			FString Key;
-			FString Value;
-
-			Setting.TrimStartAndEndInline();
-
-			if (Setting.Contains("#"))
-			{
-				Setting.Split("#", &Setting, &Value);
-			}
-			Setting.Split("=", &Key, &Value);
-
-			Key.TrimStartAndEndInline();
-			Value.TrimStartAndEndInline();
-
 			PutStringSettingValue(SettingsType, Key, Value);
 		}
 	}
@@ -148,53 +149,23 @@ void UStalkerMPGameInstance::LoadSettings(ESettingsType SettingsType)
 
 void UStalkerMPGameInstance::SaveSettings(ESettingsType SettingsType)
 {
-	IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
-
-	if (PlatformFile.CreateDirectoryTree(*SaveDirectory))
+	FString FileName;
+	const TMap<FString, FString>* Settings = GetSettingsMap(SettingsType, &FileName);
+	if (!Settings || !FPlatformFileManager::Get().GetPlatformFile().CreateDirectoryTree(*SaveDirectory))
 	{
-		TMap<FString, FString>* MapToSave;
-		FString FileName;
-		switch (SettingsType)
-		{
-		case ESettingsType::General:
-			MapToSave = &Map_GeneralSettings;
-			FileName = GeneralSettingsFileName;
-			break;
-		case ESettingsType::Video:
-			MapToSave = &Map_VideoSettings;
-			FileName = VideoSettingsFileName;
-			break;
-		case ESettingsType::Sound:
-			MapToSave = &Map_SoundSettings;
-			FileName = SoundSettingsFileName;
-			break;
-		case ESettingsType::Controls:
-			MapToSave = &Map_ControlsSettings;
-			FileName = ControlsSettingsFileName;
-			break;
-		case ESettingsType::Server:
-			MapToSave = &Map_ServerSettings;
-			FileName = ServerSettingsFileName;
-			break;
-		default:
-			TMap<FString, FString> TempMap;
-			MapToSave = &TempMap;
-			FileName = "";
-		}
-
-		FString AbsoluteFilePath = SaveDirectory + "/" + *FileName;
-
-		TArray<FString> LinesToSave;
-		for (const TPair<FString, FString>& pair : *MapToSave)
-		{
-			if (!pair.Key.IsEmpty() && !pair.Value.IsEmpty())
-			{
-				LinesToSave.Add(pair.Key + "=" + pair.Value);
-			}
-		}
-
-		FFileHelper::SaveStringArrayToFile(LinesToSave, *AbsoluteFilePath);
+		return;
 	}
+
+	TArray<FString> LinesToSave;
+	for (const TPair<FString, FString>& Pair : *Settings)
+	{
+		if (!Pair.Key.IsEmpty() && !Pair.Value.IsEmpty())
+		{
+			LinesToSave.Add(Pair.Key + "=" + Pair.Value);
+		}
+	}
+
+	FFileHelper::SaveStringArrayToFile(LinesToSave, *(SaveDirectory / FileName));
 }
 
 float UStalkerMPGameInstance::GetFloatSettingValue(ESettingsType SettingsType, FString Key, float Fallback)
@@ -225,113 +196,54 @@ int UStalkerMPGameInstance::GetIntSettingValue(ESettingsType SettingsType, FStri
 
 FString UStalkerMPGameInstance::GetStringSettingValue(ESettingsType SettingsType, FString Key, FString Fallback)
 {
-	TMap<FString, FString>* MapToGetValueFrom;
-	switch (SettingsType)
-	{
-	case ESettingsType::General:
-		MapToGetValueFrom = &Map_GeneralSettings;
-		break;
-	case ESettingsType::Video:
-		MapToGetValueFrom = &Map_VideoSettings;
-		break;
-	case ESettingsType::Sound:
-		MapToGetValueFrom = &Map_SoundSettings;
-		break;
-	case ESettingsType::Controls:
-		MapToGetValueFrom = &Map_ControlsSettings;
-		break;
-	case ESettingsType::Server:
-		MapToGetValueFrom = &Map_ServerSettings;
-		break;
-	default:
-		TMap<FString, FString> TempMap;
-		MapToGetValueFrom = &TempMap;
-	}
-
-	if (MapToGetValueFrom->Contains(Key))
-	{
-		return (*MapToGetValueFrom)[Key];
-	}
-	else
-	{
-		return Fallback;
-	}
+	const TMap<FString, FString>* Settings = GetSettingsMap(SettingsType);
+	const FString* Value = Settings ? Settings->Find(Key) : nullptr;
+	return Value ? *Value : Fallback;
 }
 
 void UStalkerMPGameInstance::RemoveSetting(ESettingsType SettingsType, FString Key)
 {
-	TMap<FString, FString>* MapToRemoveValueFrom;
-	switch (SettingsType)
+	if (TMap<FString, FString>* Settings = GetSettingsMap(SettingsType))
 	{
-	case ESettingsType::General:
-		MapToRemoveValueFrom = &Map_GeneralSettings;
-		break;
-	case ESettingsType::Video:
-		MapToRemoveValueFrom = &Map_VideoSettings;
-		break;
-	case ESettingsType::Sound:
-		MapToRemoveValueFrom = &Map_SoundSettings;
-		break;
-	case ESettingsType::Controls:
-		MapToRemoveValueFrom = &Map_ControlsSettings;
-		break;
-	case ESettingsType::Server:
-		MapToRemoveValueFrom = &Map_ServerSettings;
-		break;
-	default:
-		TMap<FString, FString> TempMap;
-		MapToRemoveValueFrom = &TempMap;
+		Settings->Remove(Key);
 	}
-
-	MapToRemoveValueFrom->Remove(Key);
 }
 
 void UStalkerMPGameInstance::PutFloatSettingValue(ESettingsType SettingsType, FString Key, float Value)
 {
-	PutSettingValue(SettingsType, Key, FString::SanitizeFloat(Value));
-	OnFloatSettingValueUpdatedDelegate.Broadcast(Key, Value);
+	if (PutSettingValue(SettingsType, Key, FString::SanitizeFloat(Value)))
+	{
+		OnFloatSettingValueUpdatedDelegate.Broadcast(Key, Value);
+	}
 }
 
 void UStalkerMPGameInstance::PutIntSettingValue(ESettingsType SettingsType, FString Key, int Value)
 {
-	PutSettingValue(SettingsType, Key, FString::FromInt(Value));
-	OnIntSettingValueUpdatedDelegate.Broadcast(Key, Value);
+	if (PutSettingValue(SettingsType, Key, FString::FromInt(Value)))
+	{
+		OnIntSettingValueUpdatedDelegate.Broadcast(Key, Value);
+	}
 }
 
 void UStalkerMPGameInstance::PutStringSettingValue(ESettingsType SettingsType, FString Key, FString Value)
 {
-	PutSettingValue(SettingsType, Key, Value);
-	OnStringSettingValueUpdatedDelegate.Broadcast(Key, Value);
+	if (PutSettingValue(SettingsType, Key, Value))
+	{
+		OnStringSettingValueUpdatedDelegate.Broadcast(Key, Value);
+	}
 }
 
-void UStalkerMPGameInstance::PutSettingValue(ESettingsType SettingsType, FString Key, FString Value)
+bool UStalkerMPGameInstance::PutSettingValue(ESettingsType SettingsType, FString Key, FString Value)
 {
-	TMap<FString, FString>* MapToPutValueTo;
-	switch (SettingsType)
+	TMap<FString, FString>* Settings = GetSettingsMap(SettingsType);
+	if (!Settings)
 	{
-	case ESettingsType::General:
-		MapToPutValueTo = &Map_GeneralSettings;
-		break;
-	case ESettingsType::Video:
-		MapToPutValueTo = &Map_VideoSettings;
-		break;
-	case ESettingsType::Sound:
-		MapToPutValueTo = &Map_SoundSettings;
-		break;
-	case ESettingsType::Controls:
-		MapToPutValueTo = &Map_ControlsSettings;
-		break;
-	case ESettingsType::Server:
-		MapToPutValueTo = &Map_ServerSettings;
-		break;
-	default:
-		TMap<FString, FString> TempMap;
-		MapToPutValueTo = &TempMap;
+		return false;
 	}
 
-	MapToPutValueTo->Add(Key, Value);
+	Settings->Add(Key, Value);
+	return true;
 }
-
 
 
 
@@ -351,89 +263,112 @@ FString UStalkerMPGameInstance::GetGameVersion()
 
 void UStalkerMPGameInstance::InitOnlineSubsystem()
 {
-	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
-
-	if (OnlineSub)
+	if (UEngine* Engine = GetEngine())
 	{
-		IOnlineSessionPtr SessionInt = OnlineSub->GetSessionInterface();
+		OnNetworkFailureDelegateHandle = Engine->OnNetworkFailure().AddUObject(this, &UStalkerMPGameInstance::OnNetworkFailure);
+	}
 
-		FOnFindSessionsCompleteDelegate OnFindSessionsCompleteDelegate = FOnFindSessionsCompleteDelegate::CreateUObject(this, &UStalkerMPGameInstance::OnFindSessionsComplete);
-		OnFindSessionsCompleteDelegateHandle = SessionInt->AddOnFindSessionsCompleteDelegate_Handle(OnFindSessionsCompleteDelegate);
+	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
+	IOnlineSessionPtr SessionInt = OnlineSub ? OnlineSub->GetSessionInterface() : nullptr;
+	if (!SessionInt.IsValid())
+	{
+		return;
+	}
 
-		FOnCancelFindSessionsCompleteDelegate OnCancelFindSessionsCompleteDelegate = FOnCancelFindSessionsCompleteDelegate::CreateUObject(this, &UStalkerMPGameInstance::OnCancelFindSessionsComplete);
-		OnCancelFindSessionsCompleteDelegateHandle = SessionInt->AddOnCancelFindSessionsCompleteDelegate_Handle(OnCancelFindSessionsCompleteDelegate);
+	OnFindSessionsCompleteDelegateHandle = SessionInt->AddOnFindSessionsCompleteDelegate_Handle(
+		FOnFindSessionsCompleteDelegate::CreateUObject(this, &UStalkerMPGameInstance::OnFindSessionsComplete));
+	OnCancelFindSessionsCompleteDelegateHandle = SessionInt->AddOnCancelFindSessionsCompleteDelegate_Handle(
+		FOnCancelFindSessionsCompleteDelegate::CreateUObject(this, &UStalkerMPGameInstance::OnCancelFindSessionsComplete));
 
-		FOnJoinSessionCompleteDelegate OnJoinSessionCompleteDelegate = FOnJoinSessionCompleteDelegate::CreateLambda([this](FName SessionName, const EOnJoinSessionCompleteResult::Type ResultType)
+	TWeakObjectPtr<UStalkerMPGameInstance> WeakThis(this);
+	FOnJoinSessionCompleteDelegate OnJoinSessionCompleteDelegate = FOnJoinSessionCompleteDelegate::CreateLambda([WeakThis](FName SessionName, EOnJoinSessionCompleteResult::Type ResultType)
+	{
+		if (!WeakThis.IsValid())
 		{
-			switch (ResultType)
-			{
-			case EOnJoinSessionCompleteResult::Success:
-			case EOnJoinSessionCompleteResult::AlreadyInSession:
-			{
-				IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
+			return;
+		}
 
-				if (OnlineSub)
-				{
-					IOnlineSessionPtr SessionInt = OnlineSub->GetSessionInterface();
-					ConnectedSessionName = SessionName.ToString();
-					FString TravelURL;
-					APlayerController* PlayerController = GetLocalPlayerByIndex(0)->GetPlayerController(GetWorld());
-					if (PlayerController && SessionInt->GetResolvedConnectString(SessionName, TravelURL))
-					{
-						TriggerOnSessionJoinCompleteDelegates(TravelURL, EOnSessionJoinResult::Success);
-						break;
-					}
-				}
-				TriggerOnSessionJoinCompleteDelegates("", EOnSessionJoinResult::UnknownError);
+		FString TravelURL;
+		EOnSessionJoinResult Result = EOnSessionJoinResult::UnknownError;
+		switch (ResultType)
+		{
+		case EOnJoinSessionCompleteResult::Success:
+		case EOnJoinSessionCompleteResult::AlreadyInSession:
+		{
+			WeakThis->ConnectedSessionName = SessionName.ToString();
+			IOnlineSubsystem* Subsystem = IOnlineSubsystem::Get();
+			IOnlineSessionPtr Sessions = Subsystem ? Subsystem->GetSessionInterface() : nullptr;
+			ULocalPlayer* LocalPlayer = WeakThis->GetNumLocalPlayers() > 0 ? WeakThis->GetLocalPlayerByIndex(0) : nullptr;
+			if (Sessions.IsValid() && LocalPlayer && WeakThis->GetWorld() && LocalPlayer->GetPlayerController(WeakThis->GetWorld())
+				&& Sessions->GetResolvedConnectString(SessionName, TravelURL))
+			{
+				Result = EOnSessionJoinResult::Success;
 			}
 			break;
-			case EOnJoinSessionCompleteResult::SessionIsFull:
-				TriggerOnSessionJoinCompleteDelegates("", EOnSessionJoinResult::SessionIsFull);
-				break;
-			case EOnJoinSessionCompleteResult::SessionDoesNotExist:
-				TriggerOnSessionJoinCompleteDelegates("", EOnSessionJoinResult::SessionDoesNotExist);
-				break;
-			case EOnJoinSessionCompleteResult::CouldNotRetrieveAddress:
-				TriggerOnSessionJoinCompleteDelegates("", EOnSessionJoinResult::CouldNotRetrieveAddress);
-				break;
-			case EOnJoinSessionCompleteResult::UnknownError:
-				TriggerOnSessionJoinCompleteDelegates("", EOnSessionJoinResult::UnknownError);
-				break;
-			}
-		});
-		OnJoinSessionCompleteDelegateHandle = SessionInt->AddOnJoinSessionCompleteDelegate_Handle(OnJoinSessionCompleteDelegate);
-
-		OnNetworkFailureDelegateHandle = GetEngine()->OnNetworkFailure().AddUObject(this, &UStalkerMPGameInstance::OnNetworkFailure);
-	}
+		}
+		case EOnJoinSessionCompleteResult::SessionIsFull:
+			Result = EOnSessionJoinResult::SessionIsFull;
+			break;
+		case EOnJoinSessionCompleteResult::SessionDoesNotExist:
+			Result = EOnSessionJoinResult::SessionDoesNotExist;
+			break;
+		case EOnJoinSessionCompleteResult::CouldNotRetrieveAddress:
+			Result = EOnSessionJoinResult::CouldNotRetrieveAddress;
+			break;
+		default:
+			break;
+		}
+		WeakThis->TriggerOnSessionJoinCompleteDelegates(TravelURL, Result);
+	});
+	OnJoinSessionCompleteDelegateHandle = SessionInt->AddOnJoinSessionCompleteDelegate_Handle(OnJoinSessionCompleteDelegate);
 }
 
 void UStalkerMPGameInstance::DestroyOnlineSubsystem()
 {
-	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
-
-	if (OnlineSub)
+	if (UEngine* Engine = GetEngine())
 	{
-		IOnlineSessionPtr SessionInt = OnlineSub->GetSessionInterface();
+		Engine->OnNetworkFailure().Remove(OnNetworkFailureDelegateHandle);
+	}
 
+	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
+	IOnlineSessionPtr SessionInt = OnlineSub ? OnlineSub->GetSessionInterface() : nullptr;
+	if (SessionInt.IsValid())
+	{
 		SessionInt->ClearOnFindSessionsCompleteDelegate_Handle(OnFindSessionsCompleteDelegateHandle);
 		SessionInt->ClearOnCancelFindSessionsCompleteDelegate_Handle(OnCancelFindSessionsCompleteDelegateHandle);
 		SessionInt->ClearOnJoinSessionCompleteDelegate_Handle(OnJoinSessionCompleteDelegateHandle);
+		SessionInt->ClearOnDestroySessionCompleteDelegate_Handle(OnDestroySessionCompleteDelegateHandle);
 
-		GetEngine()->OnNetworkFailure().Remove(OnNetworkFailureDelegateHandle);
+		if (IsDedicatedServerInstance() && !TheSessionName.IsEmpty())
+		{
+			const FName SessionName(*TheSessionName);
+			TheSessionName.Empty();
+			if (SessionInt->GetSessionState(SessionName) != EOnlineSessionState::Destroying)
+			{
+				SessionInt->DestroySession(SessionName);
+			}
+		}
 	}
 }
 
 void UStalkerMPGameInstance::CreateSession()
 {
+	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
+	IOnlineSessionPtr SessionInt = OnlineSub ? OnlineSub->GetSessionInterface() : nullptr;
+	if (!SessionInt.IsValid())
+	{
+		return;
+	}
+
 	int MaxPlayers = GetIntSettingValue(ESettingsType::Server, MAX_PLAYERS_SETTING_KEY, DEFAULT_MAX_PLAYERS);
 	FString ServerName = GetStringSettingValue(ESettingsType::Server, SERVER_NAME_SETTING_KEY, DEFAULT_SERVER_NAME);
 
 	FOnlineSessionSettings Settings;
-	Settings.bIsDedicated = true;
+	Settings.bIsDedicated = IsDedicatedServerInstance();
 	Settings.NumPublicConnections = MaxPlayers;
 	Settings.bShouldAdvertise = true;
 	Settings.bAllowJoinInProgress = true;
-	Settings.bIsLANMatch = false;
+	Settings.bIsLANMatch = OnlineSub->GetSubsystemName() == NULL_SUBSYSTEM;
 	Settings.bUsesPresence = false;
 	Settings.bAllowJoinViaPresence = false;
 
@@ -445,58 +380,79 @@ void UStalkerMPGameInstance::CreateSession()
 	Settings.Set<FString>(TEXT("MapName"), CurrentMapName, EOnlineDataAdvertisementType::Type::ViaOnlineService);
 	Settings.Set<FString>(TEXT("GameVersion"), GetGameVersion(), EOnlineDataAdvertisementType::Type::ViaOnlineService);
 
-	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
-
-	if (OnlineSub)
+	if (!SessionInt->CreateSession(0, FName(*TheSessionName), Settings))
 	{
-		IOnlineSessionPtr SessionInt = OnlineSub->GetSessionInterface();
-		SessionInt->ClearOnDestroySessionCompleteDelegate_Handle(OnDestroySessionCompleteDelegateHandle);
-		SessionInt->CreateSession(0, FName(*TheSessionName), Settings);
+		TheSessionName.Empty();
 	}
 }
 
 void UStalkerMPGameInstance::UpdateSession(FString GameMode, FString MapName)
 {
-	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
-
-	if (OnlineSub)
+	CurrentGameMode = GameMode;
+	CurrentMapName = MapName;
+	if (TheSessionName.IsEmpty())
 	{
-		CurrentGameMode = GameMode;
-		CurrentMapName = MapName;
-		if (!TheSessionName.IsEmpty())
-		{
-			IOnlineSessionPtr SessionInt = OnlineSub->GetSessionInterface();
+		CreateSession();
+		return;
+	}
 
-			FOnDestroySessionCompleteDelegate OnDestroySessionCompleteDelegate = FOnDestroySessionCompleteDelegate::CreateUObject(this, &UStalkerMPGameInstance::OnDestroySessionComplete);
-			OnDestroySessionCompleteDelegateHandle = SessionInt->AddOnDestroySessionCompleteDelegate_Handle(OnDestroySessionCompleteDelegate);
-			SessionInt->DestroySession(FName(*TheSessionName));
-		}
-		else
+	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
+	IOnlineSessionPtr SessionInt = OnlineSub ? OnlineSub->GetSessionInterface() : nullptr;
+	if (SessionInt.IsValid())
+	{
+		SessionInt->ClearOnDestroySessionCompleteDelegate_Handle(OnDestroySessionCompleteDelegateHandle);
+		const FName SessionName(*TheSessionName);
+		const EOnlineSessionState::Type State = SessionInt->GetSessionState(SessionName);
+		if (State == EOnlineSessionState::NoSession)
 		{
 			CreateSession();
+			return;
+		}
+
+		OnDestroySessionCompleteDelegateHandle = SessionInt->AddOnDestroySessionCompleteDelegate_Handle(
+			FOnDestroySessionCompleteDelegate::CreateUObject(this, &UStalkerMPGameInstance::OnDestroySessionComplete));
+		if (State != EOnlineSessionState::Destroying && !SessionInt->DestroySession(SessionName))
+		{
+			SessionInt->ClearOnDestroySessionCompleteDelegate_Handle(OnDestroySessionCompleteDelegateHandle);
 		}
 	}
 }
 
 void UStalkerMPGameInstance::OnDestroySessionComplete(FName SessionName, bool Successful)
 {
-	CreateSession();
+	if (TheSessionName.IsEmpty() || SessionName != FName(*TheSessionName))
+	{
+		return;
+	}
+
+	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
+	IOnlineSessionPtr SessionInt = OnlineSub ? OnlineSub->GetSessionInterface() : nullptr;
+	if (SessionInt.IsValid())
+	{
+		SessionInt->ClearOnDestroySessionCompleteDelegate_Handle(OnDestroySessionCompleteDelegateHandle);
+	}
+	if (Successful)
+	{
+		TheSessionName.Empty();
+		CreateSession();
+	}
 }
 
 void UStalkerMPGameInstance::FindServers()
 {
 	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
-
-	if (OnlineSub)
+	IOnlineSessionPtr SessionInt = OnlineSub ? OnlineSub->GetSessionInterface() : nullptr;
+	if (!SessionInt.IsValid())
 	{
-		IOnlineSessionPtr SessionInt = OnlineSub->GetSessionInterface();
-
-		OnlineSessionSearch = MakeShareable(new FOnlineSessionSearch());
-		OnlineSessionSearch->bIsLanQuery = false;
-		OnlineSessionSearch->MaxSearchResults = 1000;
-
-		SessionInt->FindSessions(0, OnlineSessionSearch.ToSharedRef());
+		OnFindSessionsComplete(false);
+		return;
 	}
+
+	OnlineSessionSearch = MakeShareable(new FOnlineSessionSearch());
+	OnlineSessionSearch->bIsLanQuery = OnlineSub->GetSubsystemName() == NULL_SUBSYSTEM;
+	OnlineSessionSearch->MaxSearchResults = 1000;
+
+	SessionInt->FindSessions(0, OnlineSessionSearch.ToSharedRef());
 }
 
 void UStalkerMPGameInstance::OnFindSessionsComplete(bool Successful)
@@ -505,9 +461,9 @@ void UStalkerMPGameInstance::OnFindSessionsComplete(bool Successful)
 	{
 		TArray<UServerData*> ServerDatas;
 
-		if (OnlineSessionSearch)
+		if (OnlineSessionSearch.IsValid())
 		{
-			for (FOnlineSessionSearchResult SearchResult : OnlineSessionSearch.Get()->SearchResults)
+			for (const FOnlineSessionSearchResult& SearchResult : OnlineSessionSearch->SearchResults)
 			{
 				FString ServerName;
 				SearchResult.Session.SessionSettings.Get<FString>(TEXT("ServerName"), ServerName);
@@ -562,57 +518,67 @@ void UStalkerMPGameInstance::OnNetworkFailure(UWorld * World, UNetDriver * NetDr
 
 void UStalkerMPGameInstance::JoinServer(FString SessionId)
 {
-	if (!ConnectedSessionName.Equals(""))
+	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
+	IOnlineSessionPtr SessionInt = OnlineSub ? OnlineSub->GetSessionInterface() : nullptr;
+	if (!SessionInt.IsValid() || !OnlineSessionSearch.IsValid())
 	{
-		DisconnectFromServer();
+		TriggerOnSessionJoinCompleteDelegates("", EOnSessionJoinResult::UnknownError);
+		return;
 	}
 
-	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
-
-	if (OnlineSub)
+	for (const FOnlineSessionSearchResult& SearchResult : OnlineSessionSearch->SearchResults)
 	{
-		IOnlineSessionPtr SessionInt = OnlineSub->GetSessionInterface();
-
-		for (FOnlineSessionSearchResult SearchResult : OnlineSessionSearch.Get()->SearchResults)
+		if (SearchResult.GetSessionIdStr().Equals(SessionId))
 		{
-			if (SearchResult.GetSessionIdStr().Equals(SessionId))
+			FString SessionName;
+			if (!SearchResult.Session.SessionSettings.Get<FString>(TEXT("SessionName"), SessionName) || SessionName.IsEmpty())
 			{
-				FString SessionName;
-				SearchResult.Session.SessionSettings.Get<FString>(TEXT("SessionName"), SessionName);
-
-				SessionInt->JoinSession(0, FName(*SessionName), SearchResult);
-
 				break;
 			}
+
+			if (!ConnectedSessionName.IsEmpty())
+			{
+				DisconnectFromServer();
+			}
+			SessionInt->JoinSession(0, FName(*SessionName), SearchResult);
+			return;
 		}
 	}
+	TriggerOnSessionJoinCompleteDelegates("", EOnSessionJoinResult::SessionDoesNotExist);
 }
 
 void UStalkerMPGameInstance::CancelFindServers()
 {
 	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
-
-	if (OnlineSub)
+	IOnlineSessionPtr SessionInt = OnlineSub ? OnlineSub->GetSessionInterface() : nullptr;
+	if (SessionInt.IsValid())
 	{
-		IOnlineSessionPtr SessionInt = OnlineSub->GetSessionInterface();
-
 		SessionInt->CancelFindSessions();
+	}
+	else
+	{
+		OnCancelFindSessionsComplete(false);
 	}
 }
 
 void UStalkerMPGameInstance::DisconnectFromServer()
 {
 	IOnlineSubsystem* OnlineSub = IOnlineSubsystem::Get();
-
-	if (OnlineSub)
+	IOnlineSessionPtr SessionInt = OnlineSub ? OnlineSub->GetSessionInterface() : nullptr;
+	if (SessionInt.IsValid())
 	{
-		IOnlineSessionPtr SessionInt = OnlineSub->GetSessionInterface();
-
-		if (!ConnectedSessionName.Equals(""))
+		if (!ConnectedSessionName.IsEmpty())
 		{
 			SessionInt->DestroySession(FName(*ConnectedSessionName));
 		}
+		if (!TheSessionName.IsEmpty())
+		{
+			SessionInt->ClearOnDestroySessionCompleteDelegate_Handle(OnDestroySessionCompleteDelegateHandle);
+			OnDestroySessionCompleteDelegateHandle.Reset();
+			SessionInt->DestroySession(FName(*TheSessionName));
+		}
 	}
 
-	ConnectedSessionName = "";
+	ConnectedSessionName.Empty();
+	TheSessionName.Empty();
 }

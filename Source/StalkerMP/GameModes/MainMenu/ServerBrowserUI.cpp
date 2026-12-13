@@ -11,56 +11,80 @@ void UServerBrowserUI::NativeConstruct()
 {
 	Super::NativeConstruct();
 
+	UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Instance)
+	{
+		return;
+	}
+
 	UStalkerMPGameInstance::FOnSessionsFoundDelegate OnSessionsFoundDelegate = UStalkerMPGameInstance::FOnSessionsFoundDelegate::CreateUObject(this, &UServerBrowserUI::OnServersFound);
-	OnSessionsFoundDelegateHandle = GetGameInstance<UStalkerMPGameInstance>()->AddOnSessionsFoundDelegate_Handle(OnSessionsFoundDelegate);
+	OnSessionsFoundDelegateHandle = Instance->AddOnSessionsFoundDelegate_Handle(OnSessionsFoundDelegate);
 
 	UStalkerMPGameInstance::FOnSessionFindCanceledDelegate OnSessionsFindCanceledDelegate = UStalkerMPGameInstance::FOnSessionFindCanceledDelegate::CreateUObject(this, &UServerBrowserUI::OnFindServersCanceled);
-	OnSessionsFindCanceledDelegateHandle = GetGameInstance<UStalkerMPGameInstance>()->AddOnSessionFindCanceledDelegate_Handle(OnSessionsFindCanceledDelegate);
+	OnSessionsFindCanceledDelegateHandle = Instance->AddOnSessionFindCanceledDelegate_Handle(OnSessionsFindCanceledDelegate);
 
-	UStalkerMPGameInstance::FOnSessionJoinCompleteDelegate OnSessionJoinCompleteDelegate = UStalkerMPGameInstance::FOnSessionJoinCompleteDelegate::CreateLambda([this](FString TravelURL, const EOnSessionJoinResult ResultType)
+	TWeakObjectPtr<UServerBrowserUI> WeakThis(this);
+	UStalkerMPGameInstance::FOnSessionJoinCompleteDelegate OnSessionJoinCompleteDelegate = UStalkerMPGameInstance::FOnSessionJoinCompleteDelegate::CreateLambda([WeakThis](FString TravelURL, const EOnSessionJoinResult ResultType)
 	{
+		if (!WeakThis.IsValid())
+		{
+			return;
+		}
+
 		switch (ResultType)
 		{
 		case EOnSessionJoinResult::Success:
 		case EOnSessionJoinResult::AlreadyInSession:
-			GetOwningPlayer<AMainMenuPlayerController>()->ShowLoadingScreen();
-			GetOwningPlayer<AMainMenuPlayerController>()->ClientTravel(TravelURL, ETravelType::TRAVEL_Absolute);
+			if (AMainMenuPlayerController* Controller = WeakThis->GetOwningPlayer<AMainMenuPlayerController>())
+			{
+				Controller->ShowLoadingScreen();
+				Controller->ClientTravel(TravelURL, ETravelType::TRAVEL_Absolute);
+			}
 			break;
 		case EOnSessionJoinResult::SessionIsFull:
-			ShowErrorMessage(true, FText::FromString("Session is full"));
+			WeakThis->ShowErrorMessage(true, FText::FromString("Session is full"));
 			break;
 		case EOnSessionJoinResult::SessionDoesNotExist:
-			ShowErrorMessage(true, FText::FromString("Session does not exist"));
+			WeakThis->ShowErrorMessage(true, FText::FromString("Session does not exist"));
 			break;
 		case EOnSessionJoinResult::CouldNotRetrieveAddress:
-			ShowErrorMessage(true, FText::FromString("Could not retrieve address"));
+			WeakThis->ShowErrorMessage(true, FText::FromString("Could not retrieve address"));
 			break;
 		case EOnSessionJoinResult::UnknownError:
-			ShowErrorMessage(true, FText::FromString("Unknown error"));
+			WeakThis->ShowErrorMessage(true, FText::FromString("Unknown error"));
 			break;
 		}
 	});
-	OnSessionJoinCompleteDelegateHandle = GetGameInstance<UStalkerMPGameInstance>()->AddOnSessionJoinCompleteDelegate_Handle(OnSessionJoinCompleteDelegate);
+	OnSessionJoinCompleteDelegateHandle = Instance->AddOnSessionJoinCompleteDelegate_Handle(OnSessionJoinCompleteDelegate);
 }
 
 void UServerBrowserUI::NativeDestruct()
 {
-	Super::NativeDestruct();
+	if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Instance->ClearOnSessionsFoundDelegate_Handle(OnSessionsFoundDelegateHandle);
+		Instance->ClearOnSessionFindCanceledDelegate_Handle(OnSessionsFindCanceledDelegateHandle);
+		Instance->ClearOnSessionJoinCompleteDelegate_Handle(OnSessionJoinCompleteDelegateHandle);
+	}
 
-	GetGameInstance<UStalkerMPGameInstance>()->ClearOnSessionsFoundDelegate_Handle(OnSessionsFoundDelegateHandle);
-	GetGameInstance<UStalkerMPGameInstance>()->ClearOnSessionFindCanceledDelegate_Handle(OnSessionsFindCanceledDelegateHandle);
-	GetGameInstance<UStalkerMPGameInstance>()->ClearOnSessionJoinCompleteDelegate_Handle(OnSessionJoinCompleteDelegateHandle);
+	Super::NativeDestruct();
 }
 
 void UServerBrowserUI::RefreshList()
 {
-	ShowProgressMessage(true, FText::FromString("Searching..."));
-	GetGameInstance<UStalkerMPGameInstance>()->FindServers();
+	if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		ShowProgressMessage(true, FText::FromString("Searching..."));
+		Instance->FindServers();
+	}
 }
 
 void UServerBrowserUI::CancelCurrentProgress()
 {
-	GetGameInstance<UStalkerMPGameInstance>()->CancelFindServers();
+	if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Instance->CancelFindServers();
+	}
 }
 
 void UServerBrowserUI::OnServersFound(TArray<UServerData*> Servers)
@@ -81,7 +105,10 @@ void UServerBrowserUI::OnFindServersCanceled(bool Successful)
 
 void UServerBrowserUI::CloseServerBrowser()
 {
-	GetOwningPlayer<AMainMenuPlayerController>()->ShowMainMenu();
+	if (AMainMenuPlayerController* Controller = GetOwningPlayer<AMainMenuPlayerController>())
+	{
+		Controller->ShowMainMenu();
+	}
 }
 
 void UServerBrowserUI::CloseErrorMessage()
@@ -91,5 +118,8 @@ void UServerBrowserUI::CloseErrorMessage()
 
 void UServerBrowserUI::ConnectToServer(FName ServerAddress)
 {
-	GetOwningPlayer<AMainMenuPlayerController>()->ConnectToServer(ServerAddress);
+	if (AMainMenuPlayerController* Controller = GetOwningPlayer<AMainMenuPlayerController>())
+	{
+		Controller->ConnectToServer(ServerAddress);
+	}
 }

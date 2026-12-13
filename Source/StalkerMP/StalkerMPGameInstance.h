@@ -94,6 +94,8 @@ protected:
 
 private:
 
+	TMap<FString, FString>* GetSettingsMap(ESettingsType SettingsType, FString* OutFileName = nullptr);
+
 	UFUNCTION()
 		void LoadAllSettings();
 
@@ -101,7 +103,7 @@ private:
 		void LoadSettings(ESettingsType SettingsType);
 
 	UFUNCTION()
-		void PutSettingValue(ESettingsType SettingsType, FString Key, FString Value);
+		bool PutSettingValue(ESettingsType SettingsType, FString Key, FString Value);
 
 	UFUNCTION()
 		FString ParseLaunchOption(FString Key, FString Fallback);
