@@ -28,7 +28,9 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/Public/TimerManager.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Actor.h"
@@ -118,7 +120,7 @@ void APlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	check(PlayerInputComponent);
 
 	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_MOVE_FORWARD, this, &APlayerCharacter::MoveForward);
-	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_MOVE_BACKWARD, this, &APlayerCharacter::MoveForward);
+	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_MOVE_BACKWARD, this, &APlayerCharacter::MoveAlongForwardAxis);
 	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_STRAFE_LEFT, this, &APlayerCharacter::MoveRight);
 	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_STRAFE_RIGHT, this, &APlayerCharacter::MoveRight);
 
@@ -173,7 +175,7 @@ void APlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (HasAuthority())
+	if (HasAuthority() && !IsDead)
 	{
 		TScriptDelegate <FWeakObjectPtr> ReceiveAnyDamageDelegate;
 		ReceiveAnyDamageDelegate.BindUFunction(this, "ReceiveDamage");
@@ -184,10 +186,13 @@ void APlayerCharacter::BeginPlay()
 
 	InventoryComponent->SetPlayerCharacter(this);
 	InventoryComponent->SetPickupSphere(ActionSphere);
-	GetMesh()->SetSkeletalMesh(DefaultCharacterMesh, false);
-	FirstPersonMesh->SetSkeletalMesh(DefaultHandsMesh, false);
+	if (!ArmorItem || GetNetMode() == NM_DedicatedServer)
+	{
+		GetMesh()->SetSkeletalMesh(DefaultCharacterMesh, false);
+		FirstPersonMesh->SetSkeletalMesh(DefaultHandsMesh, false);
+	}
 
-	StandCrouchCameraDiff = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - ((UCharacterMovementComponent*) GetMovementComponent())->CrouchedHalfHeight;
+	StandCrouchCameraDiff = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - GetCharacterMovement()->CrouchedHalfHeight;
 
 	UpdateMovingMode();
 }
@@ -197,7 +202,11 @@ void APlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (HasAuthority())
 	{
 		GetWorld()->GetTimerManager().ClearAllTimersForObject(this);
-		if (WeaponItem)
+		if (!IsDead && EndPlayReason == EEndPlayReason::Destroyed && InventoryComponent)
+		{
+			InventoryComponent->DestroyAllItems();
+		}
+		else if (WeaponItem)
 		{
 			WeaponItem->SetActorHiddenInGame(true);
 		}
@@ -212,18 +221,16 @@ void APlayerCharacter::Tick(float DeltaSeconds)
 
 	if (JustLandedSpeedScale < 1)
 	{
-		JustLandedSpeedScale += DeltaSeconds / SecondsToRestoreFromFullFallStop;
-		if (JustLandedSpeedScale > 1)
-		{
-			JustLandedSpeedScale = 1;
-		}
+		JustLandedSpeedScale = SecondsToRestoreFromFullFallStop > KINDA_SMALL_NUMBER
+			? FMath::Min(1.0f, JustLandedSpeedScale + DeltaSeconds / SecondsToRestoreFromFullFallStop)
+			: 1.0f;
 	}
 
-	if (HasAuthority())
-	{
-		UpdateLookRotatorForRemote();
-		SetRemoteViewPitch(GetControlRotation().Pitch);
+	// GetBaseAimRotation reconstructs pitch from APawn::RemoteViewPitch on simulated proxies.
+	LookRotator = Controller ? GetControlRotation() : GetBaseAimRotation();
 
+	if (HasAuthority() || IsLocallyControlled())
+	{
 		if (ShouldCancelLongAction())
 		{
 			CancelLongAction();
@@ -234,22 +241,21 @@ void APlayerCharacter::Tick(float DeltaSeconds)
 
 	if (IsLocallyControlled())
 	{
-		if (OpenDeadBodyBackpack) {
-			if (InventoryUI->IsDeadBodyInventoryUIVisible())
+		if (OpenDeadBodyBackpack)
+		{
+			if (!InventoryUI || !ActionSphere->IsOverlappingActor(OpenDeadBodyBackpack))
 			{
-				if (!ActionSphere->IsOverlappingActor(OpenDeadBodyBackpack))
+				OpenDeadBodyBackpack->SetInventoryUI(nullptr);
+				OpenDeadBodyBackpack = nullptr;
+				if (InventoryUI)
 				{
-					OpenDeadBodyBackpack->SetInventoryUI(nullptr);
 					InventoryUI->SetDeadBodyBackpack(nullptr);
 				}
 			}
-			else
+			else if (!InventoryUI->IsDeadBodyInventoryUIVisible())
 			{
-				if (ActionSphere->IsOverlappingActor(OpenDeadBodyBackpack))
-				{
-					OpenDeadBodyBackpack->SetInventoryUI(InventoryUI);
-					InventoryUI->SetDeadBodyBackpack(OpenDeadBodyBackpack);
-				}
+				OpenDeadBodyBackpack->SetInventoryUI(InventoryUI);
+				InventoryUI->SetDeadBodyBackpack(OpenDeadBodyBackpack);
 			}
 		}
 
@@ -261,13 +267,6 @@ void APlayerCharacter::Tick(float DeltaSeconds)
 				PainStrength = 0;
 			}
 		}
-
-		if (ShouldCancelLongAction())
-		{
-			CancelLongAction();
-		}
-		VerifySprinting();
-		ApplyMovement();
 	}
 
 	Super::Tick(DeltaSeconds);
@@ -277,7 +276,10 @@ void APlayerCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 
-	PlayerName = NewController->PlayerState->GetPlayerName();
+	if (NewController && NewController->PlayerState)
+	{
+		PlayerName = NewController->PlayerState->GetPlayerName();
+	}
 	Client_OnPossess();
 	InventoryComponent->OnPossess();
 }
@@ -293,17 +295,17 @@ void APlayerCharacter::UnPossessed()
 
 void APlayerCharacter::AddControllerYawInput(float Val)
 {
-	if (GetController())
+	if (ABasePlayerController* PlayerController = GetController<ABasePlayerController>())
 	{
-		Super::AddControllerYawInput(Val * GetController<ABasePlayerController>()->GetHorizontalSensitivity());
+		Super::AddControllerYawInput(Val * PlayerController->GetHorizontalSensitivity());
 	}
 }
 
 void APlayerCharacter::AddControllerPitchInput(float Val)
 {
-	if (GetController())
+	if (ABasePlayerController* PlayerController = GetController<ABasePlayerController>())
 	{
-		Super::AddControllerPitchInput(Val * GetController<ABasePlayerController>()->GetVerticalSensitivity());
+		Super::AddControllerPitchInput(Val * PlayerController->GetVerticalSensitivity());
 	}
 }
 
@@ -311,7 +313,7 @@ void APlayerCharacter::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
 
-	float VerticalVelocity = GetVelocity().Z
+	const float VerticalVelocity = GetVelocity().Z
 		+ MinVerticalVelocityToGetFallDamage
 		+ (ArmorItem ? ArmorItem->GetFallVelocityReduction() : 0);
 
@@ -319,9 +321,9 @@ void APlayerCharacter::Landed(const FHitResult& Hit)
 	{
 		if (VerticalVelocity < 0)
 		{
-			VerticalVelocity /= -10;
+			const float FallDamage = -VerticalVelocity / 10.0f;
 
-			TakeDamage(VerticalVelocity, FDamageEvent(UFallDamageType::StaticClass()), nullptr, nullptr);
+			TakeDamage(FallDamage, FDamageEvent(UFallDamageType::StaticClass()), nullptr, nullptr);
 
 			if (FirearmWeaponItem && WeaponHoldState == EWeaponHoldState::Reloading)
 			{
@@ -336,14 +338,15 @@ void APlayerCharacter::Landed(const FHitResult& Hit)
 	}
 	else
 	{
-		JustLandedSpeedScale = VerticalVelocity / MinVerticalVelocityToGetFallDamage;
-		if (JustLandedSpeedScale > 1)
-		{
-			JustLandedSpeedScale = 1;
-		}
+		JustLandedSpeedScale = MinVerticalVelocityToGetFallDamage > 0
+			? FMath::Min(1.0f, VerticalVelocity / MinVerticalVelocityToGetFallDamage)
+			: 1.0f;
 	}
 
-	((UPlayerCharacterAnimation*)GetMesh()->GetAnimInstance())->OnLanded();
+	if (UPlayerCharacterAnimation* Animation = Cast<UPlayerCharacterAnimation>(GetMesh()->GetAnimInstance()))
+	{
+		Animation->OnLanded();
+	}
 }
 
 
@@ -461,76 +464,49 @@ void APlayerCharacter::ApplyMovement()
 
 void APlayerCharacter::UpdateAngles(float DeltaTime)
 {
-
-	//if (IsLocallyControlled())
+	// UnCrouch can be deferred by an obstruction until a later movement update.
+	TargetCameraCrouchLerp = bIsCrouched ? 1.0f : 0.0f;
+	if (CameraCrouchLerp == TargetCameraCrouchLerp)
 	{
-		bool CameraOffsetChanged = false;
-		FVector CameraLocationOffset = UKismetMathLibrary::VLerp(StandingCameraOffset, CrouchingCameraOffset, CameraCrouchLerp);
-		if (CameraCrouchLerp < TargetCameraCrouchLerp)
-		{
-			float LerpChange = DeltaTime / SecondsToCrouch;
-			CameraCrouchLerp += LerpChange;
-			if (CameraCrouchLerp > TargetCameraCrouchLerp)
-			{
-				CameraCrouchLerp = TargetCameraCrouchLerp;
-			}
-
-			CameraLocationOffset = UKismetMathLibrary::VLerp(StandingCameraOffset, CrouchingCameraOffset, CameraCrouchLerp);
-			CameraOffsetChanged = true;
-		}
-		else if (CameraCrouchLerp > TargetCameraCrouchLerp)
-		{
-			float LerpChange = DeltaTime / SecondsToCrouch;
-			CameraCrouchLerp -= LerpChange;
-			if (CameraCrouchLerp < TargetCameraCrouchLerp)
-			{
-				CameraCrouchLerp = TargetCameraCrouchLerp;
-			}
-
-			CameraLocationOffset = UKismetMathLibrary::VLerp(StandingCameraOffset, CrouchingCameraOffset, CameraCrouchLerp);
-			CameraOffsetChanged = true;
-		}
-
-		if (CameraOffsetChanged)
-		{
-			CameraLocationOffset = FVector(0, CameraLocationOffset.Y, CameraLocationOffset.Z);
-
-			if (bIsCrouched)
-			{
-				CameraLocationOffset += FVector(0, 0, StandCrouchCameraDiff * (1 - CameraCrouchLerp));
-			}
-			else
-			{
-				CameraLocationOffset -= FVector(0, 0, StandCrouchCameraDiff * CameraCrouchLerp);
-			}
-			PlayerCamera->SetRelativeLocation(CameraLocationOffset);
-		}
+		return;
 	}
+
+	CameraCrouchLerp = SecondsToCrouch > KINDA_SMALL_NUMBER
+		? FMath::FInterpConstantTo(CameraCrouchLerp, TargetCameraCrouchLerp, DeltaTime, 1.0f / SecondsToCrouch)
+		: TargetCameraCrouchLerp;
+
+	FVector CameraLocationOffset = UKismetMathLibrary::VLerp(StandingCameraOffset, CrouchingCameraOffset, CameraCrouchLerp);
+	CameraLocationOffset.X = 0;
+	CameraLocationOffset.Z += StandCrouchCameraDiff * (TargetCameraCrouchLerp - CameraCrouchLerp);
+	PlayerCamera->SetRelativeLocation(CameraLocationOffset);
 }
 
 void APlayerCharacter::MoveForward(float Value)
 {
-	if (Controller && !IsDead)
+	if (!Controller || IsDead)
 	{
-		if (Value != 0.0f)
+		return;
+	}
+
+	// Only the forward binding owns this flag. The backward axis also sends zero every frame.
+	const bool bPressed = Value > 0.0f;
+	if (bMoveForwardPressed != bPressed)
+	{
+		bMoveForwardPressed = bPressed;
+		if (!HasAuthority())
 		{
-			// find out which way is forward
-			const FRotator Rotation = Controller->GetControlRotation();
-			const FRotator YawRotation(0, Rotation.Yaw, 0);
+			Server_MoveForwardPressed(bPressed);
+		}
+	}
+	MoveAlongForwardAxis(Value);
+}
 
-			// get forward vector
-			const FVector Direction = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
-			AddMovementInput(Direction, Value);
-		}
-
-		if (!bMoveForwardPressed && Value > 0) {
-			bMoveForwardPressed = true;
-			Server_MoveForwardPressed(true);
-		}
-		else if (bMoveForwardPressed && Value < 0) {
-			bMoveForwardPressed = false;
-			Server_MoveForwardPressed(false);
-		}
+void APlayerCharacter::MoveAlongForwardAxis(float Value)
+{
+	if (Controller && !IsDead && Value != 0.0f)
+	{
+		const FRotator YawRotation(0, Controller->GetControlRotation().Yaw, 0);
+		AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X), Value);
 	}
 }
 
@@ -567,22 +543,33 @@ void APlayerCharacter::CallStopJumping()
 
 void APlayerCharacter::CallCrouch()
 {
-	bCrouchActionPressed = true;
-	Crouch(true);
-	TargetCameraCrouchLerp = 1;
+	if (IsDead)
+	{
+		return;
+	}
+
+	Crouch();
 	UpdateMovingMode();
 }
 
 void APlayerCharacter::CallUnCrouch()
 {
-	bCrouchActionPressed = false;
-	UnCrouch(true);
-	TargetCameraCrouchLerp = 0;
+	if (IsDead)
+	{
+		return;
+	}
+
+	UnCrouch();
 	UpdateMovingMode();
 }
 
 void APlayerCharacter::Walk()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	bWalkActionPressed = true;
 	UpdateMovingMode();
 	Server_WalkPressed(true);
@@ -609,6 +596,11 @@ bool APlayerCharacter::Server_WalkPressed_Validate(bool Pressed)
 
 void APlayerCharacter::Sprint()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	Client_SprintPressed_Implementation(true);
 	Server_SprintPressed(true);
 }
@@ -675,12 +667,18 @@ bool APlayerCharacter::ArmorAllowsRunning()
 
 void APlayerCharacter::PlayAttackAnimation(bool Primary)
 {
-	((UPlayerCharacterAnimation*)GetMesh()->GetAnimInstance())->PlayAttackAnimation(Primary);
+	if (UPlayerCharacterAnimation* Animation = Cast<UPlayerCharacterAnimation>(GetMesh()->GetAnimInstance()))
+	{
+		Animation->PlayAttackAnimation(Primary);
+	}
 }
 
 void APlayerCharacter::StopAttackAnimation()
 {
-	((UPlayerCharacterAnimation*)GetMesh()->GetAnimInstance())->StopAttackAnimation();
+	if (UPlayerCharacterAnimation* Animation = Cast<UPlayerCharacterAnimation>(GetMesh()->GetAnimInstance()))
+	{
+		Animation->StopAttackAnimation();
+	}
 }
 
 
@@ -690,18 +688,19 @@ void APlayerCharacter::StopAttackAnimation()
 
 void APlayerCharacter::ReceiveDamage(AActor* DamagedActor, float Damage, const class UDamageType* DamageType, class AController* InstigatedBy, AActor* DamageCauser)
 {
-	if (HasAuthority())
+	if (!HasAuthority() || IsDead || !FMath::IsFinite(Damage) || Damage <= 0.0f)
 	{
-		Client_OnDamageReceived(Damage, DamageType, DamageCauser);
+		return;
+	}
 
-		Health -= Damage;
+	Client_OnDamageReceived(Damage, DamageType, DamageCauser);
 
-		if (Health <= 0)
-		{
-			Health = 0;
-
-			Die(InstigatedBy, DamageCauser);
-		}
+	// Health is replicated as an integer. A positive fractional tick costs at least one point.
+	Health -= FMath::CeilToInt(FMath::Min(Damage, static_cast<float>(Health)));
+	if (Health <= 0)
+	{
+		Health = 0;
+		Die(InstigatedBy, DamageCauser);
 	}
 }
 
@@ -725,7 +724,14 @@ void APlayerCharacter::Die(class AController* InstigatedBy, AActor* DamageCauser
 {
 	SetCanBeDamaged(false);
 	IsDead = true;
-	OnRep_IsDead();
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_IsDead();
+	}
+	else
+	{
+		ApplyDeathState();
+	}
 
 	FVector SpawnLocation = GetActorLocation();
 	SpawnLocation.Z -= GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
@@ -741,27 +747,44 @@ void APlayerCharacter::Die(class AController* InstigatedBy, AActor* DamageCauser
 	SpawnInfo.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 	DeadBodyBackpack = GetWorld()->SpawnActor<ADeadBodyBackpack>(DeadBodyBackpackClass, SpawnTransform, SpawnInfo);
-	InventoryComponent->FillDeadBodyBackpack(DeadBodyBackpack);
+	if (DeadBodyBackpack)
+	{
+		InventoryComponent->FillDeadBodyBackpack(DeadBodyBackpack);
+	}
 
 	OnPlayerCharacterDiedDelegate.Broadcast(this, GetController(), InstigatedBy, DamageCauser, DeadBodyBackpack);
 }
 
 void APlayerCharacter::OnRep_IsDead()
 {
+	ApplyDeathState();
+
+	if (DeathSounds.Num() > 0)
+	{
+		if (USoundBase* DeathSound = DeathSounds[UKismetMathLibrary::RandomInteger(DeathSounds.Num())])
+		{
+			UGameplayStatics::SpawnSoundAttached(DeathSound, GetMesh(), MounthSocketName,
+				FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
+		}
+	}
+
+	if (WeaponItem)
+	{
+		WeaponItem->GetMesh()->SetVisibility(true);
+		WeaponItem->GetFPPMesh()->SetVisibility(false);
+	}
+}
+
+void APlayerCharacter::ApplyDeathState()
+{
+	SetActorTickEnabled(false);
+	GetWorld()->GetTimerManager().ClearTimer(ItemLocationUpdateTimerHandle);
+	AfterHolsterAction.Unbind();
 	CancelLongAction();
 
-	if (!HasAuthority())
+	if (WeaponItem)
 	{
-		USoundBase* DeathSound = DeathSounds[UKismetMathLibrary::RandomInteger(DeathSounds.Num())];
-		UGameplayStatics::SpawnSoundAttached(DeathSound, GetMesh(), MounthSocketName,
-			FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-
-		if (WeaponItem)
-		{
-			WeaponItem->StopFiring();
-			WeaponItem->GetMesh()->SetVisibility(true);
-			WeaponItem->GetFPPMesh()->SetVisibility(false);
-		}
+		WeaponItem->StopFiring();
 	}
 
 	GetCapsuleComponent()->SetCollisionProfileName("Spectator");
@@ -845,22 +868,6 @@ float APlayerCharacter::GetWeaponInaccuracyRad()
 
 // ------------------------------------------------------------------------- Transformatiom --------------------------------------------------------------------------
 
-void APlayerCharacter::UpdateLookRotatorForRemote()
-{
-	FRotator ControlRotation = GetControlRotation();
-	Client_UpdateLookRotator(ControlRotation.Pitch, ControlRotation.Yaw, ControlRotation.Roll);
-}
-
-void APlayerCharacter::Client_UpdateLookRotator_Implementation(float Pitch, float Yaw, float Roll)
-{
-	if (!IsLocallyControlled())
-	{
-		LookRotator.Pitch = Pitch;
-		LookRotator.Yaw = Yaw;
-		LookRotator.Roll = Roll;
-	}
-}
-
 FTransform APlayerCharacter::GetCameraTransform()
 {
 	FTransform Transform = PlayerCamera->GetComponentTransform();
@@ -894,6 +901,11 @@ FRotator APlayerCharacter::GetLookRotator()
 
 void APlayerCharacter::ToggleInventory()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	if (IsLocallyControlled())
 	{
 		if (IsInventoryUIVisible())
@@ -909,14 +921,15 @@ void APlayerCharacter::ToggleInventory()
 
 void APlayerCharacter::OpenInventory()
 {
-	if (GetController<ABasePlayerController>()->IsGameMenuVisible())
+	ABasePlayerController* PlayerController = GetController<ABasePlayerController>();
+	if (IsDead || !IsLocallyControlled() || !InventoryUI || !PlayerController || PlayerController->IsGameMenuVisible())
 	{
 		return;
 	}
 
-	GetController<ABasePlayerController>()->HideAllUI(false);
+	PlayerController->HideAllUI(false);
 	InventoryUI->SetVisibility(ESlateVisibility::Visible);
-	GetController<ABasePlayerController>()->UpdateMouseControl();
+	PlayerController->UpdateMouseControl();
 }
 
 void APlayerCharacter::CloseInventory()
@@ -924,16 +937,22 @@ void APlayerCharacter::CloseInventory()
 	if (OpenDeadBodyBackpack)
 	{
 		OpenDeadBodyBackpack->SetInventoryUI(nullptr);
+		OpenDeadBodyBackpack = nullptr;
 	}
-	OpenDeadBodyBackpack = nullptr;
-	InventoryUI->SetDeadBodyBackpack(nullptr);
-	InventoryUI->SetVisibility(ESlateVisibility::Collapsed);
-	GetController<ABasePlayerController>()->UpdateMouseControl();
+	if (InventoryUI)
+	{
+		InventoryUI->SetDeadBodyBackpack(nullptr);
+		InventoryUI->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (ABasePlayerController* PlayerController = GetController<ABasePlayerController>())
+	{
+		PlayerController->UpdateMouseControl();
+	}
 }
 
 bool APlayerCharacter::IsInventoryUIVisible()
 {
-	return (InventoryUI->GetVisibility() == ESlateVisibility::Visible);
+	return InventoryUI && InventoryUI->GetVisibility() == ESlateVisibility::Visible;
 }
 
 bool APlayerCharacter::IsCustomUIVisible()
@@ -954,30 +973,39 @@ void APlayerCharacter::HideCustomUI()
 
 void APlayerCharacter::SetArmorItem(AArmorItem* TheArmorItem)
 {
-	ArmorItem = TheArmorItem;
+	if (!HasAuthority() || ArmorItem == TheArmorItem)
+	{
+		return;
+	}
 
-	UpdateMovingMode();
+	ArmorItem = TheArmorItem;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_ArmorItem();
+	}
+	else
+	{
+		UpdateMovingMode();
+	}
 }
 
 void APlayerCharacter::OnRep_ArmorItem()
 {
-	if (ArmorItem)
+	USkeletalMesh* CharacterMesh = ArmorItem ? ArmorItem->GetCharacterMesh() : nullptr;
+	if (!CharacterMesh)
 	{
-		GetMesh()->SetSkeletalMesh(ArmorItem->GetCharacterMesh(), false);
-		GetMesh()->SetPhysMaterialOverride(ArmorItem->GetCharacterMesh()->Materials[0].MaterialInterface->GetPhysicalMaterial());
-		if (IsLocallyControlled())
-		{
-			FirstPersonMesh->SetSkeletalMesh(ArmorItem->GetFirstPersonMesh(), false);
-		}
+		CharacterMesh = DefaultCharacterMesh;
 	}
-	else
+	if (CharacterMesh)
 	{
-		GetMesh()->SetSkeletalMesh(DefaultCharacterMesh, false);
-		GetMesh()->SetPhysMaterialOverride(DefaultCharacterMesh->Materials[0].MaterialInterface->GetPhysicalMaterial());
-		if (IsLocallyControlled())
-		{
-			FirstPersonMesh->SetSkeletalMesh(DefaultHandsMesh, false);
-		}
+		GetMesh()->SetSkeletalMesh(CharacterMesh, false);
+		UMaterialInterface* Material = CharacterMesh->Materials.Num() > 0 ? CharacterMesh->Materials[0].MaterialInterface : nullptr;
+		GetMesh()->SetPhysMaterialOverride(Material ? Material->GetPhysicalMaterial() : nullptr);
+	}
+	if (IsLocallyControlled())
+	{
+		USkeletalMesh* HandsMesh = ArmorItem ? ArmorItem->GetFirstPersonMesh() : nullptr;
+		FirstPersonMesh->SetSkeletalMesh(HandsMesh ? HandsMesh : DefaultHandsMesh, false);
 	}
 
 	UpdateMovingMode();
@@ -985,88 +1013,120 @@ void APlayerCharacter::OnRep_ArmorItem()
 
 void APlayerCharacter::SetWeaponItem(ABaseWeaponItem* TheWeaponItem)
 {
-	if (WeaponItem != TheWeaponItem)
+	if (!HasAuthority() || WeaponItem == TheWeaponItem)
 	{
-		WeaponItem = TheWeaponItem;
+		return;
+	}
+
+	WeaponItem = TheWeaponItem;
+	// Holster notifies can change equipment. Apply the final selection after the notify returns.
+	if (!bWeaponUpdatePending)
+	{
+		bWeaponUpdatePending = true;
 		FTimerDelegate TimerDelegate;
-		TimerDelegate.BindUFunction(this, FName("OnRep_WeaponItem"));
+		TimerDelegate.BindUObject(this, &APlayerCharacter::ApplyPendingWeaponChange);
 		GetWorld()->GetTimerManager().SetTimerForNextTick(TimerDelegate);
+	}
+}
+
+void APlayerCharacter::ApplyPendingWeaponChange()
+{
+	bWeaponUpdatePending = false;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_WeaponItem();
+	}
+	else
+	{
+		ApplyWeaponState();
 	}
 }
 
 void APlayerCharacter::OnRep_WeaponItem()
 {
-	WeaponHoldState = EWeaponHoldState::Showing;
-
-	if (AFirearmWeaponItem* FirearmItem = dynamic_cast<AFirearmWeaponItem*>(WeaponItem)) {
-		FirearmWeaponItem = FirearmItem;
+	if (IsDead)
+	{
+		if (BeforeReplicateWeaponItem && BeforeReplicateWeaponItem != WeaponItem && BeforeReplicateWeaponItem->GetAttachParentActor() == this)
+		{
+			const FDetachmentTransformRules DetachmentTransformRules(EDetachmentRule::KeepWorld, true);
+			BeforeReplicateWeaponItem->DetachFromActor(DetachmentTransformRules);
+			BeforeReplicateWeaponItem->SetAnimState(EWeaponAnimState::OnGround);
+		}
+		BeforeReplicateWeaponItem = WeaponItem;
+		return;
 	}
-	else {
-		FirearmWeaponItem = nullptr;
+
+	ApplyWeaponState();
+
+	if (BeforeReplicateWeaponItem && BeforeReplicateWeaponItem != WeaponItem && BeforeReplicateWeaponItem->GetAttachParentActor() == this)
+	{
+		const FDetachmentTransformRules DetachmentTransformRules(EDetachmentRule::KeepWorld, true);
+		BeforeReplicateWeaponItem->DetachFromActor(DetachmentTransformRules);
+		BeforeReplicateWeaponItem->SetAnimState(EWeaponAnimState::OnGround);
+
+		if (IsLocallyControlled())
+		{
+			BeforeReplicateWeaponItem->SetActorTickEnabled(false);
+			BeforeReplicateWeaponItem->GetMesh()->bCastHiddenShadow = false;
+			BeforeReplicateWeaponItem->GetMesh()->SetVisibility(true);
+			BeforeReplicateWeaponItem->GetFPPMesh()->SetComponentTickEnabled(false);
+			BeforeReplicateWeaponItem->GetFPPMesh()->bRenderStatic = true;
+			BeforeReplicateWeaponItem->GetFPPMesh()->DetachFromComponent(DetachmentTransformRules);
+			BeforeReplicateWeaponItem->GetFPPMesh()->SetVisibility(false);
+		}
 	}
 
 	if (WeaponItem)
 	{
-		if (!HasAuthority())
+		const FAttachmentTransformRules AttachmentTransformRules(EAttachmentRule::SnapToTarget, true);
+		WeaponItem->AttachToComponent(GetMesh(), AttachmentTransformRules, WeaponSocketName);
+		WeaponItem->SetAnimState(EWeaponAnimState::Hold);
+
+		if (IsLocallyControlled())
 		{
-			FAttachmentTransformRules AttachmentTransformRules = FAttachmentTransformRules(EAttachmentRule::SnapToTarget, true);
-			WeaponItem->AttachToComponent(GetMesh(), AttachmentTransformRules, WeaponSocketName);
-			WeaponItem->SetAnimState(EWeaponAnimState::Hold);
-
-			if (IsLocallyControlled())
-			{
-				WeaponItem->SetActorTickEnabled(true);
-				WeaponItem->GetMesh()->SetVisibility(false);
-				WeaponItem->GetMesh()->bCastHiddenShadow = true;
-				WeaponItem->GetFPPMesh()->SetComponentTickEnabled(true);
-				WeaponItem->GetFPPMesh()->bRenderStatic = false;
-				WeaponItem->GetFPPMesh()->AttachToComponent(FirstPersonMesh, AttachmentTransformRules, WeaponSocketName);
-				WeaponItem->GetFPPMesh()->SetVisibility(true);
-			}
-		}
-
-		((UPlayerCharacterAnimation*)GetMesh()->GetAnimInstance())->SetWeaponTorso(
-			WeaponItem->GetTorsoAnimation(), FirearmWeaponItem ? FirearmWeaponItem->GetReloadTime() : 1, WeaponItem->GetDrawTime(), WeaponItem->GetHolsterTime());
-		FirstPersonMesh->SetAnimInstanceClass(WeaponItem->HandsAnimationClass.Get());
-		WeaponItem->SetHandsAnimation((UPlayerHandsAnimation*) FirstPersonMesh->GetAnimInstance());
-	}
-	else
-	{
-		WeaponHoldState = EWeaponHoldState::Ready;
-
-		((UPlayerCharacterAnimation*)GetMesh()->GetAnimInstance())->SetWeaponTorso(ETorsoAnimation::Torso0, 1, 1, 1);
-		FirstPersonMesh->SetAnimInstanceClass(nullptr);
-	}
-
-	if (BeforeReplicateWeaponItem)
-	{
-		if (!HasAuthority())
-		{
-			if (BeforeReplicateWeaponItem->GetAttachParentActor() == this)
-			{
-				FDetachmentTransformRules DetachmentTransformRules = FDetachmentTransformRules(EDetachmentRule::KeepWorld, true);
-				BeforeReplicateWeaponItem->DetachFromActor(DetachmentTransformRules);
-				BeforeReplicateWeaponItem->SetAnimState(EWeaponAnimState::OnGround);
-
-				if (IsLocallyControlled())
-				{
-					BeforeReplicateWeaponItem->SetActorTickEnabled(false);
-					BeforeReplicateWeaponItem->GetMesh()->bCastHiddenShadow = false;
-					BeforeReplicateWeaponItem->GetMesh()->SetVisibility(true);
-					BeforeReplicateWeaponItem->GetFPPMesh()->SetComponentTickEnabled(false);
-					BeforeReplicateWeaponItem->GetFPPMesh()->bRenderStatic = true;
-					BeforeReplicateWeaponItem->GetFPPMesh()->DetachFromComponent(DetachmentTransformRules);
-					BeforeReplicateWeaponItem->GetFPPMesh()->SetVisibility(false);
-				}
-			}
+			WeaponItem->SetActorTickEnabled(true);
+			WeaponItem->GetMesh()->SetVisibility(false);
+			WeaponItem->GetMesh()->bCastHiddenShadow = true;
+			WeaponItem->GetFPPMesh()->SetComponentTickEnabled(true);
+			WeaponItem->GetFPPMesh()->bRenderStatic = false;
+			WeaponItem->GetFPPMesh()->AttachToComponent(FirstPersonMesh, AttachmentTransformRules, WeaponSocketName);
+			WeaponItem->GetFPPMesh()->SetVisibility(true);
 		}
 	}
 
+	if (UPlayerCharacterAnimation* Animation = Cast<UPlayerCharacterAnimation>(GetMesh()->GetAnimInstance()))
+	{
+		Animation->SetWeaponTorso(GetTorsoAnimation(), FirearmWeaponItem ? FirearmWeaponItem->GetReloadTime() : 1.0f,
+			WeaponItem ? WeaponItem->GetDrawTime() : 1.0f, WeaponItem ? WeaponItem->GetHolsterTime() : 1.0f);
+	}
 	BeforeReplicateWeaponItem = WeaponItem;
+}
+
+void APlayerCharacter::ApplyWeaponState()
+{
+	if (IsDead)
+	{
+		return;
+	}
+
+	WeaponHoldState = WeaponItem ? EWeaponHoldState::Showing : EWeaponHoldState::Ready;
+	FirearmWeaponItem = Cast<AFirearmWeaponItem>(WeaponItem);
+
+	// Hands animation notifies also complete authoritative draw and holster actions on dedicated servers.
+	FirstPersonMesh->SetAnimInstanceClass(WeaponItem ? WeaponItem->HandsAnimationClass.Get() : nullptr);
+	if (WeaponItem)
+	{
+		WeaponItem->SetHandsAnimation(Cast<UPlayerHandsAnimation>(FirstPersonMesh->GetAnimInstance()));
+	}
 }
 
 void APlayerCharacter::ReloadWeapon()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	if (FirearmWeaponItem && GetVelocity().Z > -MinVerticalVelocityToGetFallDamage && WeaponHoldState == EWeaponHoldState::Ready)
 	{
 		FirearmWeaponItem->Reload();
@@ -1075,6 +1135,11 @@ void APlayerCharacter::ReloadWeapon()
 
 void APlayerCharacter::SwitchWeaponFireMode()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	if (FirearmWeaponItem)
 	{
 		FirearmWeaponItem->SwitchFireRoundMode();
@@ -1083,7 +1148,10 @@ void APlayerCharacter::SwitchWeaponFireMode()
 
 void APlayerCharacter::UpdateItemsLocation()
 {
-	InventoryComponent->UpdateItemsLocation(GetActorLocation());
+	// The inventory moves every item, including the equipped actor attached to a host's mesh.
+	const FVector Location = WeaponItem && WeaponItem->GetAttachParentActor() == this
+		? WeaponItem->GetActorLocation() : GetActorLocation();
+	InventoryComponent->UpdateItemsLocation(Location);
 }
 
 void APlayerCharacter::SetIsReloading(bool IsReloading)
@@ -1128,6 +1196,11 @@ void APlayerCharacter::OnWeaponHolsterFinished()
 
 void APlayerCharacter::StartFiringPrimary()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	if (WeaponItem)
 	{
 		if (WeaponHoldState == EWeaponHoldState::Ready)
@@ -1152,6 +1225,11 @@ void APlayerCharacter::StopFiringPrimary()
 
 void APlayerCharacter::StartFiringSecondary()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	Aim();
 }
 
@@ -1203,24 +1281,39 @@ bool APlayerCharacter::Server_AimPressed_Validate(bool Pressed)
 
 void APlayerCharacter::UseWeapon1()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	UseWeapon(InventoryComponent->GetWeapon1());
 }
 
 void APlayerCharacter::UseWeapon2()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	UseWeapon(InventoryComponent->GetWeapon2());
 }
 
 void APlayerCharacter::UseWeapon3()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	UseWeapon(InventoryComponent->GetWeapon3());
 }
 
 void APlayerCharacter::UseWeapon(ABaseWeaponItem* TheWeapon)
 {
-	if (TheWeapon != nullptr)
+	if (!IsDead && TheWeapon)
 	{
-		if (IsLocallyControlled())
+		if (IsLocallyControlled() && !HasAuthority())
 		{
 			Server_UseWeapon(TheWeapon);
 		}
@@ -1278,7 +1371,15 @@ bool APlayerCharacter::Server_UseWeapon_Validate(ABaseWeaponItem* TheWeapon)
 
 void APlayerCharacter::DrawWeaponForAction(FActionDelegate const& Action)
 {
-	StopAiming();
+	if (IsLocallyControlled())
+	{
+		StopAiming();
+	}
+	else
+	{
+		bAimActionPressed = false;
+		UpdateMovingMode();
+	}
 	if (WeaponItem)
 	{
 		WeaponItem->StopFiring();
@@ -1319,7 +1420,7 @@ void APlayerCharacter::UseStackableItem(TSubclassOf<ABaseStackableItem> ItemClas
 
 void APlayerCharacter::DoLongAction(float TimeInSeconds, FActionDelegate const& FuncOnStart, FActionDelegate const& FuncOnFinish, USoundBase* UseSound, USoundBase* AfterUseSound)
 {
-	if (!IsDoingLongAction())
+	if (HasAuthority() && !IsDead && !IsDoingLongAction() && WeaponHoldState != EWeaponHoldState::Hiding && !AfterHolsterAction.IsBound())
 	{
 		Client_SprintPressed(false);
 		Server_SprintPressed_Implementation(false);
@@ -1374,7 +1475,7 @@ void APlayerCharacter::CancelLongAction()
 
 		GetWorld()->GetTimerManager().ClearTimer(LongActionTimerHandle);
 
-		if (HasAuthority())
+		if (HasAuthority() && !IsDead)
 		{
 			InventoryComponent->Server_UseWeapon(AfterLongActionWeaponItem);
 		}
@@ -1405,7 +1506,7 @@ void APlayerCharacter::Multicast_SetLongActionStatus_Implementation(float LongAc
 
 	if (TheIsDoingLongAction)
 	{
-		if (!HasAuthority())
+		if (GetNetMode() != NM_DedicatedServer && UseSound)
 		{
 			LongActionAudioComponent = UGameplayStatics::SpawnSoundAttached(UseSound, GetMesh(), FName(""),
 				FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
@@ -1429,7 +1530,7 @@ void APlayerCharacter::Multicast_SetLongActionStatus_Implementation(float LongAc
 		}
 	}
 
-	if (IsLocallyControlled())
+	if (IsLocallyControlled() && PlayerCharacterUI)
 	{
 		PlayerCharacterUI->SetIsDoingLongAction(LongActionTime, TheIsDoingLongAction);
 	}
@@ -1437,28 +1538,47 @@ void APlayerCharacter::Multicast_SetLongActionStatus_Implementation(float LongAc
 
 void APlayerCharacter::UseBandage()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	UseStackableItem(BandageItemClass);
 }
 
 void APlayerCharacter::UseFirstAidKit()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	UseStackableItem(FirstAidKitItemClass);
 }
 
 void APlayerCharacter::Client_PlaySound_Implementation(USoundBase* SoundToPlay)
 {
-	UGameplayStatics::SpawnSound2D(GetWorld(), SoundToPlay, 1);
+	if (GetNetMode() != NM_DedicatedServer && SoundToPlay)
+	{
+		UGameplayStatics::SpawnSound2D(GetWorld(), SoundToPlay, 1);
+	}
 }
 
 void APlayerCharacter::Multicast_PlaySound_Implementation(USoundBase* Sound)
 {
-	UGameplayStatics::SpawnSoundAtLocation(GetWorld(), Sound, GetActorLocation(), FRotator::ZeroRotator, 1.0, 1.0, 0.f, nullptr, nullptr, true);
+	if (GetNetMode() != NM_DedicatedServer && Sound)
+	{
+		UGameplayStatics::SpawnSoundAtLocation(GetWorld(), Sound, GetActorLocation(), FRotator::ZeroRotator, 1.0, 1.0, 0.f, nullptr, nullptr, true);
+	}
 }
 
 void APlayerCharacter::Multicast_PlaySoundAttached_Implementation(USoundBase* Sound)
 {
-	UGameplayStatics::SpawnSoundAttached(Sound, GetCapsuleComponent(), FName(""),
-		FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
+	if (GetNetMode() != NM_DedicatedServer && Sound)
+	{
+		UGameplayStatics::SpawnSoundAttached(Sound, GetCapsuleComponent(), FName(""),
+			FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
+	}
 }
 
 
@@ -1468,20 +1588,43 @@ void APlayerCharacter::Multicast_PlaySoundAttached_Implementation(USoundBase* So
 
 void APlayerCharacter::Client_OnPossess_Implementation()
 {
-	if (IsLocallyControlled())
+	ABasePlayerController* PlayerController = GetController<ABasePlayerController>();
+	if (!IsLocallyControlled() || !PlayerController || GetNetMode() == NM_DedicatedServer)
 	{
-		BaseFirstPersonMeshTransform = FirstPersonMesh->GetRelativeTransform();
+		return;
+	}
 
-		if (PlayerCharacterUI) {
-			PlayerCharacterUI->SetVisibility(ESlateVisibility::Visible);
-		}
-		else
+	BaseFirstPersonMeshTransform = FirstPersonMesh->GetRelativeTransform();
+
+	// Reapply starting equipment visuals if items were granted before possession on a host.
+	if (ArmorItem)
+	{
+		OnRep_ArmorItem();
+	}
+	if (WeaponItem)
+	{
+		OnRep_WeaponItem();
+	}
+
+	if (PlayerCharacterUI)
+	{
+		PlayerCharacterUI->SetVisibility(ESlateVisibility::Visible);
+	}
+	else if (PlayerCharacterUIClass)
+	{
+		PlayerCharacterUI = CreateWidget<UPlayerCharacterUI>(PlayerController, PlayerCharacterUIClass);
+		if (PlayerCharacterUI)
 		{
-			PlayerCharacterUI = CreateWidget<UPlayerCharacterUI>(GetController<ABasePlayerController>(), PlayerCharacterUIClass);
 			PlayerCharacterUI->SetPlayerCharacter(this);
 			PlayerCharacterUI->AddToViewport(ABasePlayerController::PLAYER_CHARACTER_UI_ZORDER);
+		}
+	}
 
-			InventoryUI = CreateWidget<UInventoryUI>(GetController<ABasePlayerController>(), InventoryUIClass);
+	if (!InventoryUI && InventoryUIClass)
+	{
+		InventoryUI = CreateWidget<UInventoryUI>(PlayerController, InventoryUIClass);
+		if (InventoryUI)
+		{
 			InventoryUI->SetInventoryComponent(InventoryComponent);
 			InventoryUI->AddToViewport(ABasePlayerController::PLAYER_CHARACTER_INVENTORY_ZORDER);
 			InventoryUI->SetVisibility(ESlateVisibility::Collapsed);
@@ -1494,9 +1637,15 @@ void APlayerCharacter::Client_OnUnpossess_Implementation()
 {
 	if (IsLocallyControlled())
 	{
-		if (PlayerCharacterUI) {
+		if (PlayerCharacterUI)
+		{
 			PlayerCharacterUI->RemoveFromParent();
 			PlayerCharacterUI = nullptr;
+		}
+		if (InventoryUI)
+		{
+			CloseInventory();
+			InventoryComponent->SetInventoryUI(nullptr);
 			InventoryUI->RemoveFromParent();
 			InventoryUI = nullptr;
 		}
@@ -1511,31 +1660,34 @@ void APlayerCharacter::Client_OnUnpossess_Implementation()
 
 void APlayerCharacter::DoAction()
 {
+	if (IsDead)
+	{
+		return;
+	}
+
 	FHitResult HitResult = LineTraceSingle(ActionCollisionChannel, ActionSphere->GetScaledSphereRadius(), 0, false, false);
 
-	if (ABaseItem* Item = dynamic_cast<ABaseItem*>(HitResult.GetActor())) {
+	if (ABaseItem* Item = Cast<ABaseItem>(HitResult.GetActor()))
+	{
 		if (InventoryComponent->CanPickupItem(Item))
 		{
 			Server_PickupItem(Item);
 		}
-		else
-		{
-			//			GEngine->AddOnScreenDebugMessage(-1, 15.0f, FColor::Red, "Can't pickup item");
-		}
 	}
-	else {
-		if (ADeadBodyBackpack* TheDeadBodyBackpack = dynamic_cast<ADeadBodyBackpack*>(HitResult.GetActor())) {
-			if (ActionSphere->IsOverlappingActor(TheDeadBodyBackpack))
+	else if (ADeadBodyBackpack* Backpack = Cast<ADeadBodyBackpack>(HitResult.GetActor()))
+	{
+		if (ActionSphere->IsOverlappingActor(Backpack))
+		{
+			if (OpenDeadBodyBackpack)
 			{
-				if (!OpenDeadBodyBackpack)
+				CloseInventory();
+			}
+			else
+			{
+				OpenInventory();
+				if (IsInventoryUIVisible())
 				{
-					OpenDeadBodyBackpack = TheDeadBodyBackpack;
-					OpenInventory();
-				}
-				else
-				{
-					OpenDeadBodyBackpack = nullptr;
-					CloseInventory();
+					OpenDeadBodyBackpack = Backpack;
 				}
 			}
 		}
@@ -1544,7 +1696,10 @@ void APlayerCharacter::DoAction()
 
 void APlayerCharacter::Server_PickupItem_Implementation(ABaseItem* Item)
 {
-	InventoryComponent->Server_PickupItem(Item);
+	if (!IsDead && Item)
+	{
+		InventoryComponent->Server_PickupItem(Item);
+	}
 }
 
 bool APlayerCharacter::Server_PickupItem_Validate(ABaseItem* Item)

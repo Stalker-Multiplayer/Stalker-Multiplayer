@@ -9,6 +9,9 @@
 #include "GameFramework/Character.h"
 #include "PlayerCharacter.generated.h"
 
+class AArmorItem;
+class ABaseItem;
+class ABaseStackableItem;
 class ABaseWeaponItem;
 class AFirearmWeaponItem;
 class ADeadBodyBackpack;
@@ -19,6 +22,7 @@ class UInventoryUI;
 class UAudioComponent;
 class UCameraComponent;
 class USphereComponent;
+class USoundBase;
 
 DECLARE_DELEGATE(FActionDelegate);
 
@@ -93,9 +97,6 @@ private:
 		bool bSprintActionPressed = false;
 
 	UPROPERTY()
-		bool bCrouchActionPressed = false;
-
-	UPROPERTY()
 		bool bMoveForwardPressed = false;
 
 	UPROPERTY()
@@ -121,6 +122,8 @@ private:
 
 	UPROPERTY()
 		FTimerHandle ItemLocationUpdateTimerHandle;
+
+	bool bWeaponUpdatePending = false;
 
 
 	// Etc
@@ -322,6 +325,9 @@ private:
 
 	// Items
 
+	void ApplyPendingWeaponChange();
+	void ApplyWeaponState();
+
 	UFUNCTION()
 		void UseWeapon1();
 
@@ -357,6 +363,8 @@ private:
 
 	UFUNCTION()
 		void MoveForward(float Value);
+
+	void MoveAlongForwardAxis(float Value);
 
 	UFUNCTION()
 		void MoveRight(float Value);
@@ -415,15 +423,6 @@ private:
 	UFUNCTION()
 		void UpdateAngles(float DeltaTime);
 
-	UFUNCTION()
-		void UpdateLookRotatorForRemote();
-
-
-	// Transformation
-
-	UFUNCTION(NetMulticast, Unreliable)
-		void Client_UpdateLookRotator(float Pitch, float Yaw, float Roll);
-
 
 	// Status
 
@@ -435,6 +434,8 @@ private:
 
 	UFUNCTION()
 		void Die(AController* InstigatedBy, AActor* DamageCauser);
+
+	void ApplyDeathState();
 
 	UFUNCTION()
 		void OnRep_IsDead();

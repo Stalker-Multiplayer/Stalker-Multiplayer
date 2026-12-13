@@ -5,6 +5,7 @@
 #include "StalkerMP/GameModes/BasePlayerController.h"
 
 #include "Engine/CollisionProfile.h"
+#include "Components/InputComponent.h"
 #include "Components/SphereComponent.h"
 #include "GameFramework/FloatingPawnMovement.h"
 
@@ -79,14 +80,18 @@ void ASpectator::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent
 
 void ASpectator::AddControllerYawInput(float Val)
 {
-	Val *= GetController<ABasePlayerController>()->GetHorizontalSensitivity();
-	Super::AddControllerYawInput(Val);
+	if (ABasePlayerController* PlayerController = GetController<ABasePlayerController>())
+	{
+		Super::AddControllerYawInput(Val * PlayerController->GetHorizontalSensitivity());
+	}
 }
 
 void ASpectator::AddControllerPitchInput(float Val)
 {
-	Val *= GetController<ABasePlayerController>()->GetVerticalSensitivity();
-	Super::AddControllerPitchInput(Val);
+	if (ABasePlayerController* PlayerController = GetController<ABasePlayerController>())
+	{
+		Super::AddControllerPitchInput(Val * PlayerController->GetVerticalSensitivity());
+	}
 }
 
 void ASpectator::UpdateMovingMode()

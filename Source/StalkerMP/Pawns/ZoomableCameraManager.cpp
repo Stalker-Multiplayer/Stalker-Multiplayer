@@ -17,6 +17,8 @@
 
 void AZoomableCameraManager::BeginPlay()
 {
+	Super::BeginPlay();
+
 	OnIntSettingUpdated(ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY, GetGameInstance<UStalkerMPGameInstance>()
 		->GetIntSettingValue(ESettingsType::Video, ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY, ABasePlayerController::DEFAULT_FIELD_OF_VIEW));
 
@@ -34,6 +36,8 @@ void AZoomableCameraManager::BeginPlay()
 void AZoomableCameraManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.Remove(OnIntSettingValueUpdatedDelegate);
+
+	Super::EndPlay(EndPlayReason);
 }
 
 void AZoomableCameraManager::UpdateCamera(float DeltaTime)
@@ -69,12 +73,12 @@ void AZoomableCameraManager::OnIntSettingUpdated(FString Key, int Value)
 	if (Key.Equals(ABasePlayerController::FIELD_OF_VIEW_SETTING_KEY))
 	{
 		BaseFieldOfView = Value;
-		TargetFieldOfView = BaseFieldOfView / ZoomScale;
+		SetZoomScale(ZoomScale);
 	}
 }
 
 void AZoomableCameraManager::SetZoomScale(float TheZoomScale)
 {
-	ZoomScale = TheZoomScale;
+	ZoomScale = TheZoomScale > KINDA_SMALL_NUMBER ? TheZoomScale : 1.0f;
 	TargetFieldOfView = BaseFieldOfView / ZoomScale;
 }

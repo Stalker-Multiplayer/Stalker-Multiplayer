@@ -5,6 +5,9 @@
 #include "StalkerMP/DataClasses/GlobalEnums.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequenceBase.h"
+#include "Animation/Skeleton.h"
 #include "Components/CapsuleComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
@@ -34,18 +37,23 @@ void UPlayerCharacterAnimation::NativeUpdateAnimation(float DeltaTimeX)
 
 void UPlayerCharacterAnimation::OnStep()
 {
-	if (!PlayerCharacter->HasAuthority() && !PlayerCharacter->IsFalling())
+	if (PlayerCharacter && PlayerCharacter->GetNetMode() != NM_DedicatedServer && !PlayerCharacter->IsFalling())
 	{
-		UGameplayStatics::SpawnSoundAtLocation(GetWorld(), GetStepSound(), GetStepSoundLocation(), FRotator(0, 0, 0), PlayerCharacter->GetMovingSpeedScale());
+		if (USoundBase* StepSound = GetStepSound())
+		{
+			UGameplayStatics::SpawnSoundAtLocation(GetWorld(), StepSound, GetStepSoundLocation(), FRotator::ZeroRotator, PlayerCharacter->GetMovingSpeedScale());
+		}
 	}
 }
 
 void UPlayerCharacterAnimation::OnLanded()
 {
-	if (!PlayerCharacter->HasAuthority())
+	if (PlayerCharacter && PlayerCharacter->GetNetMode() != NM_DedicatedServer)
 	{
-		UGameplayStatics::SpawnSoundAtLocation(GetWorld(), GetStepSound(), GetStepSoundLocation());
-		UGameplayStatics::SpawnSoundAtLocation(GetWorld(), GetStepSound(), GetStepSoundLocation());
+		if (USoundBase* StepSound = GetStepSound())
+		{
+			UGameplayStatics::SpawnSoundAtLocation(GetWorld(), StepSound, GetStepSoundLocation());
+		}
 	}
 }
 
@@ -70,6 +78,11 @@ USoundBase* UPlayerCharacterAnimation::GetStepSound()
 
 FVector UPlayerCharacterAnimation::GetStepSoundLocation()
 {
+	if (!PlayerCharacter)
+	{
+		return FVector::ZeroVector;
+	}
+
 	return PlayerCharacter->GetCapsuleComponent()->GetComponentLocation()
 		- FVector(0, 0, PlayerCharacter->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 }
@@ -129,64 +142,62 @@ void UPlayerCharacterAnimation::UpdateIsDoingLongAction()
 void UPlayerCharacterAnimation::SetWeaponTorso(ETorsoAnimation TorsoAnimation, float ReloadTime, float DrawTime, float HolsterTime)
 {
 	CurrentTorsoAnimation = TorsoAnimation;
-	ReloadAnimationRate = Map_ReloadAnimationLength[TorsoAnimation] / ReloadTime;
-	DrawAnimationRate = Map_DrawAnimationLength[TorsoAnimation] / DrawTime;
-	DrawCrouchedAnimationRate = Map_DrawCrouchedAnimationLength[TorsoAnimation] / DrawTime;
-	HolsterAnimationRate = Map_HolsterAnimationLength[TorsoAnimation] / HolsterTime;
-	HolsterCrouchedAnimationRate = Map_HolsterCrouchedAnimationLength[TorsoAnimation] / HolsterTime;
+	const auto GetRate = [TorsoAnimation](const TMap<ETorsoAnimation, float>& Lengths, float Time)
+	{
+		const float* Length = Lengths.Find(TorsoAnimation);
+		return Length && *Length > KINDA_SMALL_NUMBER && Time > KINDA_SMALL_NUMBER ? *Length / Time : 1.0f;
+	};
+
+	ReloadAnimationRate = GetRate(Map_ReloadAnimationLength, ReloadTime);
+	DrawAnimationRate = GetRate(Map_DrawAnimationLength, DrawTime);
+	DrawCrouchedAnimationRate = GetRate(Map_DrawCrouchedAnimationLength, DrawTime);
+	HolsterAnimationRate = GetRate(Map_HolsterAnimationLength, HolsterTime);
+	HolsterCrouchedAnimationRate = GetRate(Map_HolsterCrouchedAnimationLength, HolsterTime);
 }
 
 void UPlayerCharacterAnimation::PlayAttackAnimation(bool PrimaryAnimation)
 {
-	if (PrimaryAnimation)
+	if (!PlayerCharacter || PlayerCharacter->GetNetMode() == NM_DedicatedServer)
 	{
-		if (Map_PrimaryFireAnimations.Contains(CurrentTorsoAnimation))
-		{
-			StandingFireMontage = PlayAttackAnimationForSlot(Map_PrimaryFireAnimations[CurrentTorsoAnimation].Standing, FName("StandingFireSlot"));
-			StandingAimingFireMontage = PlayAttackAnimationForSlot(Map_PrimaryFireAnimations[CurrentTorsoAnimation].StandingAiming, FName("StandingAimingFireSlot"));
-			CrouchingFireMontage = PlayAttackAnimationForSlot(Map_PrimaryFireAnimations[CurrentTorsoAnimation].Crouching, FName("CrouchingFireSlot"));
-			CrouchingAimingFireMontage = PlayAttackAnimationForSlot(Map_PrimaryFireAnimations[CurrentTorsoAnimation].CrouchingAiming, FName("CrouchingAimingFireSlot"));
-		}
+		return;
+	}
+
+	const auto& Animations = PrimaryAnimation ? Map_PrimaryFireAnimations : Map_SecondaryFireAnimations;
+	const FFireAnimationStruct* Stances = Animations.Find(CurrentTorsoAnimation);
+	if (!Stances)
+	{
+		return;
+	}
+
+	// Blend out the previous slot even if the stance changed between shots.
+	StopAttackAnimation();
+	const bool bAiming = PlayerCharacter->GetMovingMode() == EMovingMode::Aimimg;
+	if (PlayerCharacter->bIsCrouched)
+	{
+		FireMontage = bAiming
+			? PlayAttackAnimationForSlot(Stances->CrouchingAiming, FName("CrouchingAimingFireSlot"))
+			: PlayAttackAnimationForSlot(Stances->Crouching, FName("CrouchingFireSlot"));
 	}
 	else
 	{
-		if (Map_SecondaryFireAnimations.Contains(CurrentTorsoAnimation))
-		{
-			StandingFireMontage = PlayAttackAnimationForSlot(Map_SecondaryFireAnimations[CurrentTorsoAnimation].Standing, FName("StandingFireSlot"));
-			StandingAimingFireMontage = PlayAttackAnimationForSlot(Map_SecondaryFireAnimations[CurrentTorsoAnimation].StandingAiming, FName("StandingAimingFireSlot"));
-			CrouchingFireMontage = PlayAttackAnimationForSlot(Map_SecondaryFireAnimations[CurrentTorsoAnimation].Crouching, FName("CrouchingFireSlot"));
-			CrouchingAimingFireMontage = PlayAttackAnimationForSlot(Map_SecondaryFireAnimations[CurrentTorsoAnimation].CrouchingAiming, FName("CrouchingAimingFireSlot"));
-		}
+		FireMontage = bAiming
+			? PlayAttackAnimationForSlot(Stances->StandingAiming, FName("StandingAimingFireSlot"))
+			: PlayAttackAnimationForSlot(Stances->Standing, FName("StandingFireSlot"));
 	}
 }
 
 void UPlayerCharacterAnimation::StopAttackAnimation()
 {
-	if (StandingFireMontage)
+	if (FireMontage)
 	{
-		Montage_Stop(0.1, StandingFireMontage);
-		StandingFireMontage = nullptr;
-	}
-	if (StandingAimingFireMontage)
-	{
-		Montage_Stop(0.1, StandingAimingFireMontage);
-		StandingAimingFireMontage = nullptr;
-	}
-	if (CrouchingFireMontage)
-	{
-		Montage_Stop(0.1, CrouchingFireMontage);
-		CrouchingFireMontage = nullptr;
-	}
-	if (CrouchingAimingFireMontage)
-	{
-		Montage_Stop(0.1, CrouchingAimingFireMontage);
-		CrouchingAimingFireMontage = nullptr;
+		Montage_Stop(0.1f, FireMontage);
+		FireMontage = nullptr;
 	}
 }
 
 UAnimMontage* UPlayerCharacterAnimation::PlayAttackAnimationForSlot(UAnimSequenceBase* Asset, FName SlotNodeName)
 {
-	if (Asset && CurrentSkeleton->IsCompatible(Asset->GetSkeleton()))
+	if (Asset && CurrentSkeleton && Asset->GetSkeleton() && CurrentSkeleton->IsCompatible(Asset->GetSkeleton()))
 	{
 		// create asset using the information
 		UAnimMontage* NewMontage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Asset, SlotNodeName, 0.1, 0.1, 1, 1, -1, 0);

@@ -60,16 +60,7 @@ public:
 private:
 
 	UPROPERTY()
-		UAnimMontage* StandingFireMontage;
-
-	UPROPERTY()
-		UAnimMontage* StandingAimingFireMontage;
-
-	UPROPERTY()
-		UAnimMontage* CrouchingFireMontage;
-
-	UPROPERTY()
-		UAnimMontage* CrouchingAimingFireMontage;
+		UAnimMontage* FireMontage;
 
 
 protected:

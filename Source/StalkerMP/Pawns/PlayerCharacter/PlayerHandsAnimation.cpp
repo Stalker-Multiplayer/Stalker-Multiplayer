@@ -13,20 +13,25 @@ void UPlayerHandsAnimation::NativeInitializeAnimation()
 	Super::NativeInitializeAnimation();
 
 	PlayerCharacter = Cast<APlayerCharacter>(TryGetPawnOwner());
-	if (PlayerCharacter)
+	ABaseWeaponItem* Weapon = PlayerCharacter ? PlayerCharacter->GetWeaponItem() : nullptr;
+	if (!Weapon)
 	{
-		DrawAnimationRate = DrawAnimationLength / PlayerCharacter->GetWeaponItem()->GetDrawTime();
-		HolsterAnimationRate = HolsterAnimationLength / PlayerCharacter->GetWeaponItem()->GetHolsterTime();
-
-		if (AFirearmWeaponItem* FirearmWeaponItem = dynamic_cast<AFirearmWeaponItem*>(PlayerCharacter->GetWeaponItem())) {
-			ReloadAnimationRate = ReloadAnimationLength / FirearmWeaponItem->GetReloadTime();
-		}
+		return;
 	}
+
+	const float DrawTime = Weapon->GetDrawTime();
+	const float HolsterTime = Weapon->GetHolsterTime();
+	DrawAnimationRate = DrawTime > KINDA_SMALL_NUMBER ? DrawAnimationLength / DrawTime : 1.0f;
+	HolsterAnimationRate = HolsterTime > KINDA_SMALL_NUMBER ? HolsterAnimationLength / HolsterTime : 1.0f;
+
+	AFirearmWeaponItem* Firearm = Cast<AFirearmWeaponItem>(Weapon);
+	const float ReloadTime = Firearm ? Firearm->GetReloadTime() : 0.0f;
+	ReloadAnimationRate = ReloadTime > KINDA_SMALL_NUMBER ? ReloadAnimationLength / ReloadTime : 1.0f;
 }
 
 void UPlayerHandsAnimation::NativeUpdateAnimation(float DeltaTimeX)
 {
-	if (PlayerCharacter)
+	if (PlayerCharacter && PlayerCharacter->GetWeaponItem() && !PlayerCharacter->GetIsDead())
 	{
 		UpdateMovingMode();
 		UpdateSpeed();
@@ -72,7 +77,7 @@ void UPlayerHandsAnimation::StopAttackAnimation()
 
 void UPlayerHandsAnimation::OnWeaponDrawFinished()
 {
-	if (PlayerCharacter)
+	if (PlayerCharacter && PlayerCharacter->GetWeaponItem() && !PlayerCharacter->GetIsDead())
 	{
 		PlayerCharacter->OnWeaponDrawFinished();
 	}
@@ -80,7 +85,7 @@ void UPlayerHandsAnimation::OnWeaponDrawFinished()
 
 void UPlayerHandsAnimation::OnWeaponHolster()
 {
-	if (PlayerCharacter)
+	if (PlayerCharacter && PlayerCharacter->GetWeaponItem() && !PlayerCharacter->GetIsDead())
 	{
 		PlayerCharacter->OnWeaponHolsterFinished();
 	}
