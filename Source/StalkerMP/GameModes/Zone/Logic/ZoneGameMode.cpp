@@ -2,6 +2,7 @@
 
 #include "StalkerMP/StalkerMP.h"
 #include "StalkerMP/DevTools/DevToolsComponent.h"
+#include "StalkerMP/DevTools/ZatonBenchmark.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
@@ -43,7 +44,7 @@ void AZoneGameMode::StartWorld()
 		LootSpots += It->SpawnItems();
 	}
 
-	if (IsValid(WeatherActor))
+	if (IsValid(WeatherActor) && !ZatonBenchmark::IsEnabled(GetWorld()))
 	{
 		const int32 Minutes = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(
 			ESettingsType::Server, TEXT("Zone_DayLengthMinutes"), 240);
@@ -80,6 +81,7 @@ void AZoneGameMode::EnterZone(APlayerController* Player)
 		RespawnAsPawn(Cast<ABasePlayerController>(Player),
 			LoadClass<APawn>(nullptr, TEXT("/Game/Pawns/Spectator/SpectatorBP.SpectatorBP_C")),
 			FTransform(FVector(-10, 0, 1000)));
+		ZatonBenchmark::Start(*Player, WeatherActor);
 		return;
 	}
 

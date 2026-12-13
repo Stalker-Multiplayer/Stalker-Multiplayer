@@ -2,6 +2,7 @@
 
 
 #include "WeatherActor.h"
+#include "StalkerMP/DevTools/ZatonBenchmark.h"
 #include "WeatherTimeline.h"
 #include "StalkerMP/StalkerMP.h"
 
@@ -175,6 +176,11 @@ void AWeatherActor::BeginPlay()
 	const FString Config = Settings ? Settings->GetStringSettingValue(ESettingsType::Server, ALLOWED_WEATHERS_SETTING_KEY, DEFAULT_ALLOWED_WEATHERS) : DEFAULT_ALLOWED_WEATHERS;
 	TArray<FString> ConfiguredWeathers;
 	Config.ParseIntoArray(ConfiguredWeathers, TEXT(","), true);
+	const bool bBenchmark = ZatonBenchmark::IsEnabled(GetWorld());
+	if (bBenchmark)
+	{
+		ConfiguredWeathers = { TEXT("clear") };
+	}
 	SetAllowedWeathers(ConfiguredWeathers);
 	if (AllowedWeathers.Num() == 0)
 	{
@@ -203,9 +209,10 @@ void AWeatherActor::BeginPlay()
 			CurrentWeatherTypes.Add(CurrentWeatherType);
 		}
 
-		int Hour = UKismetMathLibrary::RandomInteger(24);
-		int Minute = UKismetMathLibrary::RandomInteger(60);
-		FTimecode Time = FTimecode(Hour, Minute, 0, 0, false);
+		// Consume the same random draws as the normal world before generating loot.
+		const int Hour = UKismetMathLibrary::RandomInteger(24);
+		const int Minute = UKismetMathLibrary::RandomInteger(60);
+		const FTimecode Time(bBenchmark ? 12 : Hour, bBenchmark ? 0 : Minute, 0, 0, false);
 		CurrentWeather = FindWeatherData(Time, CurrentWeatherType);
 		NextWeather = FindNextWeatherData(Time, CurrentWeatherType);
 		SetTimeOfDay(Time, 0, false);
