@@ -31,7 +31,7 @@ AWeatherActor::AWeatherActor()
 {
 	PrimaryActorTick.bAllowTickOnDedicatedServer = false;
 	PrimaryActorTick.bCanEverTick = true;
-	SetReplicates(true);
+	bReplicates = true;
 	NetCullDistanceSquared = 40000000000.0;
 
 	DefaultComponent = CreateDefaultSubobject<USceneComponent>(TEXT("DefaultComponent"));

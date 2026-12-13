@@ -15,7 +15,7 @@
 ADeadBodyBackpack::ADeadBodyBackpack()
 {
 	PrimaryActorTick.bCanEverTick = false;
-	SetReplicates(true);
+	bReplicates = true;
 
 	StaticMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StaticMeshComponent"));
 	StaticMeshComponent->SetCollisionProfileName(TEXT("PickableItem"));

@@ -22,7 +22,7 @@ ABaseItem::ABaseItem()
 	PrimaryActorTick.bStartWithTickEnabled = false;
 	PrimaryActorTick.bAllowTickOnDedicatedServer = false;
 
-	SetReplicates(true);
+	bReplicates = true;
 	//bReplicateMovement = true;
 }
 

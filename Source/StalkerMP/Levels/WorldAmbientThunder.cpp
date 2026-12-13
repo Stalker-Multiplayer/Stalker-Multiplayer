@@ -16,7 +16,7 @@ AWorldAmbientThunder::AWorldAmbientThunder()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	PrimaryActorTick.bStartWithTickEnabled = false;
-	SetReplicates(true);
+	bReplicates = true;
 	NetCullDistanceSquared = 40000000000.0;
 
 	DefaultComponent = CreateDefaultSubobject<USceneComponent>(TEXT("DefaultComponent"));

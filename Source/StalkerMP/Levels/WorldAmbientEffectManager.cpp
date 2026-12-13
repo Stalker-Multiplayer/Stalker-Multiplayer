@@ -14,7 +14,7 @@ AWorldAmbientEffectManager::AWorldAmbientEffectManager()
 
 	SetActorTickInterval(1);
 	SetTickGroup(ETickingGroup::TG_DuringPhysics);
-	SetReplicates(false);
+	bReplicates = false;
 }
 
 void AWorldAmbientEffectManager::BeginPlay()

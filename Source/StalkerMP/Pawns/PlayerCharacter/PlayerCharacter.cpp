@@ -999,7 +999,8 @@ void APlayerCharacter::OnRep_ArmorItem()
 	if (CharacterMesh)
 	{
 		GetMesh()->SetSkeletalMesh(CharacterMesh, false);
-		UMaterialInterface* Material = CharacterMesh->Materials.Num() > 0 ? CharacterMesh->Materials[0].MaterialInterface : nullptr;
+		const auto& Materials = CharacterMesh->GetMaterials();
+		UMaterialInterface* Material = Materials.Num() > 0 ? Materials[0].MaterialInterface : nullptr;
 		GetMesh()->SetPhysMaterialOverride(Material ? Material->GetPhysicalMaterial() : nullptr);
 	}
 	if (IsLocallyControlled())

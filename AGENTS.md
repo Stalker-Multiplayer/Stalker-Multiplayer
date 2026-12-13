@@ -2,7 +2,7 @@
 
 ## Где что менять
 
-Открывай `StalkerMP.uproject` в Unreal Engine 4.25. Основной проект содержит клиент и сервер. Пути ниже указаны от корня проекта.
+Открывай `StalkerMP.uproject` в Unreal Engine 4.27.2. Основной проект содержит клиент и сервер. Пути ниже указаны от корня проекта.
 
 - `Source/StalkerMP/` — модуль C++. Начинай с `StalkerMPGameInstance.cpp` для настроек и с `GameModes/` для игровой логики. Общие классы находятся в корне `GameModes/`, специализации в `BR/`, `DM/`, `Test/`, `Lobby/` и `MainMenu/`. `Test` — игровой режим.
 - `Content/` — ресурсы Unreal. Проверяй связанные Blueprints в `Content/GameModes/`, `Content/Pawns/` и `Content/UI/` при изменении классов C++. Путь Unreal `/Game/` соответствует `Content/`.
@@ -28,11 +28,11 @@
 
 ## Сборка и запуск
 
-- Цели UnrealBuildTool в `Source/*.Target.cs` — `StalkerMP` (игра), `StalkerMPEditor` (редактор), `StalkerMPServer` (выделенный сервер). Зависимости модуля перечислены в `Source/StalkerMP/StalkerMP.Build.cs`. Для VS Code запусти `GenerateVSCode.bat`. Он создаёт локальный `StalkerMP.code-workspace` и конфигурацию IntelliSense.
+- Цели UnrealBuildTool в `Source/*.Target.cs` — `StalkerMP` (игра), `StalkerMPEditor` (редактор), `StalkerMPServer` (выделенный сервер). Зависимости модуля перечислены в `Source/StalkerMP/StalkerMP.Build.cs`. Для сборки редактора на Windows запусти `BuildEditor.bat`. Для VS Code запусти `GenerateVSCode.bat`. Он создаёт локальный `StalkerMP.code-workspace` и конфигурацию IntelliSense.
 - В `StalkerMP.uproject` включены OnlineSubsystemSteam, PythonScriptPlugin и EditorScriptingUtilities. В `Config/DefaultEngine.ini` выбран Steam с `SteamDevAppId=480`. Там же заданы GameInstance, стартовые карты клиента и сервера.
 - Для разработки геймплея и сетевых проверок на Windows используй `StartLocalDev.bat [Test|DM|BR]` (по умолчанию Test). Он запускает выделенный сервер и через три секунды подключает клиент к `127.0.0.1:7778` без Steam. Параметры после режима получает только клиент.
 - Для быстрого просмотра карты и графики запусти `StartLocal.bat Bar`. Вместо Bar можно указать Zaton или Develop. Карта откроется в режиме Test без сервера и Steam. Подлети к земле и нажми **P**, чтобы выбрать персонажа. См. [README.md](README.md).
-- Для раздельного запуска используй `StartClient.bat` и один из `StartServer_BR.bat`, `StartServer_DM.bat`, `StartServer_Test.bat`. Они передают дополнительные аргументы UE. Сервер использует порт 7778 и QueryPort 27017. Все скрипты запуска вызывают `FindUE425.bat` (переменная `UE425_ROOT` или реестр).
+- Для раздельного запуска используй `StartClient.bat` и один из `StartServer_BR.bat`, `StartServer_DM.bat`, `StartServer_Test.bat`. Они передают дополнительные аргументы UE. Сервер использует порт 7778 и QueryPort 27017. Все скрипты запуска вызывают `FindUE427.bat` (переменная `UE427_ROOT` или реестр).
 - `GameFiles/ConfigExamples/` содержит образцы. Проверь фактический путь настроек перед запуском. В `StalkerMPGameInstance.h` значение `SaveDirectory` по умолчанию равно `../../Config`. Параметр `-ServerConfig` задаёт имя файла, по умолчанию `Server.cfg`.
 - `GameModes/ServerStartLevel/ServerStartLevelGameMode.cpp` читает `Maps` и `GameMode`, открывает первую карту и формирует путь к Blueprint режима. В примерах BR использует Zaton, DM — Bar, Test — Develop, Zaton и Bar.
 - Если матч не начинается с одним клиентом, проверь порог в активном конфиге. В примерах `Server_BR.cfg` и `Server_DM.cfg` заданы `BR_MinPlayersToStart=2` и `DM_MinPlayersToStart=2` соответственно. Инструкция со `StartServer.bat` и портом 27016 в статье относится к старой сборке.

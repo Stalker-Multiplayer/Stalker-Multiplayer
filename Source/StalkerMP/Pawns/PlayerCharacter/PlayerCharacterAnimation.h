@@ -21,16 +21,16 @@ struct FFireAnimationStruct
 public:
 
 	UPROPERTY(EditDefaultsOnly)
-		UAnimSequenceBase* Standing;
+		UAnimSequenceBase* Standing = nullptr;
 
 	UPROPERTY(EditDefaultsOnly)
-		UAnimSequenceBase* StandingAiming;
+		UAnimSequenceBase* StandingAiming = nullptr;
 
 	UPROPERTY(EditDefaultsOnly)
-		UAnimSequenceBase* Crouching;
+		UAnimSequenceBase* Crouching = nullptr;
 
 	UPROPERTY(EditDefaultsOnly)
-		UAnimSequenceBase* CrouchingAiming;
+		UAnimSequenceBase* CrouchingAiming = nullptr;
 
 };
 

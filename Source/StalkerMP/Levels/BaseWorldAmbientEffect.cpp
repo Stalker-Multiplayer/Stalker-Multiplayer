@@ -9,7 +9,7 @@ ABaseWorldAmbientEffect::ABaseWorldAmbientEffect()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	PrimaryActorTick.bStartWithTickEnabled = false;
-	SetReplicates(false);
+	bReplicates = false;
 	SetCanBeDamaged(false);
 }
 

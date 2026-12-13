@@ -120,7 +120,7 @@ void UStalkerMPGameInstance::LoadSettings(ESettingsType SettingsType)
 
 	Settings->Empty();
 	TArray<FString> LoadedSettings;
-	FFileHelper::LoadFileToStringArray(LoadedSettings, *(SaveDirectory / FileName), FFileHelper::EHashOptions::None);
+	FFileHelper::LoadFileToStringArray(LoadedSettings, *(SaveDirectory / FileName));
 
 	for (const FString& Line : LoadedSettings)
 	{
