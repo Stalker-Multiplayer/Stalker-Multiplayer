@@ -16,5 +16,5 @@ rem SHIFT does not change %%*. Strip the map and preserve quoted UE options.
 set "OPTIONS=%*"
 if not "%~1"=="" set "OPTIONS=%OPTIONS:* =%"
 if "%~2"=="" set "OPTIONS="
-call "%~dp0FindUE58.bat" || exit /b 1
-start "" "%UE58_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" "%~dp0StalkerMP.uproject" "/Game/Levels/%MAP%" -game -PreviewMap -NoSteam -log %OPTIONS%
+call "%~dp0FindUE59.bat" || exit /b 1
+start "" "%UE59_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe" "%~dp0StalkerMP.uproject" "/Game/Levels/%MAP%" -game -PreviewMap -NoSteam -ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False -log %OPTIONS%

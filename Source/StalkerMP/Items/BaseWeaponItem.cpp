@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "BaseWeaponItem.h"
+#include "CascadeFunctionLibrary.h"
 
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerHandsAnimation.h"
@@ -273,7 +274,7 @@ void ABaseWeaponItem::CreateAttackEffects(bool PrimaryAttack)
 
 	if (PlayerCharacter->IsLocallyControlled())
 	{
-		UGameplayStatics::SpawnEmitterAttached(FireEffect, FPPMeshComponent, GetFireEffectSocketName(),
+		UCascadeFunctionLibrary::SpawnEmitterAttached(FireEffect, FPPMeshComponent, GetFireEffectSocketName(),
 			FVector(0, 0, 0), FRotator(0, 0, 0), FVector(1, 1, 1), EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::None);
 		UGameplayStatics::SpawnSoundAttached(FireSound, FPPMeshComponent, GetFireEffectSocketName(),
 			FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
@@ -289,7 +290,7 @@ void ABaseWeaponItem::CreateAttackEffects(bool PrimaryAttack)
 	}
 	else
 	{
-		UGameplayStatics::SpawnEmitterAttached(FireEffect, SkeletalMeshComponent, GetFireEffectSocketName(),
+		UCascadeFunctionLibrary::SpawnEmitterAttached(FireEffect, SkeletalMeshComponent, GetFireEffectSocketName(),
 			FVector(0, 0, 0), FRotator(0, 0, 0), FVector(1, 1, 1), EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::None);
 		UGameplayStatics::SpawnSoundAttached(FireSound, SkeletalMeshComponent, GetFireEffectSocketName(),
 			FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);

@@ -7,8 +7,8 @@ public class StalkerMPEditorTarget : TargetRules
 {
 	public StalkerMPEditorTarget(TargetInfo Target) : base(Target)
     {
-        DefaultBuildSettings = BuildSettingsVersion.V7;
-        IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
+        DefaultBuildSettings = BuildSettingsVersion.V8;
+        IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;
 
         Type = TargetType.Editor;
 		ExtraModuleNames.Add("StalkerMP");

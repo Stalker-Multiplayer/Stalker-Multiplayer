@@ -1,10 +1,10 @@
-# StalkerMP на Windows · Unreal Engine 5.8.4
+# StalkerMP на Windows · Unreal Engine 5.9
 
 ## Первый запуск
 
-1. Установи Unreal Engine 5.8.4 с поддержкой Win64, инструменты C++ x64 для Visual Studio, Windows SDK и Git LFS. Для сборки редактора выбери также отдельный компонент **.NET Framework 4.8.1 SDK** в Visual Studio Installer. Проверена сборка с Build Tools 2026, MSVC 14.52 и SDK 10.0.26100. Для игры нужны DX12 и Shader Model 6.
+1. Установи Unreal Engine 5.9 с поддержкой Win64, инструменты C++ x64 для Visual Studio, Windows SDK и Git LFS. Для сборки редактора выбери также отдельный компонент **.NET Framework 4.8.1 SDK** в Visual Studio Installer. Проверена сборка с Build Tools 2026, MSVC 14.52 и SDK 10.0.26100. Для игры нужны DX12 и Shader Model 6.
 2. Из корня проекта выполни `git lfs pull`. Карты Develop и Затон входят в основной репозиторий. Для запуска игры отдельный репозиторий Assets не нужен.
-3. Закрой Unreal Editor и запусти `BuildEditor.bat`. Он собирает `StalkerMPEditor Win64 Development`. Если движок не зарегистрирован, задай в PowerShell `$env:UE58_ROOT = 'D:\Games\UE_5.8'` и повтори `.\BuildEditor.bat`. Скрипты проверяют патч по `Engine/Build/Build.version`.
+3. Закрой Unreal Editor и запусти `BuildEditor.bat`. Он собирает `StalkerMPEditor Win64 Development`. Если движок не зарегистрирован, задай в PowerShell `$env:UE59_ROOT = 'D:\Games\UE_5.9'` и повтори `.\BuildEditor.bat`. Скрипты проверяют основную и дополнительную версии по `Engine/Build/Build.version`.
 4. Запусти `StartLocal.bat Develop`. При первом запуске движку потребуется время на компиляцию шейдеров.
 
 Для локального сервера через `UnrealEditor.exe -server` достаточно редактора из Epic Games Launcher. Для отдельной цели `StalkerMPServer` нужна [сборка движка из исходников](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-dedicated-servers-in-unreal-engine).
@@ -69,8 +69,8 @@
 После `BuildEditor.bat` запусти группу `StalkerMP.Health` в окне Automation редактора. Для запуска из командной строки Windows открой `cmd` в корне проекта.
 
 ```bat
-call FindUE58.bat
-"%UE58_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\StalkerMP.uproject" -ExecCmds="Automation RunTests StalkerMP.Health" -TestExit="Automation Test Queue Empty" -ReportExportPath="%CD%\Saved\HealthReport" -unattended -NoSteam -NullRHI -NoSound
+call FindUE59.bat
+"%UE59_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\StalkerMP.uproject" -ExecCmds="Automation RunTests StalkerMP.Health" -TestExit="Automation Test Queue Empty" -ReportExportPath="%CD%\Saved\HealthReport" -unattended -NoSteam -NullRHI -NoSound
 ```
 
 - Группа `StalkerMP.Health.InstantEffects` проверяет точность, ограничения HP, контекст эффекта и единственный переход к смерти. Каждый сценарий получает отдельный мир через `FActorTestSpawner`.
@@ -122,14 +122,16 @@ open /Game/Levels/StalkerLevels/Level_Zaton/Zaton
 
 В главном меню частота ограничена 60 FPS даже при выборе Unlimited. Если выбрать 30 FPS, этот лимит действует и там. При загрузке игровой карты восстанавливается выбранный лимит.
 
-## Сборка и отладка в VS Code
+## Rider
 
-1. После установки зависимостей запусти `GenerateVSCode.bat` из корня проекта.
-2. Открой созданный `StalkerMP.code-workspace` в VS Code и установи расширения Microsoft C/C++ и C#.
-3. Закрой редактор Unreal перед пересборкой модуля. В VS Code нажми **Ctrl+Shift+B** и выбери **StalkerMPEditor Win64 Development Build**. Для запуска редактора под отладчиком выбери **Launch StalkerMPEditor (Development)** и нажми **F5**.
+Открой `StalkerMP.uproject` в Rider и выбери цель `StalkerMPEditor Win64 Development`. Перед полной пересборкой закрой Unreal Editor.
 
-При переходе с UE4 проверь старые `.vscode/tasks.json` и `.vscode/launch.json`. Если они ссылаются на 4.27, сохрани их под другими именами. UE5 записывает задачи и конфигурации запуска прямо в `StalkerMP.code-workspace`.
+## Unreal MCP и Codex
 
-После смены пути к движку или добавления модулей повтори генерацию. Файлы `.vscode/` и `StalkerMP.code-workspace` создаются локально. Скрипт вызывает UnrealBuildTool с `-VSCode` для генерации конфигурации IntelliSense и файлов `compileCommands_*.json`.
+В редакторе и Development доступны инструменты агентов. Для подключения к собранному Development-клиенту запусти его с `-ModelContextProtocolStartServer`. Если порт 8000 занят редактором, добавь `-ModelContextProtocolPort=8001` и укажи этот порт в клиенте MCP.
 
-В Unreal Editor выбери **Edit → Editor Preferences → General → Source Code → Source Code Editor → Visual Studio Code**, чтобы открывать исходники в VS Code. [Инструкция Epic по VS Code](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-code-for-unreal-engine) описывает общий порядок для современных версий движка.
+Для Shipping цели игры и выделенного сервера отключают `ModelContextProtocol`, `AllToolsets` и `AIAssistant`. Обычный `PackageGame.bat` по-прежнему собирает Development.
+
+Открой проект в Unreal Editor 5.9, дождись загрузки и запусти новую сессию Codex из корня проекта. В `.codex/config.toml` указан локальный сервер `http://127.0.0.1:8000/mcp`. В UE 5.9.0 плагины Unreal MCP и All Toolsets включены по умолчанию.
+
+Команда `codex mcp get unreal-mcp` показывает конфигурацию клиента. Для проверки связи запроси у агента список наборов через `list_toolsets`. Если одновременно открыто несколько редакторов, сверь порт своего проекта по строке `Starting MCP server` в журнале `Saved/Logs/StalkerMP.log`.

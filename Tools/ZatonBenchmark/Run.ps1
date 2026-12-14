@@ -7,7 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$python = Join-Path $env:UE58_ROOT 'Engine\Binaries\ThirdParty\Python3\Win64\python.exe'
+$python = Join-Path $env:UE59_ROOT 'Engine\Binaries\ThirdParty\Python3\3.13\Win64\python.exe'
 $exe = Join-Path $root 'Saved\StagedBuilds\Windows\StalkerMP\Binaries\Win64\StalkerMP.exe'
 if (!(Test-Path -LiteralPath $python)) { throw "Missing Unreal Python: $python" }
 if (!$SkipPackage) {

@@ -21,19 +21,19 @@ $run = Join-Path $root ("Saved\Logs\Local-{0}-{1}" -f (Get-Date -Format yyyyMMdd
 New-Item -ItemType Directory -Path $run | Out-Null
 Write-Host "Session logs: $run"
 
-# FindUE58.bat sets UE58_ROOT for both entry points.
-$editor = Join-Path $env:UE58_ROOT 'Engine\Binaries\Win64\UnrealEditor.exe'
+# FindUE59.bat sets UE59_ROOT for both entry points.
+$editor = Join-Path $env:UE59_ROOT 'Engine\Binaries\Win64\UnrealEditor.exe'
 $port = 7778
 $queryPort = 27017
 if ($SmokeTest) {
-    $editor = Join-Path $env:UE58_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+    $editor = Join-Path $env:UE59_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
     $port = 17778
     $queryPort = 37017
 }
 
 function Start-LocalInstance([string]$Name, [string]$Options) {
     $log = Join-Path $run "$Name.log"
-    $arguments = "`"$project`" $Options -NoSteam -abslog=`"$log`""
+    $arguments = "`"$project`" $Options -ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False -NoSteam -abslog=`"$log`""
     if ($SmokeTest -or $Name -eq 'Server') {
         $settings = Join-Path $run $Name
         New-Item -ItemType Directory -Path $settings | Out-Null

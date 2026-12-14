@@ -1934,12 +1934,14 @@ FHitResult APlayerCharacter::LineTraceSingle(ECollisionChannel Channel, int Leng
 	CollisionQueryParams.bReturnPhysicalMaterial = ReturnMaterial;
 	FCollisionResponseParams CollisionResponseParams = FCollisionResponseParams();
 
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 	if (DrawDebug)
 	{
 		const FName TraceTag("ActionTraceTag");
 		GetWorld()->DebugDrawTraceTag = TraceTag;
 		CollisionQueryParams.TraceTag = TraceTag;
 	}
+#endif
 
 	FHitResult HitResult;
 
@@ -1961,12 +1963,14 @@ TArray<FHitResult> APlayerCharacter::LineTraceMulti(ECollisionChannel Channel, i
 	CollisionQueryParams.bReturnPhysicalMaterial = ReturnMaterial;
 	FCollisionResponseParams CollisionResponseParams = FCollisionResponseParams();
 
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 	if (DrawDebug)
 	{
 		const FName TraceTag("ActionTraceTag");
 		GetWorld()->DebugDrawTraceTag = TraceTag;
 		CollisionQueryParams.TraceTag = TraceTag;
 	}
+#endif
 
 	TArray<FHitResult> HitResults;
 
