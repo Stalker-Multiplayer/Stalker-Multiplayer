@@ -73,10 +73,10 @@ call FindUE58.bat
 "%UE58_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\StalkerMP.uproject" -ExecCmds="Automation RunTests StalkerMP.Health" -TestExit="Automation Test Queue Empty" -ReportExportPath="%CD%\Saved\HealthReport" -unattended -NoSteam -NullRHI -NoSound
 ```
 
-- `InstantEffects` проверяет точность, ограничения HP, контекст эффекта и единственный переход к смерти.
+- Группа `StalkerMP.Health.InstantEffects` проверяет точность, ограничения HP, контекст эффекта и единственный переход к смерти. Каждый сценарий получает отдельный мир через `FActorTestSpawner`.
 - [Сетевой тест](Source/StalkerMP/Tests/HealthNetworkTest.cpp) использует [CQTest](https://dev.epicgames.com/documentation/unreal-engine/cqtest-test-framework-for-unreal-engine?lang=en-US) и создаёт временную карту PIE с выделенным сервером и двумя клиентами. Он проверяет доступность HP только владельцу, отмену бинта при потере управления, повторный Possess того же тела, один контейнер и репликацию смерти обоим клиентам.
 
-Результаты командного запуска см. в `Saved/HealthReport/index.json`. Для всей группы замени `StalkerMP.Health` на `StalkerMP`. Загрузку Zone в отдельных процессах проверяй через `TestMultiplayer.bat` на обеих картах. Для визуальной проверки HUD используй `StartLocal.bat Develop 2`.
+В `Saved/HealthReport/index.json` проверь, что все ожидаемые тесты присутствуют и имеют статус `Success`. Для проверки инициализации предметов замени фильтр `StalkerMP.Health` на `StalkerMP.Items.BeforeBeginPlay`, для всех тестов проекта — на `StalkerMP`. Загрузку Zone в отдельных процессах проверяй через `TestMultiplayer.bat` на обеих картах. Для визуальной проверки HUD используй `StartLocal.bat Develop 2`.
 
 ### Сравнение нагрузки до и после перехода
 

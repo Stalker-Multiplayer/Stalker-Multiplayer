@@ -1,5 +1,7 @@
 # Stalker Multiplayer
 
+При выборе решений отдавай предпочтение стандартным инструментам, рекомендациям Epic Games и устоявшимся практикам индустрии. Учитывай версию Unreal Engine и задачи проекта.
+
 ## Где что менять
 
 Открывай `StalkerMP.uproject` в Unreal Engine 5.8.4. Основной проект содержит клиент и сервер. Пути ниже указаны от корня проекта.
@@ -74,6 +76,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 - `GameFiles/ConfigExamples/` содержит образцы. Проверь фактический путь настроек перед запуском. В `StalkerMPGameInstance.h` значение `SaveDirectory` по умолчанию равно `../../Config`. Параметр `-ServerConfig` задаёт имя файла, по умолчанию `Server.cfg`.
 - `GameModes/ServerStartLevel/ServerStartLevelGameMode.cpp` читает `Maps` и `GameMode`, открывает первую карту и формирует путь к Blueprint режима. В `Server_Zone.cfg` выбрана карта Zaton.
 - Подуровни `Develop_BR` и `Zaton_BR` сохраняют расстановку лута и выбросы. Zone загружает их через `GetGameplayLayer()`. На Develop дополнительно загружается площадка `Develop_Test`. Исторические имена `Test` у ресурсов карты и UI не означают отдельный режим. Проверяй Zone командой `TestMultiplayer.bat -Map Zaton`.
+
+## Автоматические тесты
+
+- Тесты проекта лежат в `Source/StalkerMP/Tests/` и запускаются через [Unreal Automation](README.md#проверка-здоровья-через-gas). Для игровых объектов и сетевых сценариев в PIE используется [CQTest](https://dev.epicgames.com/documentation/unreal-engine/cqtest-test-framework-for-unreal-engine?lang=en-US).
+- Для проверки Zone в отдельных процессах используется `TestMultiplayer.bat`. [План перехода на Gauntlet](ARCHITECTURE.md#test-tools) описан в `ARCHITECTURE.md`.
 
 ## Git и проверка изменений
 

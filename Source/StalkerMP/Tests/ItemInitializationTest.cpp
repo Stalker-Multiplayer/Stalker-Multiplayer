@@ -1,47 +1,38 @@
-#if WITH_DEV_AUTOMATION_TESTS
+#if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
+#include "CQTest.h"
+#include "Components/ActorTestSpawner.h"
 #include "StalkerMP/Items/FirearmWeaponItem.h"
-#include "Engine/World.h"
-#include "Misc/AutomationTest.h"
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FItemInitializationTest, "StalkerMP.Items.BeforeBeginPlay",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FItemInitializationTest::RunTest(const FString& Parameters)
+TEST_CLASS_WITH_FLAGS(BeforeBeginPlay, "StalkerMP.Items", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 {
-	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
-	if (!TestNotNull(TEXT("Test world"), World))
-	{
-		return false;
-	}
+	FActorTestSpawner Spawner;
 
-	// These two classes use different initial modes on Develop. Neither can be zero.
-	auto CheckItem = [this, World](const TCHAR* Path, int32 ExpectedMode, int32 ModeCount)
+	void CheckItem(const TCHAR* Path, int32 ExpectedMode, int32 ModeCount)
 	{
 		UClass* Class = LoadClass<AFirearmWeaponItem>(nullptr, Path);
-		if (!TestNotNull(Path, Class))
+		ASSERT_THAT(IsNotNull(Class, Path));
+		auto& Item = Spawner.SpawnActor<AFirearmWeaponItem>({}, Class);
+		ASSERT_THAT(IsFalse(Item.HasActorBegunPlay()));
+		ASSERT_THAT(AreEqual(ExpectedMode, Item.GetFireRoundMode()));
+		Item.SwitchFireRoundMode();
+		ASSERT_THAT(IsTrue(Item.GetFireRoundMode() != ExpectedMode));
+		for (int32 Index = 1; Index < ModeCount; ++Index)
 		{
-			return;
+			Item.SwitchFireRoundMode();
 		}
-		AFirearmWeaponItem* Item = World->SpawnActor<AFirearmWeaponItem>(Class);
-		if (TestNotNull(TEXT("Spawned item"), Item))
-		{
-			TestFalse(TEXT("Client BeginPlay still pending"), Item->HasActorBegunPlay());
-			TestEqual(Path, Item->GetFireRoundMode(), ExpectedMode);
-			Item->SwitchFireRoundMode();
-			TestNotEqual(TEXT("Mode changed"), Item->GetFireRoundMode(), ExpectedMode);
-			for (int32 i = 1; i < ModeCount; ++i)
-			{
-				Item->SwitchFireRoundMode();
-			}
-			TestEqual(TEXT("Mode wrapped"), Item->GetFireRoundMode(), ExpectedMode);
-		}
-	};
-	CheckItem(TEXT("/Game/Items/Weapons/bm-16/bm-16_WeaponItemBP.bm-16_WeaponItemBP_C"), 1, 2);
-	CheckItem(TEXT("/Game/Items/Weapons/mp5/mp5_WeaponItemBP.mp5_WeaponItemBP_C"), -1, 3);
+		ASSERT_THAT(AreEqual(ExpectedMode, Item.GetFireRoundMode()));
+	}
 
-	World->DestroyWorld(false);
-	return true;
-}
+	TEST_METHOD(TwoModes)
+	{
+		CheckItem(TEXT("/Game/Items/Weapons/bm-16/bm-16_WeaponItemBP.bm-16_WeaponItemBP_C"), 1, 2);
+	}
+
+	TEST_METHOD(ThreeModes)
+	{
+		CheckItem(TEXT("/Game/Items/Weapons/mp5/mp5_WeaponItemBP.mp5_WeaponItemBP_C"), -1, 3);
+	}
+};
 
 #endif
