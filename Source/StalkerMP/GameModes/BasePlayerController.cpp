@@ -1,7 +1,6 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "BasePlayerController.h"
-#include "StalkerMP/StalkerMP.h"
 #include "StalkerMP/DevTools/DevToolsComponent.h"
 
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
@@ -332,7 +331,6 @@ void ABasePlayerController::OnPlayerCharacterDied(APlayerCharacter* PlayerCharac
 
 void ABasePlayerController::Client_OnPlayerDied_Implementation(const FString &PlayerName, const FString &KillerName, bool KilledByMe, bool MeDied)
 {
-	UE_LOG(LogStalkerPlayer, Verbose, TEXT("Death notification victim=%d killer=%d"), MeDied ? 1 : 0, KilledByMe ? 1 : 0);
 	if (BaseGameUI)
 	{
 		if (KilledByMe || MeDied)

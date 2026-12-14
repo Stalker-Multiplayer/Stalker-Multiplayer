@@ -10,7 +10,6 @@
 #include "StalkerMP/Items/ItemSpawners/ItemSpawner.h"
 #include "StalkerMP/Levels/WeatherActor.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
-#include "StalkerMP/Tests/HealthSmokeTest.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
 
@@ -92,9 +91,6 @@ void AZoneGameMode::EnterZone(APlayerController* Player)
 	{
 		UE_LOG(LogStalkerPlayer, Log, TEXT("Entered Zone controller=%s clock=%d"),
 			*Player->GetName(), IsValid(WeatherActor) ? WeatherActor->GetCurrentTime() : -1);
-#if WITH_DEV_AUTOMATION_TESTS
-		HealthSmokeTest::OnPlayerEntered(*Player, GetNumPlayers());
-#endif
 	}
 	else
 	{

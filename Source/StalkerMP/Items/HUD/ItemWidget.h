@@ -20,6 +20,8 @@ class STALKERMP_API UItemWidget : public UUserWidget
 
 // ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
 
+	void NativeConstruct() override;
+
 	FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 	FReply NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;

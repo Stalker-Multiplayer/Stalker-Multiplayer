@@ -18,6 +18,17 @@
 
 // ------------------------------------------------------------------------- Engine override --------------------------------------------------------------------------
 
+void UItemWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	// The Blueprint's desired size override only applies once the Slate image exists.
+	if (IsValid(Item))
+	{
+		SetIconImage(Item->GetIconImageTexture(), IconImageSize);
+	}
+}
+
 FReply UItemWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
 	if (!IsValid(Item))
@@ -114,7 +125,10 @@ void UItemWidget::SetItem(ABaseItem* TheItem)
 	}
 
 	IconImageSize = FVector2D(Item->GetInventorySize().X * UInventoryUI::CELL_SIZE_PIXELS, Item->GetInventorySize().Y * UInventoryUI::CELL_SIZE_PIXELS);
-	SetIconImage(Item->GetIconImageTexture(), IconImageSize);
+	if (GetCachedWidget().IsValid())
+	{
+		SetIconImage(Item->GetIconImageTexture(), IconImageSize);
+	}
 	FixIconSize();
 
 	StackableItem = Cast<ABaseStackableItem>(Item);

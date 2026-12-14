@@ -5,15 +5,13 @@ param(
     [ValidateRange(1, 2)][int]$ClientCount = 1,
     [string[]]$ClientOptions = @(),
     [switch]$SmokeTest,
-    [switch]$Health,
     [ValidateRange(0, 1800)][int]$ProfileSeconds = 0,
     [string]$ProjectRoot,
     [ValidateRange(1, 1800)][int]$TimeoutSeconds = 180
 )
 
 $ErrorActionPreference = 'Stop'
-if ($Health -and !$SmokeTest) { throw 'Use TestMultiplayer.bat -Health for the scripted health scenario.' }
-if ($ProfileSeconds -and (!$SmokeTest -or $Health)) { throw 'Profile the ordinary two-player test without -Health.' }
+if ($ProfileSeconds -and !$SmokeTest) { throw 'Use TestMultiplayer.bat for server profiling.' }
 if ($ProjectRoot -and !$ProfileSeconds) { throw '-ProjectRoot is for comparing builds with -ProfileSeconds.' }
 $configName = 'Server_Zone.cfg'
 $root = if ($ProjectRoot) { (Resolve-Path -LiteralPath $ProjectRoot).Path } else { Split-Path -Parent $PSScriptRoot }
@@ -53,14 +51,9 @@ function Start-LocalInstance([string]$Name, [string]$Options) {
     }
     if ($SmokeTest) {
         $arguments += ' -unattended -NullRHI -NoSound -NoSplash -NoCrashDialog -ForceLogFlush'
-        if ($Health -or ($ProfileSeconds -and $Name -eq 'Server')) {
+        if ($ProfileSeconds -and $Name -eq 'Server') {
             $trace = Join-Path $run "$Name.utrace"
-            $channels = if ($Health) { 'net' } else { 'cpu,frame,log,net' }
-            $arguments += " -trace=$channels -NetTrace=1 -tracefile=`"$trace`""
-        }
-        if ($Health) {
-            $arguments += ' -LogCmds="LogStalkerPlayer Verbose"'
-            if ($Name -eq 'Server') { $arguments += ' -TestZoneHealth' }
+            $arguments += " -trace=cpu,frame,log,net -NetTrace=1 -tracefile=`"$trace`""
         }
     } elseif ($Name -ne 'Server') {
         foreach ($option in $ClientOptions) {
@@ -184,11 +177,6 @@ try {
         foreach ($peer in $instances | Select-Object -Skip 1) {
             Wait-LocalEvent $peer "LogStalkerNetwork: Replicated players=$count\b"
         }
-        if ($Health) {
-            Wait-LocalEvent $client 'Presentation attached body=\S+ hud=1 inventory=1'
-            $hp = if ($count -eq 1) { '98\.000' } else { '96\.500' }
-            Wait-LocalEvent $client "Health replicated body=\S+ hp=$hp\b"
-        }
     }
     $log = Get-Content -LiteralPath $server.Log -Raw
     $next = [regex]::Matches($log, $forecast).Count + 1
@@ -201,21 +189,7 @@ try {
     if ([regex]::Matches($log, 'Zone ready ').Count -ne 1) { throw 'Zone initialized more than once' }
     Write-Host 'PASS: Zone advanced without players and both clients received the same forecast.'
     Write-Host 'PASS: both clients received the replicated player count.'
-    if ($Health) {
-        Wait-LocalEvent $server 'Health test passed'
-        foreach ($peer in $instances | Select-Object -Skip 1) {
-            Wait-LocalEvent $peer 'Body ready body=\S+' 3
-            Wait-LocalEvent $peer 'Death replicated body=\S+'
-        }
-        Wait-LocalEvent $instances[1] 'Death notification victim=1 killer=0'
-        Wait-LocalEvent $instances[1] 'Presentation attached body=\S+ hud=1 inventory=1' 3
-        Wait-LocalEvent $instances[1] 'Health replicated body=\S+ hp=97\.250\b'
-        Wait-LocalEvent $instances[1] 'Health replicated body=\S+ max=100\.000\b' 2
-        & (Join-Path $PSScriptRoot 'CheckHealthLogs.ps1') -LogDirectory $run
-        foreach ($instance in $instances) {
-            Assert-LocalTrace $instance
-        }
-    } elseif ($ProfileSeconds) {
+    if ($ProfileSeconds) {
         Measure-LocalServer $server ($instances | Select-Object -Skip 1) $ProfileSeconds
     }
 } finally {

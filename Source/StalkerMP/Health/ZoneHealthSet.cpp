@@ -1,6 +1,5 @@
 #include "ZoneHealthSet.h"
 
-#include "StalkerMP/StalkerMP.h"
 #include "AbilitySystemComponent.h"
 #include "GameplayEffectExtension.h"
 #include "Net/UnrealNetwork.h"
@@ -16,13 +15,11 @@ void UZoneHealthSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 void UZoneHealthSet::OnRep_Health(const FGameplayAttributeData& OldHealth)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(UZoneHealthSet, Health, OldHealth);
-	UE_LOG(LogStalkerPlayer, Verbose, TEXT("Health replicated body=%s hp=%.3f"), *GetNameSafe(GetOuter()), GetHealth());
 }
 
 void UZoneHealthSet::OnRep_MaxHealth(const FGameplayAttributeData& OldMaxHealth)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(UZoneHealthSet, MaxHealth, OldMaxHealth);
-	UE_LOG(LogStalkerPlayer, Verbose, TEXT("Health replicated body=%s max=%.3f"), *GetNameSafe(GetOuter()), GetMaxHealth());
 }
 
 void UZoneHealthSet::PreAttributeBaseChange(const FGameplayAttribute& Attribute, float& NewValue) const

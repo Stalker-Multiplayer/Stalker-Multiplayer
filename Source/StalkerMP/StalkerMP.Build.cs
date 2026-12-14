@@ -15,5 +15,10 @@ public class StalkerMP : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "AnimGraphRuntime" });
 		
 		DynamicallyLoadedModuleNames.Add("OnlineSubsystemSteam");
+
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "CQTest", "UnrealEd", "IrisCore" });
+		}
     }
 }

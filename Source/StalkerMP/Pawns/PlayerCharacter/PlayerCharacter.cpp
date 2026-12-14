@@ -231,7 +231,6 @@ void APlayerCharacter::BeginPlay()
 	UpdateMovingMode();
 	bReadyForPresentation = true;
 	RefreshLocalPresentation();
-	UE_LOG(LogStalkerPlayer, Verbose, TEXT("Body ready body=%s"), *GetName());
 }
 
 void APlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -845,13 +844,11 @@ void APlayerCharacter::Die(class AController* InstigatedBy, AActor* DamageCauser
 		UE_LOG(LogStalkerPlayer, Warning, TEXT("Failed to create death container for %s"), *GetName());
 	}
 
-	UE_LOG(LogStalkerPlayer, Verbose, TEXT("Death committed body=%s container=%s"), *GetName(), *GetNameSafe(DeadBodyBackpack));
 	OnPlayerCharacterDiedDelegate.Broadcast(this, GetController(), InstigatedBy, DamageCauser, DeadBodyBackpack);
 }
 
 void APlayerCharacter::OnRep_IsDead()
 {
-	UE_LOG(LogStalkerPlayer, Verbose, TEXT("Death replicated body=%s"), *GetName());
 	ApplyDeathState();
 
 	if (WeaponItem)
@@ -1838,8 +1835,6 @@ void APlayerCharacter::AttachLocalPresentation(ABasePlayerController* PlayerCont
 			InventoryComponent->SetInventoryUI(InventoryUI);
 		}
 	}
-	UE_LOG(LogStalkerPlayer, Verbose, TEXT("Presentation attached body=%s hud=%d inventory=%d"), *GetName(),
-		PlayerCharacterUI && PlayerCharacterUI->IsInViewport() ? 1 : 0, InventoryUI && InventoryUI->IsInViewport() ? 1 : 0);
 }
 
 void APlayerCharacter::DetachLocalPresentation()
@@ -1849,7 +1844,6 @@ void APlayerCharacter::DetachLocalPresentation()
 		return;
 	}
 
-	UE_LOG(LogStalkerPlayer, Verbose, TEXT("Presentation detached body=%s"), *GetName());
 	PresentationController.Reset();
 	StopLongActionAudio();
 	PainStrength = 0.f;

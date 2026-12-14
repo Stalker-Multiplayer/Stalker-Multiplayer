@@ -38,7 +38,6 @@
 | Два клиента | `StartLocal.bat Develop 2` | `StartLocal.bat Zaton 2` |
 | Отключить Dev Tools | `StartLocal.bat -NoDevTools` | `StartLocal.bat Zaton -NoDevTools` |
 | Автоматическая проверка | `TestMultiplayer.bat` | `TestMultiplayer.bat -Map Zaton` |
-| Здоровье и смена управления | `TestMultiplayer.bat -Health` | `TestMultiplayer.bat -Health -Map Zaton` |
 | Просмотр карты без сервера | `PreviewMap.bat` | `PreviewMap.bat Zaton` |
 
 `StartLocal.bat [Develop|Zaton] [1|2] [-NoDevTools] [параметры UE]` запускает выделенный сервер и один или два клиента без Steam. Дополнительные параметры получают все клиенты, например `StartLocal.bat Develop 2 -windowed -ResX=1280 -ResY=720`.
@@ -67,15 +66,17 @@
 
 ### Проверка здоровья через GAS
 
-Закрой редактор и запусти `TestHealth.bat` из корня проекта. Скрипт собирает `StalkerMPEditor`, компилирует Blueprint проекта, запускает тесты `StalkerMP` и проверяет наличие успешного `StalkerMP.Health.InstantEffects` в отчёте. Затем выполняет `TestMultiplayer.bat -Health` на Develop и Затоне. Журналы компиляции и отчёт Automation лежат в `Saved/Logs/Health-*/`, сетевые журналы сохраняются отдельно для каждой карты.
+После `BuildEditor.bat` запусти группу `StalkerMP.Health` в окне Automation редактора. Для запуска из командной строки Windows открой `cmd` в корне проекта.
 
-Флаг `-Health` добавляет к обычной проверке сценарий для двух локальных клиентов в сборке с `WITH_DEV_AUTOMATION_TESTS`. Обычные запуски его не активируют.
+```bat
+call FindUE58.bat
+"%UE58_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\StalkerMP.uproject" -ExecCmds="Automation RunTests StalkerMP.Health" -TestExit="Automation Test Queue Empty" -ReportExportPath="%CD%\Saved\HealthReport" -unattended -NoSteam -NullRHI -NoSound
+```
 
-1. Первый игрок получает 10 воздействий по 0,2 HP. Только после получения владельцем 98 HP входит второй клиент. Его персонаж получает разовый урон через `TakeDamage` и дробный через `TryApplyDamage`.
-2. Сервер проверяет лечение бинтом при 95 HP и расход аптечки. Во время действия он по очереди передаёт управление повторно, меняет предмет в руках, выбрасывает и подбирает бинт, восстанавливает HP до максимума. Каждую попытку проверяет отдельно.
-3. Два смертельных воздействия во время лечения должны оставить один контейнер и одно уведомление жертвы. После смерти сервер создаёт другое тело тем же способом, что и Dev Tools.
+- `InstantEffects` проверяет точность, ограничения HP, контекст эффекта и единственный переход к смерти.
+- [Сетевой тест](Source/StalkerMP/Tests/HealthNetworkTest.cpp) использует [CQTest](https://dev.epicgames.com/documentation/unreal-engine/cqtest-test-framework-for-unreal-engine?lang=en-US) и создаёт временную карту PIE с выделенным сервером и двумя клиентами. Он проверяет доступность HP только владельцу, отмену бинта при потере управления, повторный Possess того же тела, один контейнер и репликацию смерти обоим клиентам.
 
-`Tools/CheckHealthLogs.ps1` проверяет в каждом клиентском журнале привязку HUD, возврат к раненому телу, переход к новому, уведомления атрибутов владельца и общий факт смерти. Повторно проверить журналы можно командой `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\CheckHealthLogs.ps1 -LogDirectory <каталог запуска>`. Скрипт запуска проверяет наличие непустых трасс. Для проверки самих пакетов открой файлы `*.utrace` из этого каталога в Networking Insights и проверь передачу `Health` и `MaxHealth` только владельцу. Для визуальной проверки HUD, курсора, зума и отмены спринтом используй `StartLocal.bat Develop 2` и [сценарии приёмки](ARCHITECTURE.md#gate).
+Результаты командного запуска см. в `Saved/HealthReport/index.json`. Для всей группы замени `StalkerMP.Health` на `StalkerMP`. Загрузку Zone в отдельных процессах проверяй через `TestMultiplayer.bat` на обеих картах. Для визуальной проверки HUD используй `StartLocal.bat Develop 2`.
 
 ### Сравнение нагрузки до и после перехода
 
@@ -86,7 +87,7 @@ TestMultiplayer.bat -Map Develop -ProfileSeconds 60 -ProjectRoot "..\StalkerMP-b
 TestMultiplayer.bat -Map Develop -ProfileSeconds 60
 ```
 
-Замер начинается после общего прогноза при двух неподвижных клиентах. В `Saved/Logs/Local-*/` каждой копии сохраняются `Server.csv` с памятью процесса и накопленным временем CPU и `Server.utrace` с каналами кадра, CPU, журнала и сети. Сравни одинаковые интервалы по `ServerUptimeSeconds`, исключая запуск и загрузку. В Unreal Insights проверь время кадра сервера и объём передачи на каждое подключение. Повтори прогоны, учитывая различия погоды и лута. Этот замер оценивает простой с двумя игроками. Нагруженный сценарий с применением эффектов требует отдельного сравнения. Флаги `-Health` и `-ProfileSeconds` несовместимы.
+Замер начинается после общего прогноза при двух неподвижных клиентах. В `Saved/Logs/Local-*/` каждой копии сохраняются `Server.csv` с памятью процесса и накопленным временем CPU и `Server.utrace` с каналами кадра, CPU, журнала и сети. Сравни одинаковые интервалы по `ServerUptimeSeconds`, исключая запуск и загрузку. В Unreal Insights проверь время кадра сервера и объём передачи на каждое подключение. Повтори прогоны, учитывая различия погоды и лута. Этот замер оценивает простой с двумя игроками. Нагруженный сценарий с применением эффектов требует отдельного сравнения.
 
 ## Быстрый просмотр карты и графики без сервера
 
