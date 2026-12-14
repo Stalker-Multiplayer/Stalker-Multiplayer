@@ -1,0 +1,24 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Preview Zaton" type="Uproject" factoryName="rider.uproject">
+    <option name="PROJECT_FILE_PATH" value="$PROJECT_DIR$/StalkerMP.uproject" />
+    <configuration_0>
+      <option name="CONFIGURATION" value="Development Editor" />
+      <option name="PLATFORM" value="Win64" />
+      <option name="CURRENT_LAUNCH_PROFILE" value="Local" />
+      <Local setup="0">
+        <option name="CUSTOM_PROGRAM_PARAMETERS" value="/Game/Levels/StalkerLevels/Level_Zaton/Zaton -game -PreviewMap -NoSteam -ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False -log" />
+      </Local>
+    </configuration_0>
+    <configuration_1>
+      <option name="CONFIGURATION" value="DebugGame Editor" />
+      <option name="PLATFORM" value="Win64" />
+      <option name="CURRENT_LAUNCH_PROFILE" value="Local" />
+      <Local setup="0">
+        <option name="CUSTOM_PROGRAM_PARAMETERS" value="/Game/Levels/StalkerLevels/Level_Zaton/Zaton -game -PreviewMap -NoSteam -ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False -log" />
+      </Local>
+    </configuration_1>
+    <method v="2">
+      <option name="Build" />
+    </method>
+  </configuration>
+</component>

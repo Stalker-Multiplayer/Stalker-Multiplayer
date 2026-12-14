@@ -4,14 +4,16 @@
 
 1. Установи Unreal Engine 5.9 с поддержкой Win64, инструменты C++ x64 для Visual Studio, Windows SDK и Git LFS. Для сборки редактора выбери также отдельный компонент **.NET Framework 4.8.1 SDK** в Visual Studio Installer. Проверена сборка с Build Tools 2026, MSVC 14.52 и SDK 10.0.26100. Для игры нужны DX12 и Shader Model 6.
 2. Из корня проекта выполни `git lfs pull`. Карты Develop и Затон входят в основной репозиторий. Для запуска игры отдельный репозиторий Assets не нужен.
-3. Закрой Unreal Editor и запусти `BuildEditor.bat`. Он собирает `StalkerMPEditor Win64 Development`. Если движок не зарегистрирован, задай в PowerShell `$env:UE59_ROOT = 'D:\Games\UE_5.9'` и повтори `.\BuildEditor.bat`. Скрипты проверяют основную и дополнительную версии по `Engine/Build/Build.version`.
-4. Запусти `StartLocal.bat Develop`. При первом запуске движку потребуется время на компиляцию шейдеров.
+3. Открой `StalkerMP.uproject` в JetBrains Rider. Выбери `Development Editor | Win64`, закрой Unreal Editor перед полной сборкой и выполни **Build Solution**. Это цель `StalkerMPEditor Win64 Development`.
+4. В списке Run/Debug выбери **Zone Develop** и нажми Run. При первом запуске движку потребуется время на компиляцию шейдеров. [Конфигурации запуска и отладка](#rider) описаны ниже.
+
+Примеры PowerShell ниже выполняются из корня проекта. Если Windows запрещает запуск скриптов, для этих команд открой сеанс `powershell.exe -NoProfile -ExecutionPolicy Bypass`. Конфигурации Rider уже передают эти параметры своему процессу PowerShell.
 
 Для локального сервера через `UnrealEditor.exe -server` достаточно редактора из Epic Games Launcher. Для отдельной цели `StalkerMPServer` нужна [сборка движка из исходников](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-dedicated-servers-in-unreal-engine).
 
 ## Упаковка игры для Windows
 
-После сборки редактора запусти `PackageGame.bat`. Собранный клиент Win64 Development будет в `Saved/StagedBuilds/Windows`. Скрипт передаёт только клиентскому cook профиль `Config/Custom/WindowsGame/DefaultDeviceProfiles.ini`, который исключает данные для построения навигации. Обычный cook без этого профиля сохраняет их. Для отдельного сервера используй обычный cook.
+После сборки редактора запусти **Package Win64** в Rider или `Tools\PackageGame.ps1` в PowerShell. Собранный клиент Win64 Development будет в `Saved/StagedBuilds/Windows`. Скрипт передаёт только клиентскому cook профиль `Config/Custom/WindowsGame/DefaultDeviceProfiles.ini`, который исключает данные для построения навигации. Обычный cook без этого профиля сохраняет их. Для отдельного сервера используй обычный cook.
 
 Затон сохраняет подуровни и 115 HLOD. Для правильного отображения вблизи в `Config/DefaultEngine.ini` установлен `r.DistanceCullToSphereEdge=0`. При изменениях графики проверь лестницу и проходы «Скадовска», а также переходы между секторами.
 
@@ -19,42 +21,41 @@
 
 ## Бенчмарк Затона
 
-Запусти `BenchmarkZaton.bat` из корня проекта. Команда упакует игру, трижды пройдёт маршрут и запишет таблицы, кадры и профили в `Saved/ZatonBenchmark/`. Для быстрого повтора на том же пакете используй `BenchmarkZaton.bat -SkipPackage -Runs 1`. Сравнивай новые результаты с [начальными замерами UE5 по методике v2](Tools/ZatonBenchmark/README.md).
+Запусти **Benchmark Zaton** в Rider. Команда упакует игру, трижды пройдёт маршрут и запишет таблицы, кадры и профили в `Saved/ZatonBenchmark/`. Для быстрого повтора на том же пакете используй `Tools\ZatonBenchmark\Run.ps1 -SkipPackage -Runs 1`. Сравнивай новые результаты с [начальными замерами UE5 по методике v2](Tools/ZatonBenchmark/README.md).
 
 ## Что можно пересобрать
 
 - `DerivedDataCache/` в корне проекта хранит подготовленные данные UE5, включая шейдеры. Вложенным каталогом `Zen/` управляет локальный сервер Zen. Путь задают `Config/DefaultEngine.ini` и `Config/DefaultEditorSettings.ini`. В Git кэш не попадает. После свежего клонирования его заполнение может занять несколько минут. Сохраняй каталог при обычной очистке проекта.
-- `Intermediate/Build/` содержит временные файлы компиляции C++, в том числе объектные файлы и предкомпилированные заголовки. Они ускоряют следующую сборку. Перед очисткой закрой редактор. Чтобы заново собрать модуль редактора, запусти `BuildEditor.bat`.
-- `Saved/StagedBuilds/Windows/` нужен для запуска упакованной игры и повторных замеров с `-SkipPackage`. Локальная игра, сетевая проверка и просмотр карт используют `UnrealEditor.exe`. После удаления пакета запусти `PackageGame.bat` или `BenchmarkZaton.bat` без `-SkipPackage`.
+- `Intermediate/Build/` содержит временные файлы компиляции C++, в том числе объектные файлы и предкомпилированные заголовки. Они ускоряют следующую сборку. Перед очисткой закрой редактор. Чтобы заново собрать модуль редактора, собери цель `Development Editor | Win64` в Rider.
+- `Saved/StagedBuilds/Windows/` нужен для запуска упакованной игры и повторных замеров с `-SkipPackage`. Локальная игра, сетевая проверка и просмотр карт используют `UnrealEditor.exe`. После удаления пакета запусти **Package Win64** или **Benchmark Zaton** без `-SkipPackage`.
 - `Saved/ZatonBenchmark/` содержит данные конкретных запусков. Значимые результаты перенеси в [историю замеров](Tools/ZatonBenchmark/README.md) перед удалением серии. В соседних каталогах `Saved/` могут быть локальные настройки и автосохранения.
 
 ## Локальный сервер и клиент
 
 На обеих картах работает Zone. Игрок сразу появляется персонажем. Без аргументов открывается Develop с площадкой заранее разложенных предметов и меню разработчика по **P**.
 
-| Задача | Develop | Затон |
+| Конфигурация Rider | Develop | Затон |
 | --- | --- | --- |
-| Один клиент | `StartLocal.bat` | `StartLocal.bat Zaton` |
-| Два клиента | `StartLocal.bat Develop 2` | `StartLocal.bat Zaton 2` |
-| Отключить Dev Tools | `StartLocal.bat -NoDevTools` | `StartLocal.bat Zaton -NoDevTools` |
-| Автоматическая проверка | `TestMultiplayer.bat` | `TestMultiplayer.bat -Map Zaton` |
-| Просмотр карты без сервера | `PreviewMap.bat` | `PreviewMap.bat Zaton` |
+| Один клиент | `Zone Develop` | `Zone Zaton` |
+| Два клиента | `Zone Develop (2 Clients)` | `Zone Zaton (2 Clients)` |
+| Автоматическая проверка | `Gauntlet Develop` | `Gauntlet Zaton` |
+| Просмотр карты без сервера | `Preview Develop` | `Preview Zaton` |
 
-`StartLocal.bat [Develop|Zaton] [1|2] [-NoDevTools] [параметры UE]` запускает выделенный сервер и один или два клиента без Steam. Дополнительные параметры получают все клиенты, например `StartLocal.bat Develop 2 -windowed -ResX=1280 -ResY=720`.
+Для дополнительных параметров открой **Run → Edit Configurations** и продублируй нужную конфигурацию. В поле Script options укажи, например, `Develop 2 -NoDevTools -windowed -ResX=1280 -ResY=720`. В PowerShell из корня проекта тот же запуск выполняет `.\Tools\Launch\StartLocal.ps1 Develop 2 -NoDevTools -windowed -ResX=1280 -ResY=720`. Сессия работает без Steam, параметры UE получают оба клиента.
 
-Скрипт копирует `GameFiles/ConfigExamples/Server_Zone.cfg`, подставляет карту и ждёт готовности мира. Порт определяется по журналу сервера после смены карты. Если 7778 занят, движок может выбрать следующий свободный порт. В терминале появятся адрес и путь к отдельным журналам сервера и клиентов в `Saved/Logs/Local-*/`.
+Скрипт копирует `GameFiles/ConfigExamples/Server_Zone.cfg`, подставляет карту и ждёт готовности мира. Порт определяется по журналу сервера после смены карты. Если 7778 занят, движок может выбрать следующий свободный порт. В окне Run появятся адрес и путь к отдельным журналам сервера и клиентов в `Saved/Logs/Local-*/`.
 
-Оставь терминал открытым на время игры. После закрытия последнего клиентского окна скрипт остановит свой сервер и вернёт управление. Для длительной работы мира без клиентов запускай сервер отдельно.
+Для штатного завершения закрой окна игры. После закрытия последнего клиентского окна скрипт остановит свой сервер и вернёт управление. Для длительной работы мира без клиентов запускай сервер отдельно.
 
 В Zone сервер один раз размещает добычу при загрузке уровня. Время и погода меняются даже без игроков. `Zone_DayLengthMinutes` задаёт продолжительность суток в реальных минутах от 1 до 1440. По умолчанию это 240 минут. После остановки сервера состояние мира теряется. Выбросы отключены, эвакуация и возрождение после смерти пока не реализованы.
 
-Для раздельного запуска используй `StartServer_Zone.bat`, затем `StartClient.bat`. Они передают дополнительные параметры UE и сохраняют настройки Steam. Сервер читает первую карту из `Maps` в `GameFiles/ConfigExamples/Server_Zone.cfg`. Для своего каталога передай `-SettingsDir`. Фактический путь к конфигу ищи по `LogStalkerSettings`.
+Для раздельного запуска со Steam используй **Zone Server** и **Zone Client**. Сервер запрашивает порты 7778 и 27017, читает первую карту из `Maps` в `GameFiles/ConfigExamples/Server_Zone.cfg`. Для своего каталога замени значение `-SettingsDir` в копии конфигурации. Фактический путь к конфигу ищи по `LogStalkerSettings`. Клиент открывает главное меню. Для прямого подключения без Steam добавь серверу `-NoSteam`, а клиенту укажи адрес перед `-game` и добавь `-NoSteam`. Проверь порт после перехода сервера на игровую карту.
 
 ## Dev Tools
 
 В локальной игре нажми **P**, чтобы переключиться на свободную камеру, появиться персонажем у камеры, изменить время или выбрать погоду. Изменения мира видны всем игрокам этой сессии. Для возврата персонажем подлети к ровной площадке.
 
-`StartLocal.bat` передаёт серверу флаг `-DevTools`, если не указан `-NoDevTools`. Отдельно запущенный сервер по умолчанию оставляет меню отключённым. Доступ выдаётся только клиентам с адреса `127.0.0.1` в сборках без Shipping.
+`Tools/Launch/StartLocal.ps1` передаёт серверу флаг `-DevTools`, если не указан `-NoDevTools`. Отдельно запущенный сервер по умолчанию оставляет меню отключённым. Доступ выдаётся только клиентам с адреса `127.0.0.1` в сборках без Shipping.
 
 ## Автоматическая сетевая проверка
 
@@ -71,21 +72,21 @@
 
 ### Проверка здоровья через GAS
 
-После `BuildEditor.bat` запусти группу `StalkerMP.Health` в окне Automation редактора. Для запуска из командной строки Windows открой `cmd` в корне проекта.
+После сборки редактора запусти группу `StalkerMP.Health` в окне Automation редактора. Для запуска из PowerShell в корне проекта выполни
 
-```bat
-call FindUE59.bat
-"%UE59_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\StalkerMP.uproject" -ExecCmds="Automation RunTests StalkerMP.Health" -TestExit="Automation Test Queue Empty" -ReportExportPath="%CD%\Saved\HealthReport" -unattended -NoSteam -NullRHI -NoSound
+```powershell
+. .\Tools\FindUE59.ps1
+& "$env:UE59_ROOT\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\StalkerMP.uproject" "-ExecCmds=Automation RunTests StalkerMP.Health" "-TestExit=Automation Test Queue Empty" "-ReportExportPath=$PWD\Saved\HealthReport" -unattended -NoSteam -NullRHI -NoSound
 ```
 
 - Группа `StalkerMP.Health.InstantEffects` проверяет точность, ограничения HP, контекст эффекта и единственный переход к смерти. Каждый сценарий получает отдельный мир через `FActorTestSpawner`.
 - [Сетевой тест](Source/StalkerMP/Tests/HealthNetworkTest.cpp) использует [CQTest](https://dev.epicgames.com/documentation/unreal-engine/cqtest-test-framework-for-unreal-engine?lang=en-US) и создаёт временную карту PIE с выделенным сервером и двумя клиентами. Он проверяет доступность HP только владельцу, отмену бинта при потере управления, повторный Possess того же тела, один контейнер и репликацию смерти обоим клиентам.
 
-В `Saved/HealthReport/index.json` проверь, что все ожидаемые тесты присутствуют и имеют статус `Success`. Для проверки инициализации предметов замени фильтр `StalkerMP.Health` на `StalkerMP.Items.BeforeBeginPlay`, для всех тестов проекта — на `StalkerMP`. Загрузку Zone в отдельных процессах проверяй через `TestMultiplayer.bat` на обеих картах. Для визуальной проверки HUD используй `StartLocal.bat Develop 2`.
+В `Saved/HealthReport/index.json` проверь, что все ожидаемые тесты присутствуют и имеют статус `Success`. Для проверки инициализации предметов замени фильтр `StalkerMP.Health` на `StalkerMP.Items.BeforeBeginPlay`, для всех тестов проекта — на `StalkerMP`. Загрузку Zone в отдельных процессах проверяй через Gauntlet на обеих картах. Для визуальной проверки HUD используй `Zone Develop (2 Clients)`.
 
 ### Сравнение нагрузки до и после перехода
 
-Для обеих версий собери редактор через `BuildEditor.bat` на одной машине и один раз прогрей карту. Пример для отдельной копии коммита `d345521` в соседней папке `StalkerMP-before`. Обе команды запускаются из текущего проекта.
+Для обеих версий собери редактор в Rider на одной машине и один раз прогрей карту. Пример для отдельной копии проекта под той же версией UE в соседней папке `StalkerMP-before`. Обе команды запускаются из текущего проекта.
 
 ```powershell
 .\Tools\Tests\TestMultiplayer.ps1 -Map Develop -ProfileSeconds 60 -ProjectRoot "..\StalkerMP-before"
@@ -96,7 +97,7 @@ call FindUE59.bat
 
 ## Быстрый просмотр карты и графики без сервера
 
-Запусти `PreviewMap.bat` для Develop или `PreviewMap.bat Zaton` для Затона. Откроется свободная камера без сервера, Steam и меню разработчика. Игровые механики проверяй через `StartLocal.bat`. При первом запуске или смене графического API движок может долго компилировать шейдеры.
+Запусти **Preview Develop** или **Preview Zaton**. Откроется свободная камера без сервера, Steam и меню разработчика. Игровые механики проверяй через **Zone Develop** или **Zone Zaton**. При первом запуске или смене графического API движок может долго компилировать шейдеры.
 
 ## Управление
 
@@ -129,13 +130,24 @@ open /Game/Levels/StalkerLevels/Level_Zaton/Zaton
 
 ## Rider
 
-Открой `StalkerMP.uproject` в Rider и выбери цель `StalkerMPEditor Win64 Development`. Перед полной пересборкой закрой Unreal Editor.
+Открывай `StalkerMP.uproject` напрямую. Для запуска и отладки самого редактора используй конфигурацию, которую Rider создаёт при открытии проекта. Остальные конфигурации лежат в [.run](.run/).
+
+- **Zone Server**, **Zone Client** и оба **Preview** используют конфигурации Unreal Project. Выбери `Development Editor | Win64` или `DebugGame Editor | Win64` и запусти нужную роль через Debug, чтобы остановиться в C++ при старте.
+- **Zone Develop**, **Zone Zaton** и варианты с двумя клиентами запускают [локальную сессию](Tools/Launch/StartLocal.ps1). Для отладки в уже работающей сессии используй **Run → Attach to Process** и выбери `UnrealEditor.exe` по PID из окна Run.
+- Сессии, Gauntlet, упаковка и бенчмарк используют встроенный плагин Shell Script и Windows PowerShell 5.1. После изменений C++ собери редактор перед их запуском. Скрипты ищут UE 5.9 по `UE59_ROOT` или реестру. При нестандартной установке укажи переменную окружения, например `UE59_ROOT=D:\Games\UE_5.9`.
+
+Для сборки редактора из PowerShell без IDE используй штатный скрипт движка.
+
+```powershell
+. .\Tools\FindUE59.ps1
+& "$env:UE59_ROOT\Engine\Build\BatchFiles\Build.bat" StalkerMPEditor Win64 Development "-Project=$PWD\StalkerMP.uproject" -WaitMutex
+```
 
 ## Unreal MCP и Codex
 
 В редакторе и Development доступны инструменты агентов. Для подключения к собранному Development-клиенту запусти его с `-ModelContextProtocolStartServer`. Если порт 8000 занят редактором, добавь `-ModelContextProtocolPort=8001` и укажи этот порт в клиенте MCP.
 
-Для Shipping цели игры и выделенного сервера отключают `ModelContextProtocol`, `AllToolsets` и `AIAssistant`. Обычный `PackageGame.bat` по-прежнему собирает Development.
+Для Shipping цели игры и выделенного сервера отключают `ModelContextProtocol`, `AllToolsets` и `AIAssistant`. Конфигурация **Package Win64** собирает Development.
 
 Открой проект в Unreal Editor 5.9, дождись загрузки и запусти новую сессию Codex из корня проекта. В `.codex/config.toml` указан локальный сервер `http://127.0.0.1:8000/mcp`. В UE 5.9.0 плагины Unreal MCP и All Toolsets включены по умолчанию.
 

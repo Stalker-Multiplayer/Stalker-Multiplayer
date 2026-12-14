@@ -6,15 +6,15 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\..\FindUE59.ps1"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $python = Join-Path $env:UE59_ROOT 'Engine\Binaries\ThirdParty\Python3\3.13\Win64\python.exe'
 $exe = Join-Path $root 'Saved\StagedBuilds\Windows\StalkerMP\Binaries\Win64\StalkerMP.exe'
 if (!(Test-Path -LiteralPath $python)) { throw "Missing Unreal Python: $python" }
 if (!$SkipPackage) {
-    & (Join-Path $root 'PackageGame.bat')
-    if ($LASTEXITCODE) { throw "PackageGame.bat failed ($LASTEXITCODE)" }
+    & "$PSScriptRoot\..\PackageGame.ps1"
 }
-if (!(Test-Path -LiteralPath $exe)) { throw 'Run BenchmarkZaton.bat without -SkipPackage first.' }
+if (!(Test-Path -LiteralPath $exe)) { throw 'Run Tools\ZatonBenchmark\Run.ps1 without -SkipPackage first.' }
 
 $output = Join-Path $root ("Saved\ZatonBenchmark\{0}-{1}" -f (Get-Date -Format yyyyMMdd-HHmmss), $PID)
 New-Item -ItemType Directory -Path $output | Out-Null
