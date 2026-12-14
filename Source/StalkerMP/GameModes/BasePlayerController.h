@@ -124,13 +124,23 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void ReceivedPlayer() override;
 	virtual void SetupInputComponent() override;
+
+	// Either side of the replicated PC/Pawn link can become ready first.
+	void RefreshPawnPresentation();
 
 
 
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
+
+	UFUNCTION()
+	void HandlePossessedPawnChanged(APawn* PreviousPawn, APawn* NewPawn);
+
+	TWeakObjectPtr<APlayerCharacter> PresentedCharacter;
+	bool bPresentationEnabled = false;
 
 	FDelegateHandle OnNetworkFailureDelegateHandle;
 

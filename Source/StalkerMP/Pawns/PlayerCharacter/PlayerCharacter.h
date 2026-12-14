@@ -6,15 +6,20 @@
 
 #include "StalkerMP/DataClasses/GlobalEnums.h"
 
+#include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
 #include "PlayerCharacter.generated.h"
 
 class AArmorItem;
+class ABasePlayerController;
 class ABaseItem;
 class ABaseStackableItem;
 class ABaseWeaponItem;
 class AFirearmWeaponItem;
 class ADeadBodyBackpack;
+class UAbilitySystemComponent;
+class UZoneHealthSet;
+class UHealthComponent;
 class UInventoryComponent;
 class UPlayerCharacterUI;
 class UInventoryUI;
@@ -31,7 +36,7 @@ DECLARE_DELEGATE(FActionDelegate);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(FOnPlayerCharacterDiedDelegate, APlayerCharacter*, PlayerCharacter, AController*, Controller, AController*, InstigatedBy, AActor*, DamageCauser, ADeadBodyBackpack*, DeadBodyBackpack);
 
 UCLASS()
-class STALKERMP_API APlayerCharacter : public ACharacter
+class STALKERMP_API APlayerCharacter : public ACharacter, public IAbilitySystemInterface
 {
 	GENERATED_BODY()
 
@@ -65,12 +70,16 @@ public:
 	// Called to bind functionality to input
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
+	virtual void OnRep_Controller() override;
+	virtual void PawnClientRestart() override;
 
 	virtual void AddControllerYawInput(float Val) override;
 	virtual void AddControllerPitchInput(float Val) override;
@@ -84,8 +93,18 @@ public:
 
 private:
 
+	UPROPERTY(VisibleAnywhere, Category = "Status")
+	TObjectPtr<UAbilitySystemComponent> AbilitySystem;
 
-	FDelegateHandle OnIntSettingValueUpdatedDelegateHandle;
+	UPROPERTY()
+	TObjectPtr<UZoneHealthSet> HealthSet;
+
+	UPROPERTY(VisibleAnywhere, Category = "Status")
+	TObjectPtr<UHealthComponent> HealthComponent;
+
+	friend class ABasePlayerController;
+	TWeakObjectPtr<ABasePlayerController> PresentationController;
+	bool bReadyForPresentation = false;
 
 	// Movement
 
@@ -116,9 +135,6 @@ private:
 	UPROPERTY()
 		float TargetCameraCrouchLerp = 0;
 
-	UPROPERTY()
-		FTransform BaseFirstPersonMeshTransform;
-
 
 	// Items
 
@@ -135,6 +151,8 @@ private:
 
 	UPROPERTY()
 		bool DoingLongAction;
+
+	bool bWaitingForLongAction = false;
 
 	UPROPERTY()
 		float PainStrength = 0.0F;
@@ -248,14 +266,12 @@ protected:
 
 	// Status
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Status")
+	// Authored starting value. Runtime health and its maximum live on HealthSet.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Status", meta = (ClampMin = "1"))
 		int MaxHealth = 100;
 
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Status")
-		int Health = MaxHealth;
-
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_IsDead, Category = "Status")
-		bool IsDead;
+		bool IsDead = false;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Status")
 		TArray<USoundBase*> DeathSounds;
@@ -451,6 +467,9 @@ private:
 	UFUNCTION()
 		void OnRep_IsDead();
 
+	UFUNCTION(NetMulticast, Unreliable)
+		void Multicast_PlayDeathSound();
+
 
 	// Flashlight
 
@@ -505,11 +524,11 @@ private:
 
 	// Etc
 
-	UFUNCTION(Client, Reliable)
-		void Client_OnPossess();
-
-	UFUNCTION(Client, Reliable)
-		void Client_OnUnpossess();
+	void RefreshControllerState();
+	void RefreshLocalPresentation();
+	void AttachLocalPresentation(ABasePlayerController* PlayerController);
+	void DetachLocalPresentation();
+	void StopLongActionAudio();
 
 	UFUNCTION()
 		void DoAction();
@@ -522,9 +541,6 @@ private:
 
 	UFUNCTION()
 		void CancelLongAction();
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_CancelLongAction();
 
 	UFUNCTION(NetMulticast, Reliable)
 		void Multicast_SetLongActionStatus(float LongActionTime, bool TheIsDoingLongAction, USoundBase* UseSound);
@@ -571,10 +587,12 @@ public:
 		bool GetIsDead() { return IsDead; };
 
 	UFUNCTION(BlueprintPure, Category = "Status")
-		float GetMaxHealth() { return MaxHealth; }
+		float GetMaxHealth();
 
 	UFUNCTION(BlueprintPure, Category = "Status")
-		float GetHealth() { return Health; }
+		float GetHealth();
+
+	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 
 	UFUNCTION(BlueprintPure, Category = "Status")
 		float GetPainStrength() { return PainStrength; }
@@ -661,8 +679,8 @@ public:
 
 	// Etc
 
-	//UFUNCTION()
-		void DoLongAction(float TimeInSeconds, FActionDelegate const& FuncOnStart, FActionDelegate const& FuncOnFinish, USoundBase* UseSound, USoundBase* AfterUseSound);
+	void DoLongAction(float TimeInSeconds, FActionDelegate const& FuncOnStart, FActionDelegate const& FuncOnFinish, USoundBase* UseSound, USoundBase* AfterUseSound);
+	void CancelItemUse(const ABaseItem* Item);
 
 	UFUNCTION(BlueprintPure)
 		bool IsDoingLongAction();

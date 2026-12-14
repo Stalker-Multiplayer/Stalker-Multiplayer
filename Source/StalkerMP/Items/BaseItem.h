@@ -28,6 +28,7 @@ class STALKERMP_API ABaseItem : public AActor
 public:	
 	// Sets default values for this actor's properties
 	ABaseItem();
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 
 
@@ -38,6 +39,8 @@ private:
 
 	UPROPERTY()
 		UItemWidget* ItemWidget;
+
+	TWeakObjectPtr<UInventoryUI> ItemWidgetOwner;
 
 
 protected:
@@ -95,7 +98,9 @@ public:
 
 private:
 
-	void FinishUse(TWeakObjectPtr<APlayerCharacter> OriginalUser);
+	// Dropping and picking up the same instance also invalidates a delayed use.
+	uint32 InventoryRevision = 0;
+	void FinishUse(TWeakObjectPtr<APlayerCharacter> OriginalUser, uint32 OriginalRevision);
 
 
 protected:
@@ -118,7 +123,7 @@ public:
 		FText GetItemDetails() const;
 
 	UFUNCTION()
-		void SetInventoryComponent(UInventoryComponent* TheInventoryComponent) { InventoryComponent = TheInventoryComponent; }
+		void SetInventoryComponent(UInventoryComponent* TheInventoryComponent);
 
 	UFUNCTION()
 		UInventoryComponent* GetInventoryComponent() { return InventoryComponent; }
@@ -133,7 +138,7 @@ public:
 		ADeadBodyBackpack* GetDeadBodyBackpack() { return DeadBodyBackpack; }
 
 	UFUNCTION()
-		virtual void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter) { PlayerCharacter = ThePlayerCharacter; }
+		virtual void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter);
 
 	UFUNCTION()
 		virtual void OnPossess();
@@ -143,6 +148,8 @@ public:
 
 	UFUNCTION()
 		void RemoveItemWidget();
+
+	bool HasWidgetFor(const UInventoryUI* UI) const;
 
 	UFUNCTION()
 		UTexture2D* GetIconImageTexture() { return IconImageTexture; }

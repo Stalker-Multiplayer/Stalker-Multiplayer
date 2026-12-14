@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "BasePlayerController.h"
+#include "StalkerMP/StalkerMP.h"
 #include "StalkerMP/DevTools/DevToolsComponent.h"
 
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
@@ -8,6 +9,7 @@
 #include "StalkerMP/UI/GameMenu/SettingsUI.h"
 #include "StalkerMP/UI/GameUI.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
+#include "StalkerMP/Pawns/ZoomableCameraManager.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/Settings/VideoSettings.h"
 
@@ -160,6 +162,13 @@ void ABasePlayerController::BeginPlay()
 		}
 	}
 
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		bPresentationEnabled = true;
+		OnPossessedPawnChanged.AddUniqueDynamic(this, &ABasePlayerController::HandlePossessedPawnChanged);
+		RefreshPawnPresentation();
+	}
+
 	if (HasAuthority())
 	{
 		OnPlayerCharacterDiedDelegate.BindUFunction(this, "OnPlayerCharacterDied");
@@ -169,6 +178,10 @@ void ABasePlayerController::BeginPlay()
 
 void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	bPresentationEnabled = false;
+	OnPossessedPawnChanged.RemoveDynamic(this, &ABasePlayerController::HandlePossessedPawnChanged);
+	RefreshPawnPresentation();
+
 	if (IsLocalController())
 	{
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
@@ -210,6 +223,52 @@ void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 
 	Super::EndPlay(EndPlayReason);
+}
+
+void ABasePlayerController::ReceivedPlayer()
+{
+	Super::ReceivedPlayer();
+	RefreshPawnPresentation();
+}
+
+void ABasePlayerController::HandlePossessedPawnChanged(APawn* PreviousPawn, APawn* NewPawn)
+{
+	// Always reconcile current state. A late notification is not an instruction to rebind an old pawn.
+	RefreshPawnPresentation();
+}
+
+void ABasePlayerController::RefreshPawnPresentation()
+{
+	APlayerCharacter* Desired = bPresentationEnabled && IsLocalController() && GetLocalPlayer()
+		? Cast<APlayerCharacter>(GetPawn()) : nullptr;
+	if (!IsValid(Desired) || Desired->GetController() != this || !Desired->bReadyForPresentation)
+	{
+		Desired = nullptr;
+	}
+
+	if (PresentedCharacter.Get() == Desired && !PresentedCharacter.IsStale())
+	{
+		return;
+	}
+
+	if (APlayerCharacter* Previous = PresentedCharacter.Get();
+		Previous && (!Previous->PresentationController.IsValid() || Previous->PresentationController.Get() == this))
+	{
+		Previous->DetachLocalPresentation();
+	}
+	PresentedCharacter = Desired;
+	if (AZoomableCameraManager* Camera = Cast<AZoomableCameraManager>(PlayerCameraManager))
+	{
+		Camera->SetZoomScale(1.f);
+	}
+	if (Desired)
+	{
+		Desired->AttachLocalPresentation(this);
+	}
+	if (bPresentationEnabled)
+	{
+		UpdateMouseControl();
+	}
 }
 
 // Called to bind functionality to input
@@ -273,6 +332,7 @@ void ABasePlayerController::OnPlayerCharacterDied(APlayerCharacter* PlayerCharac
 
 void ABasePlayerController::Client_OnPlayerDied_Implementation(const FString &PlayerName, const FString &KillerName, bool KilledByMe, bool MeDied)
 {
+	UE_LOG(LogStalkerPlayer, Verbose, TEXT("Death notification victim=%d killer=%d"), MeDied ? 1 : 0, KilledByMe ? 1 : 0);
 	if (BaseGameUI)
 	{
 		if (KilledByMe || MeDied)

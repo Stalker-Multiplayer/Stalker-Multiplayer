@@ -24,7 +24,6 @@ class STALKERMP_API AMedicineItem : public ABaseStackableItem
 protected:
 
 	virtual void AddItemDetailArguments(FFormatNamedArguments& Args) const override;
-	virtual void BeforeUse() override;
 	virtual void AfterUse() override;
 
 
@@ -45,5 +44,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		float HealAmount;
 
+private:
+	bool bCompletingUse = false;
 
 };

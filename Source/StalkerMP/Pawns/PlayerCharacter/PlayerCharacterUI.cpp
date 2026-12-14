@@ -8,9 +8,11 @@
 
 float UPlayerCharacterUI::GetHealthPercent()
 {
-	if (PlayerCharacter)
+	if (IsValid(PlayerCharacter))
 	{
-		return PlayerCharacter->GetHealth() / PlayerCharacter->GetMaxHealth();
+		// Owner-only attributes can arrive after this widget is created.
+		const float Maximum = PlayerCharacter->GetMaxHealth();
+		return Maximum > 0.f ? FMath::Clamp(PlayerCharacter->GetHealth() / Maximum, 0.f, 1.f) : 0.f;
 	}
 
 	return 0;
@@ -18,9 +20,11 @@ float UPlayerCharacterUI::GetHealthPercent()
 
 float UPlayerCharacterUI::GetHealth()
 {
-	if (PlayerCharacter)
+	if (IsValid(PlayerCharacter))
 	{
-		return PlayerCharacter->GetHealth();
+		// The existing text binding rounds to whole numbers. Keep a living fraction visible.
+		const float Health = PlayerCharacter->GetHealth();
+		return Health > 0.f ? FMath::Max(1.f, Health) : 0.f;
 	}
 
 	return 0;
@@ -28,7 +32,7 @@ float UPlayerCharacterUI::GetHealth()
 
 float UPlayerCharacterUI::GetPainStrength()
 {
-	if (PlayerCharacter)
+	if (IsValid(PlayerCharacter))
 	{
 		return PlayerCharacter->GetPainStrength();
 	}
@@ -38,7 +42,7 @@ float UPlayerCharacterUI::GetPainStrength()
 
 int UPlayerCharacterUI::GetCurrentFireMode()
 {
-	if (PlayerCharacter)
+	if (IsValid(PlayerCharacter))
 	{
 		return PlayerCharacter->GetCurrentFireMode();
 	}
@@ -48,7 +52,7 @@ int UPlayerCharacterUI::GetCurrentFireMode()
 
 int UPlayerCharacterUI::GetCurrentAmmo()
 {
-	if (PlayerCharacter)
+	if (IsValid(PlayerCharacter))
 	{
 		return PlayerCharacter->GetWeaponAmmo();
 	}
@@ -58,7 +62,7 @@ int UPlayerCharacterUI::GetCurrentAmmo()
 
 int UPlayerCharacterUI::GetAmmoInInventory()
 {
-	if (PlayerCharacter)
+	if (IsValid(PlayerCharacter))
 	{
 		return PlayerCharacter->GetWeaponAmmoInInventory();
 	}
@@ -69,5 +73,8 @@ int UPlayerCharacterUI::GetAmmoInInventory()
 void UPlayerCharacterUI::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter)
 {
 	PlayerCharacter = ThePlayerCharacter;
-	GetCrosshairWidget()->SetPlayerCharacter(ThePlayerCharacter);
+	if (UCrosshairWidget* Crosshair = GetCrosshairWidget())
+	{
+		Crosshair->SetPlayerCharacter(ThePlayerCharacter);
+	}
 }

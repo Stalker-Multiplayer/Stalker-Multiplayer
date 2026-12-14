@@ -86,7 +86,7 @@ void ADeadBodyBackpack::Multicast_RemoveItem_Implementation(ABaseItem* Item)
 		WeaponSlot2Item = nullptr;
 	}
 
-	if (GetNetMode() != NM_DedicatedServer && InventoryUI && Item->GetItemWidget())
+	if (GetNetMode() != NM_DedicatedServer && Item->HasWidgetFor(InventoryUI))
 	{
 		Item->SetInventoryComponentForPickup(nullptr);
 		InventoryUI->OnDeadBodyItemGone(Item->GetItemWidget());

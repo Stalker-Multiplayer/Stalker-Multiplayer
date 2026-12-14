@@ -2,6 +2,8 @@
 
 #include "MedicineItem.h"
 
+#include "StalkerMP/Health/HealthComponent.h"
+#include "StalkerMP/Items/InventoryComponent.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 
 
@@ -19,25 +21,28 @@ void AMedicineItem::AddItemDetailArguments(FFormatNamedArguments& Args) const
 
 void AMedicineItem::Server_Use_Implementation()
 {
-	if (IsValid(PlayerCharacter) && PlayerCharacter->GetHealth() < PlayerCharacter->GetMaxHealth() && !IsStackEmpty())
+	if (HasAuthority() && !bCompletingUse && IsValid(PlayerCharacter) && PlayerCharacter->GetHealth() > 0.f
+		&& PlayerCharacter->GetHealth() < PlayerCharacter->GetMaxHealth() && !IsStackEmpty()
+		&& FMath::IsFinite(HealAmount) && HealAmount > 0.f)
 	{
 		Super::Server_Use_Implementation();
 	}
 }
 
-void AMedicineItem::BeforeUse()
-{
-
-}
-
 void AMedicineItem::AfterUse()
 {
-	if (!IsValid(PlayerCharacter) || PlayerCharacter->GetIsDead() || GetOwner() != PlayerCharacter
-		|| !InventoryComponent || IsStackEmpty())
+	if (!HasAuthority() || bCompletingUse || !IsValid(PlayerCharacter) || PlayerCharacter->GetIsDead()
+		|| GetOwner() != PlayerCharacter || !IsValid(InventoryComponent) || InventoryComponent->GetOwner() != PlayerCharacter
+		|| IsStackEmpty() || !FMath::IsFinite(HealAmount) || HealAmount <= 0.f || PlayerCharacter->GetHealth() <= 0.f)
 	{
 		return;
 	}
 
-	PlayerCharacter->Heal(HealAmount);
-	Super::AfterUse();
+	TGuardValue<bool> CompletingUse(bCompletingUse, true);
+	// Preserve the existing cost if another source finished healing us during the timer.
+	const bool bAlreadyFull = PlayerCharacter->GetHealth() >= PlayerCharacter->GetMaxHealth();
+	if (bAlreadyFull || PlayerCharacter->GetHealthComponent()->TryHeal(HealAmount, this) > 0.f)
+	{
+		Super::AfterUse();
+	}
 }

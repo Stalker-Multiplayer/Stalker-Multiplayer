@@ -44,6 +44,10 @@ public:
 
 	static const int CELL_SIZE_PIXELS = 80;
 
+	// Each possession creates a distinct UI. Release even widgets created by an early pickup RPC.
+	DECLARE_MULTICAST_DELEGATE(FOnDetached);
+	FOnDetached OnDetached;
+
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 

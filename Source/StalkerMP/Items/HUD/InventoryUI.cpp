@@ -104,10 +104,9 @@ void UInventoryUI::SetDeadBodyBackpack(ADeadBodyBackpack* TheDeadBodyBackpack)
 		DeadBodyBackpack->GetAllItems(AllItems);
 		for (ABaseItem* Item : AllItems)
 		{
-			if (IsValid(Item) && Item->GetInventoryComponent() != InventoryComponent)
+			if (IsValid(Item) && Item->HasWidgetFor(this) && Item->GetInventoryComponent() != InventoryComponent)
 			{
 				Item->RemoveItemWidget();
-				Item->SetInventoryComponentForPickup(nullptr);
 			}
 		}
 	}

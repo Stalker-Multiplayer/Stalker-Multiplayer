@@ -101,9 +101,15 @@ void UInventoryComponent::AddItemIfNeeded(ABaseItem* Item)
 	}
 }
 
+static bool IsWorldPickup(const ABaseItem* Item)
+{
+	return IsValid(Item) && Item->GetCanBePickedUp() && !Item->GetOwner();
+}
+
 void UInventoryComponent::ShowPickupItem(ABaseItem* Item)
 {
-	if (InventoryUI && PlayerCharacter && PlayerCharacter->IsLocallyControlled() && IsValid(Item))
+	// Overlap, owner and slot updates may arrive in different orders.
+	if (InventoryUI && PlayerCharacter && PlayerCharacter->IsLocallyControlled() && IsWorldPickup(Item))
 	{
 		Item->CreateItemWidget(InventoryUI);
 		if (Item->GetItemWidget())
@@ -116,7 +122,7 @@ void UInventoryComponent::ShowPickupItem(ABaseItem* Item)
 
 void UInventoryComponent::OnItemBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult &SweepResult)
 {
-	if (ABaseItem* Item = Cast<ABaseItem>(OtherActor))
+	if (ABaseItem* Item = Cast<ABaseItem>(OtherActor); IsWorldPickup(Item))
 	{
 		ItemsAvailableForPickup.AddUnique(Item);
 		ShowPickupItem(Item);
@@ -127,15 +133,11 @@ void UInventoryComponent::OnItemEndOverlap(UPrimitiveComponent* OverlappedCompon
 {
 	if (ABaseItem* Item = Cast<ABaseItem>(OtherActor))
 	{
-		ItemsAvailableForPickup.Remove(Item);
-		if (InventoryUI && PlayerCharacter && PlayerCharacter->IsLocallyControlled())
+		if (ItemsAvailableForPickup.Remove(Item) && Item->HasWidgetFor(InventoryUI))
 		{
-			if (Item->GetItemWidget())
-			{
-				InventoryUI->OnPickableItemGone(Item->GetItemWidget());
-			}
+			InventoryUI->OnPickableItemGone(Item->GetItemWidget());
 			Item->SetInventoryComponentForPickup(nullptr);
-			if (Item->GetOwner() != GetOwner())
+			if (Item->GetOwner() != GetOwner() && !AllItems.Contains(Item))
 			{
 				Item->RemoveItemWidget();
 			}
@@ -1096,14 +1098,20 @@ void UInventoryComponent::Client_OnItemPickedUp_Implementation(ABaseItem* Item)
 	if (InventoryUI && IsValid(Item))
 	{
 		Item->CreateItemWidget(InventoryUI);
+		// A drop and pickup in one frame can leave the replicated slot unchanged.
+		OnItemUpdate(Item);
 	}
 }
 
 void UInventoryComponent::Client_OnItemDropped_Implementation(ABaseItem* Item)
 {
-	if (Item)
+	if (IsValid(Item) && Item->HasWidgetFor(InventoryUI))
 	{
 		Item->RemoveItemWidget();
+		if (ItemsAvailableForPickup.Contains(Item))
+		{
+			ShowPickupItem(Item);
+		}
 	}
 }
 
@@ -1114,7 +1122,6 @@ void UInventoryComponent::OnRep_ItemsInBackpack()
 		for (FBackpackItemWrapper ItemInBackpack : ItemsInBackpack)
 		{
 			Client_OnItemPickedUp_Implementation(ItemInBackpack.Item);
-			OnItemUpdate(ItemInBackpack.Item);
 		}
 	}
 }
@@ -1124,7 +1131,6 @@ void UInventoryComponent::OnRep_ArmorItem()
 	if (InventoryUI && ArmorItem)
 	{
 		Client_OnItemPickedUp_Implementation(ArmorItem);
-		OnItemUpdate(ArmorItem);
 	}
 }
 
@@ -1133,7 +1139,6 @@ void UInventoryComponent::OnRep_WeaponSlot1Item()
 	if (InventoryUI && WeaponSlot1Item)
 	{
 		Client_OnItemPickedUp_Implementation(WeaponSlot1Item);
-		OnItemUpdate(WeaponSlot1Item);
 	}
 }
 
@@ -1142,16 +1147,42 @@ void UInventoryComponent::OnRep_WeaponSlot2Item()
 	if (InventoryUI && WeaponSlot2Item)
 	{
 		Client_OnItemPickedUp_Implementation(WeaponSlot2Item);
-		OnItemUpdate(WeaponSlot2Item);
 	}
 }
 
 void UInventoryComponent::SetPickupSphere(USphereComponent* ThePickupSphere)
 {
+	if (IsValid(PickupSphere))
+	{
+		PickupSphere->OnComponentBeginOverlap.RemoveDynamic(this, &UInventoryComponent::OnItemBeginOverlap);
+		PickupSphere->OnComponentEndOverlap.RemoveDynamic(this, &UInventoryComponent::OnItemEndOverlap);
+	}
+	for (ABaseItem* Item : ItemsAvailableForPickup)
+	{
+		if (IsValid(Item) && Item->HasWidgetFor(InventoryUI) && Item->GetOwner() != GetOwner())
+		{
+			Item->RemoveItemWidget();
+		}
+	}
+	ItemsAvailableForPickup.Reset();
 	PickupSphere = ThePickupSphere;
-
+	if (!IsValid(PickupSphere))
+	{
+		return;
+	}
 	PickupSphere->OnComponentBeginOverlap.AddDynamic(this, &UInventoryComponent::OnItemBeginOverlap);
 	PickupSphere->OnComponentEndOverlap.AddDynamic(this, &UInventoryComponent::OnItemEndOverlap);
+
+	TArray<AActor*> Overlapping;
+	PickupSphere->GetOverlappingActors(Overlapping, ABaseItem::StaticClass());
+	for (AActor* Actor : Overlapping)
+	{
+		if (ABaseItem* Item = Cast<ABaseItem>(Actor); IsWorldPickup(Item))
+		{
+			ItemsAvailableForPickup.AddUnique(Item);
+			ShowPickupItem(Item);
+		}
+	}
 }
 
 void UInventoryComponent::OnPossess()
@@ -1170,7 +1201,20 @@ void UInventoryComponent::OnPossess()
 
 void UInventoryComponent::SetInventoryUI(UInventoryUI* TheInventoryUI)
 {
+	if (InventoryUI == TheInventoryUI)
+	{
+		return;
+	}
+	if (InventoryUI)
+	{
+		InventoryUI->OnDetached.Broadcast();
+		InventoryUI->SetInventoryComponent(nullptr);
+	}
 	InventoryUI = TheInventoryUI;
+	if (!InventoryUI)
+	{
+		return;
+	}
 
 	OnRep_ItemsInBackpack();
 	OnRep_ArmorItem();
@@ -1178,13 +1222,16 @@ void UInventoryComponent::SetInventoryUI(UInventoryUI* TheInventoryUI)
 	OnRep_WeaponSlot2Item();
 	for (ABaseItem* Item : ItemsAvailableForPickup)
 	{
-		ShowPickupItem(Item);
+		if (!AllItems.Contains(Item))
+		{
+			ShowPickupItem(Item);
+		}
 	}
 }
 
 void UInventoryComponent::OnItemUpdate(ABaseItem* Item)
 {
-	if (InventoryUI && IsValid(Item) && Item->GetItemWidget())
+	if (IsValid(Item) && Item->HasWidgetFor(InventoryUI))
 	{
 		FBackpackItemWrapper BackpackItemWrapper = Backpack_GetItemWrapper(Item);
 		if (BackpackItemWrapper != EMPTY_BACKPACK_ITEM_WRAPPER)

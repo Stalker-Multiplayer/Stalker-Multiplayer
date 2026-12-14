@@ -26,6 +26,17 @@ ABaseItem::ABaseItem()
 	//bReplicateMovement = true;
 }
 
+void ABaseItem::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (HasAuthority() && EndPlayReason == EEndPlayReason::Destroyed && IsValid(PlayerCharacter))
+	{
+		PlayerCharacter->CancelItemUse(this);
+	}
+	// Destruction of the item and the inventory's drop RPC use different actor channels.
+	RemoveItemWidget();
+	Super::EndPlay(EndPlayReason);
+}
+
 void ABaseItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -49,24 +60,57 @@ FText ABaseItem::GetItemDetails() const
 
 void ABaseItem::CreateItemWidget(UInventoryUI* InventoryUI)
 {
-	if (ItemWidget || !InventoryUI || !ItemWidgetClass)
+	if (!InventoryUI || !ItemWidgetClass || HasWidgetFor(InventoryUI))
 	{
 		return;
 	}
 
+	RemoveItemWidget();
 	ItemWidget = CreateWidget<UItemWidget>(InventoryUI, ItemWidgetClass.Get());
 	if (ItemWidget)
 	{
+		ItemWidgetOwner = InventoryUI;
+		InventoryUI->OnDetached.AddUObject(this, &ABaseItem::RemoveItemWidget);
 		ItemWidget->SetItem(this);
 	}
 }
 
+bool ABaseItem::HasWidgetFor(const UInventoryUI* UI) const
+{
+	return IsValid(UI) && IsValid(ItemWidget) && ItemWidgetOwner.Get() == UI;
+}
+
 void ABaseItem::RemoveItemWidget()
 {
-	if (ItemWidget)
+	if (UInventoryUI* UI = ItemWidgetOwner.Get())
 	{
+		UI->OnDetached.RemoveAll(this);
+	}
+	ItemWidgetOwner.Reset();
+	InventoryComponentForPickup = nullptr;
+	if (IsValid(ItemWidget))
+	{
+		ItemWidget->SetItem(nullptr);
 		ItemWidget->RemoveFromParent();
-		ItemWidget = nullptr;
+	}
+	ItemWidget = nullptr;
+}
+
+void ABaseItem::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter)
+{
+	if (HasAuthority() && IsValid(PlayerCharacter) && PlayerCharacter != ThePlayerCharacter)
+	{
+		PlayerCharacter->CancelItemUse(this);
+	}
+	PlayerCharacter = ThePlayerCharacter;
+}
+
+void ABaseItem::SetInventoryComponent(UInventoryComponent* TheInventoryComponent)
+{
+	if (InventoryComponent != TheInventoryComponent)
+	{
+		InventoryComponent = TheInventoryComponent;
+		++InventoryRevision;
 	}
 }
 
@@ -80,7 +124,8 @@ void ABaseItem::Server_Use_Implementation()
 			FActionDelegate BeforeLongActionDelegate;
 			BeforeLongActionDelegate.BindUFunction(this, FName("BeforeUse"));
 			FActionDelegate AfterLongActionDelegate;
-			AfterLongActionDelegate.BindUObject(this, &ABaseItem::FinishUse, TWeakObjectPtr<APlayerCharacter>(PlayerCharacter));
+			AfterLongActionDelegate.BindUObject(this, &ABaseItem::FinishUse,
+				TWeakObjectPtr<APlayerCharacter>(PlayerCharacter), InventoryRevision);
 			PlayerCharacter->DoLongAction(LongUseTime, BeforeLongActionDelegate, AfterLongActionDelegate, UseSound, AfterUseSound);
 		}
 		else
@@ -101,10 +146,11 @@ void ABaseItem::BeforeUse()
 	// do nothing
 }
 
-void ABaseItem::FinishUse(TWeakObjectPtr<APlayerCharacter> OriginalUser)
+void ABaseItem::FinishUse(TWeakObjectPtr<APlayerCharacter> OriginalUser, uint32 OriginalRevision)
 {
 	// A delayed action can finish after the item was dropped and picked up by someone else.
-	if (OriginalUser.IsValid() && OriginalUser.Get() == PlayerCharacter && GetOwner() == PlayerCharacter
+	if (HasAuthority() && OriginalRevision == InventoryRevision && OriginalUser.IsValid()
+		&& OriginalUser.Get() == PlayerCharacter && GetOwner() == PlayerCharacter
 		&& !PlayerCharacter->GetIsDead() && IsValid(InventoryComponent))
 	{
 		AfterUse();

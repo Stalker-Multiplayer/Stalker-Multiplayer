@@ -119,8 +119,8 @@
 			"Enabled": false
 		},
 		{
-			"Name": "GameplayTagsEditor",
-			"Enabled": false
+			"Name": "GameplayAbilities",
+			"Enabled": true
 		},
 		{
 			"Name": "MatineeToLevelSequence",

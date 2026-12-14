@@ -111,11 +111,7 @@ void UDevToolsComponent::Server_Respawn_Implementation(FTransform Camera, bool b
 	// Only the server selects a pawn class. Keep the existing pawn if spawning fails.
 	UClass* Class = bSpectator ? LoadClass<APawn>(nullptr, TEXT("/Game/Pawns/Spectator/SpectatorBP.SpectatorBP_C"))
 		: Mode->GetDefaultPawnClassForController(PC);
-	APawn* Previous = PC->GetPawn();
-	if (Mode->RespawnAsPawn(PC, Class, Camera, true, false) && IsValid(Previous))
-	{
-		Previous->Destroy();
-	}
+	Mode->RespawnAsPawn(PC, Class, Camera, true, true);
 }
 
 AWeatherActor* UDevToolsComponent::GetAuthorizedWeather() const
