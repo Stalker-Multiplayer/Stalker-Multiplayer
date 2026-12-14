@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputPath>../../../Binaries/DotNET/StalkerMP.Automation</OutputPath>
+    <UAT>$(UE59_ROOT)/Engine/Binaries/DotNET/AutomationTool</UAT>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(UAT)/AutomationScripts/Gauntlet/net10.0/Gauntlet.Automation.dll" Private="false" />
+    <Reference Include="$(UAT)/AutomationUtils/net10.0/AutomationUtils.Automation.dll" Private="false" />
+    <Reference Include="$(UAT)/UnrealBuildTool.dll" Private="false" />
+    <Reference Include="$(UAT)/EpicGames.Core.dll" Private="false" />
+    <Reference Include="$(UAT)/EpicGames.Build.dll" Private="false" />
+  </ItemGroup>
+</Project>

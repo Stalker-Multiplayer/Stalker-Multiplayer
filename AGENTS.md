@@ -77,12 +77,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 - Для раздельного запуска используй `StartServer_Zone.bat` и `StartClient.bat`. Они передают дополнительные аргументы UE. Сервер использует порт 7778 и QueryPort 27017. Все скрипты запуска вызывают `FindUE59.bat` (переменная `UE59_ROOT` или реестр).
 - `GameFiles/ConfigExamples/` содержит образцы. Проверь фактический путь настроек перед запуском. В `StalkerMPGameInstance.h` значение `SaveDirectory` по умолчанию равно `../../Config`. Параметр `-ServerConfig` задаёт имя файла, по умолчанию `Server.cfg`.
 - `GameModes/ServerStartLevel/ServerStartLevelGameMode.cpp` читает `Maps` и `GameMode`, открывает первую карту и формирует путь к Blueprint режима. В `Server_Zone.cfg` выбрана карта Zaton.
-- Подуровни `Develop_BR` и `Zaton_BR` сохраняют расстановку лута и выбросы. Zone загружает их через `GetGameplayLayer()`. На Develop дополнительно загружается площадка `Develop_Test`. Исторические имена `Test` у ресурсов карты и UI не означают отдельный режим. Проверяй Zone командой `TestMultiplayer.bat -Map Zaton`.
+- Подуровни `Develop_BR` и `Zaton_BR` сохраняют расстановку лута и выбросы. Zone загружает их через `GetGameplayLayer()`. На Develop дополнительно загружается площадка `Develop_Test`. Исторические имена `Test` у ресурсов карты и UI не означают отдельный режим. Проверяй Zone командой `Tools/Tests/TestMultiplayer.ps1 -Map Zaton`.
 
 ## Автоматические тесты
 
 - Тесты проекта лежат в `Source/StalkerMP/Tests/` и запускаются через [Unreal Automation](README.md#проверка-здоровья-через-gas). Для игровых объектов и сетевых сценариев в PIE используется [CQTest](https://dev.epicgames.com/documentation/unreal-engine/cqtest-test-framework-for-unreal-engine?lang=en-US).
-- Для проверки Zone в отдельных процессах используется `TestMultiplayer.bat`. [План перехода на Gauntlet](ARCHITECTURE.md#test-tools) описан в `ARCHITECTURE.md`.
+- Zone в отдельных процессах проверяет [сценарий Gauntlet](Tools/Tests/Gauntlet/Zone.cs). Запускай `Tools/Tests/TestMultiplayer.ps1` и `Tools/Tests/TestMultiplayer.ps1 -Map Zaton` после сборки редактора. [Устройство проверки](ARCHITECTURE.md#test-tools) описано в `ARCHITECTURE.md`.
 
 ## Git и проверка изменений
 

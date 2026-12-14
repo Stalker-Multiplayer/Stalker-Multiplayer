@@ -8,6 +8,7 @@ Build
 StalkerMP.code-workspace
 .vs
 .idea
+/Tools/Tests/Gauntlet/obj/
 *.VC.db
 *.opensdf
 *.opendb
