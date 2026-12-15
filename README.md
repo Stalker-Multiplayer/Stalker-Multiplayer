@@ -181,6 +181,4 @@ open /Game/Levels/StalkerLevels/Level_Zaton/Zaton
 
 Для Shipping цели игры и выделенного сервера отключают `ModelContextProtocol`, `AllToolsets` и `AIAssistant`. Конфигурация **Package Win64** собирает Development.
 
-Открой проект в Unreal Editor 5.9, дождись загрузки и запусти новую сессию Codex из корня проекта. В `.codex/config.toml` указан локальный сервер `http://127.0.0.1:8000/mcp`. В UE 5.9.0 плагины Unreal MCP и All Toolsets включены по умолчанию.
-
-Команда `codex mcp get unreal-mcp` показывает конфигурацию клиента. Для проверки связи запроси у агента список наборов через `list_toolsets`. Если одновременно открыто несколько редакторов, сверь порт своего проекта по строке `Starting MCP server` в журнале `Saved/Logs/StalkerMP.log`.
+Конфигурация Unreal MCP задаётся на уровне пользователя и намеренно не хранится в этом репозитории. Если инструмент доступен, проверь наборы через `list_toolsets`, уточни параметры через `describe_tools` и вызывай операции через `call_tool`. При отсутствии MCP используй сохранённые ресурсы, [rust-uasset](https://github.com/tera8m4/rust-uasset/releases/tag/v0.5.0) и штатные команды UE из раздела проверки.
