@@ -4,18 +4,46 @@
 #include "GameFramework/GameStateBase.h"
 #include "BaseGameState.generated.h"
 
+class ABaseLevelDataActor;
+class ULevelStreaming;
+
 UCLASS()
 class STALKERMP_API ABaseGameState : public AGameStateBase
 {
 	GENERATED_BODY()
 
 public:
-	void SetJoinedPlayersCount(int NewCount);
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
-protected:
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_JoinedPlayersCount)
-	int JoinedPlayersCount = 0;
+	virtual void AddPlayerState(APlayerState* PlayerState) override;
+	virtual void RemovePlayerState(APlayerState* PlayerState) override;
+
+	void SetReadyGameplayLayer(FName Layer);
+	bool IsWorldReady() const { return !ReadyGameplayLayer.IsNone(); }
+
+	// The server may be ready before this client has shown the streamed level.
+	ABaseLevelDataActor* GetMapData() const;
+	DECLARE_MULTICAST_DELEGATE(FOnMapDataChanged);
+	FOnMapDataChanged OnMapDataChanged;
+
+private:
+	UPROPERTY(ReplicatedUsing = OnRep_ReadyGameplayLayer)
+	FName ReadyGameplayLayer;
+
+	UPROPERTY()
+	TObjectPtr<ULevelStreaming> LocalGameplayLayer;
+
+	TWeakObjectPtr<ABaseLevelDataActor> MapData;
 
 	UFUNCTION()
-	void OnRep_JoinedPlayersCount();
+	void OnRep_ReadyGameplayLayer();
+
+	UFUNCTION()
+	void OnLayerShown();
+
+	UFUNCTION()
+	void OnLayerHidden();
+
+	void UnbindLayer();
+	void LogPlayerCount() const;
 };

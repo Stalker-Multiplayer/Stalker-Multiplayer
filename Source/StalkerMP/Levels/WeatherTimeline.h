@@ -1,33 +1,30 @@
 #pragma once
 
-#include "CoreMinimal.h"
-#include "Misc/Timecode.h"
-
-struct FWeatherTimeOfDayData;
-struct FRichCurve;
+#include "WeatherTypes.h"
 
 namespace WeatherTimeline
 {
-	void BuildClockCurve(FRichCurve& Curve, float Start, int32 End, int32 Duration, bool bNextDay);
+	bool IsTimeOfDay(FTimecode Time);
+	int32 AtOrAfter(int32 Origin, FTimecode Time);
+
+	// A day's profile is strictly ordered. At least two distinct times are needed for a blend.
+	bool IsUsable(const FNormalWeatherTypeData& Profile);
+	const FWeatherTimeOfDayData& At(const FNormalWeatherTypeData& Profile, int32 Second);
+
+	// With no previous sample or zero duration the clock starts at the requested time.
+	FWeatherForecast BeginForecast(const FWeatherForecast& Previous, int32 CurrentIndex, int32 CurrentSecond,
+		int32 FinalSecond, int32 SecondsForChange, bool bForceNextDay = false);
+
+	// Extend preserved transition keys far enough to bracket the last second of the forecast.
+	bool Generate(FWeatherForecast& Forecast, const TMap<FString, FNormalWeatherTypeData>& Profiles,
+		const TArray<FString>& AllowedTypes);
+
+	bool GetKeySeconds(const FWeatherForecast& Forecast, TArray<int32>& OutSeconds);
+	double TimeAt(const FWeatherForecast& Forecast, double ServerTime);
+	int32 FindInterval(const TArray<int32>& KeySeconds, double Second);
 	float Blend(FTimecode Start, FTimecode End, float Time);
 	bool ScaleSpecialWeather(TArray<FWeatherTimeOfDayData>& Keys, FTimecode Start, FTimecode End);
 
-	// The actor interpolates the sun and endpoint values against the remaining forecast
-	// before inserting the replacement keys. Both replicated arrays must stay aligned.
-	struct FOverride
-	{
-		FOverride(TArray<FWeatherTimeOfDayData>& InKeys, TArray<FString>& InTypes,
-			FTimecode Start, const TArray<FWeatherTimeOfDayData>& Middle, FTimecode End);
-
-		void Insert(int32 Index, const FWeatherTimeOfDayData& Key, const FString& Type);
-
-		int32 StartIndex = INDEX_NONE;
-		TArray<int32> MiddleIndices;
-		int32 EndIndex = INDEX_NONE;
-
-	private:
-		TArray<FWeatherTimeOfDayData>& Keys;
-		TArray<FString>& Types;
-		int32 AddedKeys = 0;
-	};
+	// Insert an override only after resolving all boundary values against the original forecast.
+	bool Replace(FWeatherForecast& Forecast, const TArray<int32>& KeySeconds, const TArray<FWeatherForecastKey>& Replacement);
 }

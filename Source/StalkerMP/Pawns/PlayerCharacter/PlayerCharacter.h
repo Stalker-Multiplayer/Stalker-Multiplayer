@@ -8,6 +8,7 @@
 
 #include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
+#include "TimerManager.h"
 #include "PlayerCharacter.generated.h"
 
 class AArmorItem;
@@ -31,9 +32,22 @@ class USphereComponent;
 class USpotLightComponent;
 class USoundBase;
 
-DECLARE_DELEGATE(FActionDelegate);
+// A joining observer needs the current action and its clock, never a replay of past starts.
+USTRUCT()
+struct FItemUseState
+{
+	GENERATED_BODY()
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(FOnPlayerCharacterDiedDelegate, APlayerCharacter*, PlayerCharacter, AController*, Controller, AController*, InstigatedBy, AActor*, DamageCauser, ADeadBodyBackpack*, DeadBodyBackpack);
+	UPROPERTY()
+	double StartServerTime = 0.0;
+
+	UPROPERTY()
+	float Duration = 0.f;
+
+	UPROPERTY()
+	TObjectPtr<USoundBase> Sound;
+};
+
 
 UCLASS()
 class STALKERMP_API APlayerCharacter : public ACharacter, public IAbilitySystemInterface
@@ -52,20 +66,11 @@ protected:
 
 
 
-// ------------------------------------------------------------------------- Delegates --------------------------------------------------------------------------
-
-public:
-
-	static FOnPlayerCharacterDiedDelegate OnPlayerCharacterDiedDelegate;
-
-
-
-
 // ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
 
 public:
 	// Sets default values for this character's properties
-	APlayerCharacter();
+	APlayerCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	// Called to bind functionality to input
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
@@ -103,6 +108,8 @@ private:
 	TObjectPtr<UHealthComponent> HealthComponent;
 
 	friend class ABasePlayerController;
+	friend class UInventoryComponent;
+	friend class UStalkerCharacterMovementComponent;
 	TWeakObjectPtr<ABasePlayerController> PresentationController;
 	bool bReadyForPresentation = false;
 
@@ -136,23 +143,15 @@ private:
 		float TargetCameraCrouchLerp = 0;
 
 
-	// Items
+	FTimerHandle EquipmentTimer;
+	FTimerHandle LongActionTimerHandle;
 
-	UPROPERTY()
-		FTimerHandle ItemLocationUpdateTimerHandle;
-
-	bool bWeaponUpdatePending = false;
-
-
-	// Etc
-
-	UPROPERTY()
-		FTimerHandle LongActionTimerHandle;
-
-	UPROPERTY()
-		bool DoingLongAction;
+	UPROPERTY(ReplicatedUsing = OnRep_LongAction)
+	FItemUseState LongAction;
 
 	bool bWaitingForLongAction = false;
+	// Server only. Moves sent before Client_StopSprint can still carry the held key.
+	bool bAwaitingSprintRelease = false;
 
 	UPROPERTY()
 		float PainStrength = 0.0F;
@@ -202,9 +201,6 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 		UInventoryComponent* InventoryComponent;
-
-	UPROPERTY(BlueprintReadOnly)
-		ADeadBodyBackpack* DeadBodyBackpack;
 
 	UPROPERTY(BlueprintReadOnly)
 		ADeadBodyBackpack* OpenDeadBodyBackpack;
@@ -318,13 +314,11 @@ protected:
 	UPROPERTY()
 		AFirearmWeaponItem* FirearmWeaponItem;
 
-	UPROPERTY()
-		ABaseWeaponItem* BeforeReplicateWeaponItem;
+	TWeakObjectPtr<ABaseWeaponItem> PresentedWeapon;
 
-	UPROPERTY()
-		ABaseWeaponItem* AfterLongActionWeaponItem;
+	TWeakObjectPtr<ABaseWeaponItem> AfterLongActionWeaponItem;
 
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_WeaponHoldState)
 		EWeaponHoldState WeaponHoldState = EWeaponHoldState::Ready;
 
 
@@ -333,12 +327,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		TEnumAsByte<ECollisionChannel> ActionCollisionChannel = ECC_Visibility;
 
-	//UPROPERTY()
-	FActionDelegate AfterHolsterAction;
-	//UPROPERTY()
-	FActionDelegate BeforeLongAction;
-	//UPROPERTY()
-	FActionDelegate AfterLongAction;
+	FSimpleDelegate AfterLongAction;
 
 	UPROPERTY()
 		UAudioComponent* LongActionAudioComponent;
@@ -352,8 +341,17 @@ private:
 
 	// Items
 
-	void ApplyPendingWeaponChange();
-	void ApplyWeaponState();
+	// Only the authoritative inventory publishes equipment changes.
+	void SetArmorItem(AArmorItem* TheArmorItem);
+	void SetWeaponItem(ABaseWeaponItem* TheWeaponItem);
+	void DrawEquippedItem();
+	void FinishDraw();
+	void HolsterForAction(const FTimerDelegate& Completion);
+	void FinishSelection(TWeakObjectPtr<ABaseWeaponItem> Selection);
+	void ReleaseFirstPersonView(ABaseWeaponItem* Item);
+
+	UFUNCTION()
+	void OnRep_WeaponHoldState();
 
 	UFUNCTION()
 		void UseWeapon1();
@@ -367,14 +365,8 @@ private:
 	UFUNCTION()
 		void UseWeapon(ABaseWeaponItem* TheWeapon);
 
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_UseWeapon(ABaseWeaponItem* TheWeapon);
-
-	//UFUNCTION()
-		void DrawWeaponForAction(FActionDelegate const& Action);
-
-	UFUNCTION()
-		void UseItem(TSubclassOf<ABaseItem> ItemClass);
+	UFUNCTION(Server, Reliable)
+	void Server_UseWeapon(ABaseWeaponItem* TheWeapon);
 
 	UFUNCTION()
 		void UseStackableItem(TSubclassOf<ABaseStackableItem> ItemClass);
@@ -414,9 +406,6 @@ private:
 	UFUNCTION()
 		void StopWalking();
 
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_WalkPressed(bool Pressed);
-
 	UFUNCTION()
 		void Sprint();
 
@@ -424,28 +413,13 @@ private:
 		void StopSprinting();
 
 	UFUNCTION(Client, Reliable)
-		void Client_SprintPressed(bool Pressed);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_SprintPressed(bool Pressed);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_MoveForwardPressed(bool Pressed);
-
-	UFUNCTION()
-		float GetFloorMovementScale();
+		void Client_StopSprint();
 
 	UFUNCTION()
 		bool ShouldCancelLongAction();
 
 	UFUNCTION()
-		void VerifySprinting();
-
-	UFUNCTION()
 		void UpdateMovingMode();
-
-	UFUNCTION()
-		void ApplyMovement();
 
 	UFUNCTION()
 		void UpdateAngles(float DeltaTime);
@@ -476,7 +450,7 @@ private:
 	void ToggleFlashlight();
 	void SetFlashlightOn(bool bEnabled);
 
-	UFUNCTION(Server, Reliable, WithValidation)
+	UFUNCTION(Server, Reliable)
 		void Server_ToggleFlashlight();
 
 	UFUNCTION()
@@ -512,14 +486,13 @@ private:
 	UFUNCTION()
 		void StopFiringSecondary();
 
+	bool CanAim() const;
+
 	UFUNCTION()
 		void Aim();
 
 	UFUNCTION()
 		void StopAiming();
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_AimPressed(bool Pressed);
 
 
 	// Etc
@@ -533,21 +506,14 @@ private:
 	UFUNCTION()
 		void DoAction();
 
-	UFUNCTION()
-		void StartLongAction(float TimeInSeconds, USoundBase* UseSound, USoundBase* AfterUseSound);
+	void StartLongAction(float TimeInSeconds, USoundBase* UseSound, USoundBase* AfterUseSound);
+	void FinishLongAction(USoundBase* AfterUseSound);
+	void EndLongAction();
+	void RefreshLongActionHUD();
+	float GetLongActionElapsed() const;
 
 	UFUNCTION()
-		void FinishLongAction(USoundBase* AfterUseSound);
-
-	UFUNCTION()
-		void CancelLongAction();
-
-	UFUNCTION(NetMulticast, Reliable)
-		void Multicast_SetLongActionStatus(float LongActionTime, bool TheIsDoingLongAction, USoundBase* UseSound);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_PickupItem(ABaseItem* Item);
-
+	void OnRep_LongAction();
 
 public:
 
@@ -584,7 +550,7 @@ public:
 		EBodyPart BoneToBodyPart(FName BoneName);
 
 	UFUNCTION()
-		bool GetIsDead() { return IsDead; };
+		bool GetIsDead() const { return IsDead; }
 
 	UFUNCTION(BlueprintPure, Category = "Status")
 		float GetMaxHealth();
@@ -636,17 +602,11 @@ public:
 
 	// Items
 
-	UFUNCTION(BlueprintCallable, Category = "Items")
-		void SetArmorItem(AArmorItem* TheArmorItem);
-
 	UFUNCTION(BlueprintPure)
 		AArmorItem* GetArmorItem() { return ArmorItem; }
 
 	UFUNCTION()
 		void OnRep_ArmorItem();
-
-	UFUNCTION(BlueprintCallable, Category = "Items")
-		void SetWeaponItem(ABaseWeaponItem* TheWeaponItem);
 
 	UFUNCTION()
 		ABaseWeaponItem* GetWeaponItem() { return WeaponItem; }
@@ -666,24 +626,14 @@ public:
 	UFUNCTION()
 		EWeaponHoldState GetWeaponHoldState();
 
-	UFUNCTION()
-		void OnWeaponDrawFinished();
-
-	UFUNCTION()
-		void OnWeaponHolsterFinished();
-
-	UFUNCTION()
-		// We need this this keep items replication relevant when owner moves
-		void UpdateItemsLocation();
-
-
 	// Etc
 
-	void DoLongAction(float TimeInSeconds, FActionDelegate const& FuncOnStart, FActionDelegate const& FuncOnFinish, USoundBase* UseSound, USoundBase* AfterUseSound);
+	UInventoryComponent* GetInventory() const { return InventoryComponent; }
+	void DoLongAction(float TimeInSeconds, FSimpleDelegate Completion, USoundBase* UseSound, USoundBase* AfterUseSound);
 	void CancelItemUse(const ABaseItem* Item);
 
 	UFUNCTION(BlueprintPure)
-		bool IsDoingLongAction();
+		bool IsDoingLongAction() const { return LongAction.Duration > 0.f; }
 
 	UFUNCTION(Client, Reliable, BlueprintCallable)
 		void Client_PlaySound(USoundBase* Sound);

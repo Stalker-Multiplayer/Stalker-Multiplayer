@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Spectator.h"
+#include "StalkerMP/Input/ControlBinding.h"
 
 #include "StalkerMP/GameModes/BasePlayerController.h"
 
@@ -61,21 +62,21 @@ void ASpectator::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent
 	// Set up gameplay key bindings
 	check(PlayerInputComponent);
 
-	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_MOVE_FORWARD, this, &ASpectator::MoveForward);
-	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_MOVE_BACKWARD, this, &ASpectator::MoveForward);
-	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_STRAFE_LEFT, this, &ASpectator::MoveRight);
-	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_STRAFE_RIGHT, this, &ASpectator::MoveRight);
-	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_JUMP, this, &ASpectator::MoveUp);
-	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_CROUCH, this, &ASpectator::MoveUp);
+	PlayerInputComponent->BindAxis(StalkerInput::MoveForward, this, &ASpectator::MoveForward);
+	PlayerInputComponent->BindAxis(StalkerInput::MoveBackward, this, &ASpectator::MoveForward);
+	PlayerInputComponent->BindAxis(StalkerInput::StrafeLeft, this, &ASpectator::MoveRight);
+	PlayerInputComponent->BindAxis(StalkerInput::StrafeRight, this, &ASpectator::MoveRight);
+	PlayerInputComponent->BindAxis(StalkerInput::Jump, this, &ASpectator::MoveUp);
+	PlayerInputComponent->BindAxis(StalkerInput::Crouch, this, &ASpectator::MoveUp);
 
-	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_TURN_RIGHT, this, &ASpectator::AddControllerYawInput);
-	PlayerInputComponent->BindAxis(ABasePlayerController::ACTION_LOOK_UP, this, &ASpectator::AddControllerPitchInput);
+	PlayerInputComponent->BindAxis(StalkerInput::TurnRight, this, &ASpectator::AddControllerYawInput);
+	PlayerInputComponent->BindAxis(StalkerInput::LookUp, this, &ASpectator::AddControllerPitchInput);
 
-	PlayerInputComponent->BindAction(ABasePlayerController::ACTION_WALK, IE_Pressed, this, &ASpectator::Walk);
-	PlayerInputComponent->BindAction(ABasePlayerController::ACTION_WALK, IE_Released, this, &ASpectator::StopWalking);
+	PlayerInputComponent->BindAction(StalkerInput::Walk, IE_Pressed, this, &ASpectator::Walk);
+	PlayerInputComponent->BindAction(StalkerInput::Walk, IE_Released, this, &ASpectator::StopWalking);
 
-	PlayerInputComponent->BindAction(ABasePlayerController::ACTION_SPRINT, IE_Pressed, this, &ASpectator::Sprint);
-	PlayerInputComponent->BindAction(ABasePlayerController::ACTION_SPRINT, IE_Released, this, &ASpectator::StopSprinting);
+	PlayerInputComponent->BindAction(StalkerInput::Sprint, IE_Pressed, this, &ASpectator::Sprint);
+	PlayerInputComponent->BindAction(StalkerInput::Sprint, IE_Released, this, &ASpectator::StopSprinting);
 }
 
 void ASpectator::AddControllerYawInput(float Val)
@@ -166,4 +167,3 @@ void ASpectator::StopSprinting()
 	bSprintActionPressed = false;
 	UpdateMovingMode();
 }
-

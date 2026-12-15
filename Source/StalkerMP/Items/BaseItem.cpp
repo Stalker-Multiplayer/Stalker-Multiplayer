@@ -3,8 +3,6 @@
 #include "BaseItem.h"
 
 #include "StalkerMP/Items/InventoryComponent.h"
-#include "StalkerMP/Items/HUD/InventoryUI.h"
-#include "StalkerMP/Items/HUD/ItemWidget.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 
 #include "Engine/World.h"
@@ -23,7 +21,8 @@ ABaseItem::ABaseItem()
 	PrimaryActorTick.bAllowTickOnDedicatedServer = false;
 
 	bReplicates = true;
-	//bReplicateMovement = true;
+	bNetUseOwnerRelevancy = true;
+	SetReplicateMovement(true);
 }
 
 void ABaseItem::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -32,8 +31,6 @@ void ABaseItem::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		PlayerCharacter->CancelItemUse(this);
 	}
-	// Destruction of the item and the inventory's drop RPC use different actor channels.
-	RemoveItemWidget();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -41,8 +38,6 @@ void ABaseItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(ABaseItem, InventoryComponent);
-	DOREPLIFETIME(ABaseItem, PlayerCharacter);
 	DOREPLIFETIME(ABaseItem, CanBePickedUp);
 }
 
@@ -58,42 +53,33 @@ FText ABaseItem::GetItemDetails() const
 	return Args.Num() ? FText::Format(ItemDetails, Args) : ItemDetails;
 }
 
-void ABaseItem::CreateItemWidget(UInventoryUI* InventoryUI)
+void ABaseItem::SetHolder(AActor* NewOwner)
 {
-	if (!InventoryUI || !ItemWidgetClass || HasWidgetFor(InventoryUI))
+	check(HasAuthority());
+	if (GetOwner() != NewOwner)
 	{
-		return;
+		++InventoryRevision;
+		SetOwner(NewOwner);
+		RefreshHolder();
 	}
-
-	RemoveItemWidget();
-	ItemWidget = CreateWidget<UItemWidget>(InventoryUI, ItemWidgetClass.Get());
-	if (ItemWidget)
-	{
-		ItemWidgetOwner = InventoryUI;
-		InventoryUI->OnDetached.AddUObject(this, &ABaseItem::RemoveItemWidget);
-		ItemWidget->SetItem(this);
-	}
+	// A client can receive collision state before it resolves the owner reference.
+	CanBePickedUp = GetOwner() == nullptr;
+	SetActorHiddenInGame(!CanBePickedUp);
+	OnRep_CanBePickedUp();
+	ForceNetUpdate();
 }
 
-bool ABaseItem::HasWidgetFor(const UInventoryUI* UI) const
+void ABaseItem::OnRep_Owner()
 {
-	return IsValid(UI) && IsValid(ItemWidget) && ItemWidgetOwner.Get() == UI;
+	Super::OnRep_Owner();
+	RefreshHolder();
 }
 
-void ABaseItem::RemoveItemWidget()
+void ABaseItem::RefreshHolder()
 {
-	if (UInventoryUI* UI = ItemWidgetOwner.Get())
-	{
-		UI->OnDetached.RemoveAll(this);
-	}
-	ItemWidgetOwner.Reset();
-	InventoryComponentForPickup = nullptr;
-	if (IsValid(ItemWidget))
-	{
-		ItemWidget->SetItem(nullptr);
-		ItemWidget->RemoveFromParent();
-	}
-	ItemWidget = nullptr;
+	APlayerCharacter* Holder = Cast<APlayerCharacter>(GetOwner());
+	InventoryComponent = Holder ? Holder->GetInventory() : nullptr;
+	SetPlayerCharacter(Holder);
 }
 
 void ABaseItem::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter)
@@ -105,53 +91,29 @@ void ABaseItem::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter)
 	PlayerCharacter = ThePlayerCharacter;
 }
 
-void ABaseItem::SetInventoryComponent(UInventoryComponent* TheInventoryComponent)
-{
-	if (InventoryComponent != TheInventoryComponent)
-	{
-		InventoryComponent = TheInventoryComponent;
-		++InventoryRevision;
-	}
-}
-
 void ABaseItem::Server_Use_Implementation()
 {
 	if (CanBeUsed && IsValid(PlayerCharacter) && !PlayerCharacter->GetIsDead()
-		&& GetOwner() == PlayerCharacter && IsValid(InventoryComponent))
+		&& IsValid(InventoryComponent) && InventoryComponent->OwnsItem(this))
 	{
 		if (LongUseTime > 0)
 		{
-			FActionDelegate BeforeLongActionDelegate;
-			BeforeLongActionDelegate.BindUFunction(this, FName("BeforeUse"));
-			FActionDelegate AfterLongActionDelegate;
-			AfterLongActionDelegate.BindUObject(this, &ABaseItem::FinishUse,
-				TWeakObjectPtr<APlayerCharacter>(PlayerCharacter), InventoryRevision);
-			PlayerCharacter->DoLongAction(LongUseTime, BeforeLongActionDelegate, AfterLongActionDelegate, UseSound, AfterUseSound);
+			PlayerCharacter->DoLongAction(LongUseTime, FSimpleDelegate::CreateUObject(this, &ABaseItem::FinishUse,
+				TWeakObjectPtr<APlayerCharacter>(PlayerCharacter), InventoryRevision), UseSound, AfterUseSound);
 		}
 		else
 		{
-			BeforeUse();
 			AfterUse();
 		}
 	}
-}
-
-bool ABaseItem::Server_Use_Validate()
-{
-	return true;
-}
-
-void ABaseItem::BeforeUse()
-{
-	// do nothing
 }
 
 void ABaseItem::FinishUse(TWeakObjectPtr<APlayerCharacter> OriginalUser, uint32 OriginalRevision)
 {
 	// A delayed action can finish after the item was dropped and picked up by someone else.
 	if (HasAuthority() && OriginalRevision == InventoryRevision && OriginalUser.IsValid()
-		&& OriginalUser.Get() == PlayerCharacter && GetOwner() == PlayerCharacter
-		&& !PlayerCharacter->GetIsDead() && IsValid(InventoryComponent))
+		&& OriginalUser.Get() == PlayerCharacter && !PlayerCharacter->GetIsDead()
+		&& IsValid(InventoryComponent) && InventoryComponent->OwnsItem(this))
 	{
 		AfterUse();
 	}
@@ -159,33 +121,12 @@ void ABaseItem::FinishUse(TWeakObjectPtr<APlayerCharacter> OriginalUser, uint32 
 
 void ABaseItem::AfterUse()
 {
-	InventoryComponent->Server_OnItemUsed_Implementation(this);
-}
-
-void ABaseItem::Pickup()
-{
-	if (InventoryComponentForPickup)
+	if (IsValid(InventoryComponent))
 	{
-		InventoryComponentForPickup->Server_PickupItem(this);
-	}
-}
-
-void ABaseItem::Multicast_SetPosition_Implementation(FVector NewLocation, FRotator NewRotation)
-{
-	SetActorLocationAndRotation(NewLocation, NewRotation, false, nullptr, ETeleportType::ResetPhysics);
-}
-
-void ABaseItem::OnPossess()
-{}
-
-void ABaseItem::SetPickable(bool IsPickable)
-{
-	CanBePickedUp = IsPickable;
-	if (HasAuthority())
-	{
-		OnRep_CanBePickedUp();
+		InventoryComponent->OnItemUsed(this);
 	}
 }
 
 void ABaseItem::OnRep_CanBePickedUp()
-{}
+{
+}

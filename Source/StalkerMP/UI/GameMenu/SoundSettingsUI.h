@@ -30,12 +30,6 @@ public:
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
-private:
-
-	UFUNCTION()
-		float NormalizeVolume(float Volume);
-
-
 protected:
 
 	UFUNCTION(BlueprintCallable)

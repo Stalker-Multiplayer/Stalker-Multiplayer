@@ -572,7 +572,7 @@ void AFirearmWeaponItem::OnReloadStep()
 
 	const int Available = InventoryComponent->Backpack_CountStackableItemsOfType(AmmoItemClass);
 	const int AmmoToAdd = ReloadType == EReloadType::Single ? 1 : FMath::Min(Available, MaxAmmo - Ammo);
-	InventoryComponent->Backpack_Server_RemoveFromExistingStacks(AmmoItemClass, AmmoToAdd);
+	InventoryComponent->RemoveFromStacks(AmmoItemClass, AmmoToAdd);
 	Ammo += AmmoToAdd;
 	Client_UpdateAmmo(Ammo);
 

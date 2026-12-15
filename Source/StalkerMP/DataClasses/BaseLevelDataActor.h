@@ -7,35 +7,18 @@
 #include "BaseLevelDataActor.generated.h"
 
 class USphereComponent;
-class UMaterialInstance;
-
-DECLARE_DYNAMIC_MULTICAST_DELEGATE(FGamemodeLevelLoadedDelegate);
+class ULevelStreaming;
 
 UCLASS()
 class STALKERMP_API ABaseLevelDataActor : public AActor
 {
 	GENERATED_BODY()
 
-
-// ------------------------------------------------------------------------- Delegates --------------------------------------------------------------------------
-
 public:
-
-	static FGamemodeLevelLoadedDelegate GamemodeLevelLoadedDelegate;
-
-
-
-// ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
-
-public:
-	// Sets default values for this actor's properties
 	ABaseLevelDataActor();
-	virtual void BeginPlay() override;
 
-
-
-
-// ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
+	// Both server and client resolve the map against the same visible gameplay layer.
+	static ABaseLevelDataActor* FindInLayer(const ULevelStreaming* Layer);
 
 protected:
 

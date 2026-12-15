@@ -15,9 +15,6 @@ class STALKERMP_API AZoomableCameraManager : public APlayerCameraManager
 	GENERATED_BODY()
 
 
-
-
-
 // ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
 
 public:
@@ -33,7 +30,6 @@ public:
 
 private:
 
-	FScriptDelegate OnIntSettingValueUpdatedDelegate;
 
 	UPROPERTY()
 		float BaseFieldOfView = 90;
@@ -52,8 +48,6 @@ protected:
 
 	//UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	//	FViewTargetTransitionParams ViewTargetTransitionParamsOverride;
-
-
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------

@@ -1,16 +1,20 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "BasePlayerController.h"
+#include "StalkerMP/Settings/PlayerSettings.h"
 #include "StalkerMP/DevTools/DevToolsComponent.h"
 
-#include "StalkerMP/DataClasses/BaseLevelDataActor.h"
+#include "StalkerMP/GameModes/BaseGameState.h"
 #include "StalkerMP/UI/GameMenu/GameMenuUI.h"
 #include "StalkerMP/UI/GameMenu/SettingsUI.h"
 #include "StalkerMP/UI/GameUI.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/Pawns/ZoomableCameraManager.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
+#include "StalkerMP/Online/StalkerSessionSubsystem.h"
 #include "StalkerMP/Settings/VideoSettings.h"
+#include "StalkerMP/Input/ControlBinding.h"
+#include "GameFramework/PlayerInput.h"
 
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
@@ -26,75 +30,6 @@
 #include "UnrealClient.h"
 
 
-// Sound
-const FString ABasePlayerController::MASTER_VOLUME_SETTING_KEY = "MasterVolume";
-const float ABasePlayerController::DEFAULT_MASTER_VOLUME = 1;
-const FString ABasePlayerController::GAME_VOLUME_SETTING_KEY = "GameVolume";
-const float ABasePlayerController::DEFAULT_GAME_VOLUME = 1;
-const FString ABasePlayerController::MUSIC_VOLUME_SETTING_KEY = "MusicVolume";
-const float ABasePlayerController::DEFAULT_MUSIC_VOLUME = 1;
-
-// HUD
-const FString ABasePlayerController::CROSSHAIR_LINES_GAP_SETTING_KEY = "CrosshairLinesGap";
-const float ABasePlayerController::DEFAULT_CROSSHAIR_LINES_GAP = 0;
-const FString ABasePlayerController::CROSSHAIR_LINES_LENGTH_SETTING_KEY = "CrosshairLinesLength";
-const float ABasePlayerController::DEFAULT_CROSSHAIR_LINES_LENGTH = 10;
-const FString ABasePlayerController::CROSSHAIR_LINES_THICKNESS_SETTING_KEY = "CrosshairLinesThickness";
-const float ABasePlayerController::DEFAULT_CROSSHAIR_LINES_THICKNESS = 2;
-const FString ABasePlayerController::CROSSHAIR_INACCURACY_SCALE_SETTING_KEY = "CrosshairInaccuracyScale";
-const float ABasePlayerController::DEFAULT_CROSSHAIR_INACCURACY_SCALE = 1;
-const FString ABasePlayerController::MINIMAP_SIZE_SETTING_KEY = "MinimapSize";
-const int ABasePlayerController::DEFAULT_MINIMAP_SIZE = 250;
-const FString ABasePlayerController::MINIMAP_ZOOM_SETTING_KEY = "MinimapZoom";
-const float ABasePlayerController::DEFAULT_MINIMAP_ZOOM = 8;
-const FString ABasePlayerController::MINIMAP_ICONS_SCALE_SETTING_KEY = "MinimapIconsScale";
-const float ABasePlayerController::DEFAULT_MINIMAP_ICONS_SIZE = 1;
-const FString ABasePlayerController::MAP_ICONS_SCALE_SETTING_KEY = "MapIconsScale";
-const float ABasePlayerController::DEFAULT_MAP_ICONS_SIZE = 1;
-const FString ABasePlayerController::HIDE_UI_SETTING_KEY = "HideUI";
-const float ABasePlayerController::DEFAULT_HIDE_UI = 0;
-
-// Sensitivity
-const FString ABasePlayerController::HORIZONTAL_SENSITIVITY_SETTING_KEY = "HorizontalSensitivity";
-const float ABasePlayerController::DEFAULT_HORIZONTAL_SENSITIVITY = 1;
-const FString ABasePlayerController::VERTICAL_SENSITIVITY_SETTING_KEY = "VerticalSensitivity";
-const float ABasePlayerController::DEFAULT_VERTICAL_SENSITIVITY = 1;
-
-// Movement
-const FName ABasePlayerController::ACTION_MOVE_FORWARD = "MoveForward";
-const FName ABasePlayerController::ACTION_MOVE_BACKWARD = "MoveBackward";
-const FName ABasePlayerController::ACTION_STRAFE_LEFT = "StrafeLeft";
-const FName ABasePlayerController::ACTION_STRAFE_RIGHT = "StrafeRight";
-const FName ABasePlayerController::ACTION_TURN_RIGHT = "TurnRight";
-const FName ABasePlayerController::ACTION_LOOK_UP = "LookUp";
-const FName ABasePlayerController::ACTION_SPRINT = "Sprint";
-const FName ABasePlayerController::ACTION_WALK = "Walk";
-const FName ABasePlayerController::ACTION_JUMP = "Jump";
-const FName ABasePlayerController::ACTION_CROUCH = "Crouch";
-
-// Firing
-const FName ABasePlayerController::ACTION_FIRE_PRIMARY = "FirePrimary";
-const FName ABasePlayerController::ACTION_FIRE_SECONDARY = "FireSecondary";
-const FName ABasePlayerController::ACTION_RELOAD = "Reload";
-const FName ABasePlayerController::ACTION_SWITCH_FIRE_MODE = "SwitchFireMode";
-
-// Inventory
-const FName ABasePlayerController::ACTION_TOGGLE_INVENTORY = "ToggleInventory";
-const FName ABasePlayerController::ACTION_PICK_WEAPON_1 = "PickWeapon1";
-const FName ABasePlayerController::ACTION_PICK_WEAPON_2 = "PickWeapon2";
-const FName ABasePlayerController::ACTION_PICK_WEAPON_3 = "PickWeapon3";
-const FName ABasePlayerController::ACTION_USE_BANDAGE = "UseBandage";
-const FName ABasePlayerController::ACTION_USE_FIRST_AID_KIT = "UseFirstAidKit";
-
-// Misc
-const FName ABasePlayerController::ACTION_ACTION = "Action";
-const FName ABasePlayerController::ACTION_TOGGLE_MAP = "ToggleMap";
-const FName ABasePlayerController::ACTION_TOGGLE_FLASHLIGHT = "ToggleFlashlight";
-const FName ABasePlayerController::ACTION_MENU = "Menu";
-const FName ABasePlayerController::ACTION_MOUSE_WHEEL_UP = "MouseWheelUp";
-const FName ABasePlayerController::ACTION_MOUSE_WHEEL_DOWN = "MouseWheelDown";
-
-
 void ABasePlayerController::BeginPlay()
 {
 	Super::BeginPlay();
@@ -108,16 +43,28 @@ void ABasePlayerController::BeginPlay()
 
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
 		{
-			UStalkerMPGameInstance::FOnNetworkFailureDelegate OnNetworkFailureDelegate = UStalkerMPGameInstance::FOnNetworkFailureDelegate::CreateUObject(this, &ABasePlayerController::OnNetworkFailure);
-			OnNetworkFailureDelegateHandle = Instance->AddOnNetworkFailureDelegate_Handle(OnNetworkFailureDelegate);
+			if (UStalkerSessionSubsystem* Sessions = Instance->GetSubsystem<UStalkerSessionSubsystem>())
+			{
+				Sessions->OnNetworkFailure.AddUObject(this, &ABasePlayerController::OnNetworkFailure);
+			}
 
-			OnFloatSettingUpdated(HORIZONTAL_SENSITIVITY_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Controls, HORIZONTAL_SENSITIVITY_SETTING_KEY, DEFAULT_HORIZONTAL_SENSITIVITY));
-			OnFloatSettingUpdated(VERTICAL_SENSITIVITY_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Controls, VERTICAL_SENSITIVITY_SETTING_KEY, DEFAULT_VERTICAL_SENSITIVITY));
+			Instance->OnFloatSettingValueUpdatedDelegate.AddUObject(this, &ABasePlayerController::OnFloatSettingUpdated);
+			Instance->OnIntSettingValueUpdatedDelegate.AddUObject(this, &ABasePlayerController::OnIntSettingUpdated);
 
-			OnFloatSettingUpdated(MASTER_VOLUME_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Sound, MASTER_VOLUME_SETTING_KEY, DEFAULT_MASTER_VOLUME));
-			OnFloatSettingUpdated(GAME_VOLUME_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Sound, GAME_VOLUME_SETTING_KEY, DEFAULT_GAME_VOLUME));
-			OnFloatSettingUpdated(MUSIC_VOLUME_SETTING_KEY, Instance->GetFloatSettingValue(ESettingsType::Sound, MUSIC_VOLUME_SETTING_KEY, DEFAULT_MUSIC_VOLUME));
+			OnFloatSettingUpdated(StalkerSettings::HorizontalSensitivity.Key, StalkerSettings::HorizontalSensitivity.Read(*Instance));
+			OnFloatSettingUpdated(StalkerSettings::VerticalSensitivity.Key, StalkerSettings::VerticalSensitivity.Read(*Instance));
 
+			OnFloatSettingUpdated(StalkerSettings::MasterVolume.Key, StalkerSettings::MasterVolume.Read(*Instance));
+			OnFloatSettingUpdated(StalkerSettings::GameVolume.Key, StalkerSettings::GameVolume.Read(*Instance));
+			OnFloatSettingUpdated(StalkerSettings::MusicVolume.Key, StalkerSettings::MusicVolume.Read(*Instance));
+
+			if (MasterSoundMix)
+			{
+				UGameplayStatics::PushSoundMixModifier(this, MasterSoundMix);
+				bSoundMixActive = true;
+			}
+
+			StalkerVideo::ApplyDisplayMode(GetWorld(), StalkerVideo::FullscreenMode.Read(*Instance), StalkerVideo::ReadResolution(*Instance), false);
 			OnIntSettingUpdated(StalkerVideo::ScreenPercentage.Key, StalkerVideo::ScreenPercentage.Read(*Instance));
 			OnFloatSettingUpdated(StalkerVideo::BrightnessKey, StalkerVideo::ReadBrightness(*Instance));
 			for (const FVideoIntSetting& Setting : StalkerVideo::AdvancedSettings)
@@ -125,11 +72,6 @@ void ABasePlayerController::BeginPlay()
 				OnIntSettingUpdated(Setting.Key, Setting.Read(*Instance));
 			}
 		}
-
-		OnFloatSettingValueUpdatedDelegate.BindUFunction(this, "OnFloatSettingUpdated");
-		UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.AddUnique(OnFloatSettingValueUpdatedDelegate);
-		OnIntSettingValueUpdatedDelegate.BindUFunction(this, "OnIntSettingUpdated");
-		UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.AddUnique(OnIntSettingValueUpdatedDelegate);
 
 		GameMenuUI = GameMenuUIClass ? CreateWidget<UGameMenuUI>(this, GameMenuUIClass) : nullptr;
 		if (GameMenuUI)
@@ -147,17 +89,10 @@ void ABasePlayerController::BeginPlay()
 			SettingsUI->SetVisibility(ESlateVisibility::Collapsed);
 		}
 
-		TArray<AActor*> FoundActors;
-		UGameplayStatics::GetAllActorsOfClass(GetWorld(), ABaseLevelDataActor::StaticClass(), FoundActors);
-
-		if (FoundActors.Num() > 0)
+		if (BaseGameUIClass)
 		{
-			OnGamemodeLevelLoaded();
-		}
-		else
-		{
-			OnGamemodeLevelLoadedDelegate.BindUFunction(this, "OnGamemodeLevelLoaded");
-			ABaseLevelDataActor::GamemodeLevelLoadedDelegate.AddUnique(OnGamemodeLevelLoadedDelegate);
+			GetWorld()->GameStateSetEvent.AddUObject(this, &ABasePlayerController::BindGameState);
+			BindGameState(GetWorld()->GetGameState());
 		}
 	}
 
@@ -168,39 +103,34 @@ void ABasePlayerController::BeginPlay()
 		RefreshPawnPresentation();
 	}
 
-	if (HasAuthority())
-	{
-		OnPlayerCharacterDiedDelegate.BindUFunction(this, "OnPlayerCharacterDied");
-		APlayerCharacter::OnPlayerCharacterDiedDelegate.AddUnique(OnPlayerCharacterDiedDelegate);
-	}
 }
 
 void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	GetWorld()->GameStateSetEvent.RemoveAll(this);
+	BindGameState(nullptr);
 	bPresentationEnabled = false;
 	OnPossessedPawnChanged.RemoveDynamic(this, &ABasePlayerController::HandlePossessedPawnChanged);
 	RefreshPawnPresentation();
 
+	if (bSoundMixActive)
+	{
+		UGameplayStatics::PopSoundMixModifier(this, MasterSoundMix);
+		bSoundMixActive = false;
+	}
 	if (IsLocalController())
 	{
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
 		{
-			Instance->ClearOnNetworkFailureDelegate_Handle(OnNetworkFailureDelegateHandle);
-			if (EndPlayReason == EEndPlayReason::Quit)
+			Instance->OnFloatSettingValueUpdatedDelegate.RemoveAll(this);
+			Instance->OnIntSettingValueUpdatedDelegate.RemoveAll(this);
+			if (UStalkerSessionSubsystem* Sessions = Instance->GetSubsystem<UStalkerSessionSubsystem>())
 			{
-				Instance->DisconnectFromServer();
+				Sessions->OnNetworkFailure.RemoveAll(this);
 			}
 		}
-
-		UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.Remove(OnFloatSettingValueUpdatedDelegate);
-		UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.Remove(OnIntSettingValueUpdatedDelegate);
-		ABaseLevelDataActor::GamemodeLevelLoadedDelegate.Remove(OnGamemodeLevelLoadedDelegate);
 	}
 
-	if (HasAuthority())
-	{
-		APlayerCharacter::OnPlayerCharacterDiedDelegate.Remove(OnPlayerCharacterDiedDelegate);
-	}
 
 	if (GameMenuUI)
 	{
@@ -213,13 +143,6 @@ void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		SettingsUI->RemoveFromParent();
 		SettingsUI = nullptr;
 	}
-
-	if (IsValid(BaseGameUI))
-	{
-		BaseGameUI->RemoveFromParent();
-		BaseGameUI = nullptr;
-	}
-
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -271,16 +194,31 @@ void ABasePlayerController::RefreshPawnPresentation()
 }
 
 // Called to bind functionality to input
+void ABasePlayerController::InitInputSystem()
+{
+	Super::InitInputSystem();
+	ApplyControlBindings();
+}
+
+void ABasePlayerController::ApplyControlBindings()
+{
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (PlayerInput && Settings)
+	{
+		FControlBinding::ApplyAll(*PlayerInput, *Settings);
+	}
+}
+
 void ABasePlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 
 	if (IsLocalController())
 	{
-		InputComponent->BindAction(ABasePlayerController::ACTION_MENU, IE_Pressed, this, &ABasePlayerController::OnMenuButtonPressed);
-		InputComponent->BindAction(ABasePlayerController::ACTION_MOUSE_WHEEL_UP, IE_Pressed, this, &ABasePlayerController::OnMouseWheelUp);
-		InputComponent->BindAction(ABasePlayerController::ACTION_MOUSE_WHEEL_DOWN, IE_Pressed, this, &ABasePlayerController::OnMouseWheelDown);
-		InputComponent->BindAction(ABasePlayerController::ACTION_TOGGLE_MAP, IE_Pressed, this, &ABasePlayerController::ToggleMapUI);
+		InputComponent->BindAction(StalkerInput::Menu, IE_Pressed, this, &ABasePlayerController::OnMenuButtonPressed);
+		InputComponent->BindAction(StalkerInput::MouseWheelUp, IE_Pressed, this, &ABasePlayerController::OnMouseWheelUp);
+		InputComponent->BindAction(StalkerInput::MouseWheelDown, IE_Pressed, this, &ABasePlayerController::OnMouseWheelDown);
+		InputComponent->BindAction(StalkerInput::ToggleMap, IE_Pressed, this, &ABasePlayerController::ToggleMapUI);
 		if (UDevToolsComponent* Tools = FindComponentByClass<UDevToolsComponent>())
 		{
 			Tools->BindInput(InputComponent);
@@ -288,11 +226,33 @@ void ABasePlayerController::SetupInputComponent()
 	}
 }
 
-void ABasePlayerController::OnGamemodeLevelLoaded()
+void ABasePlayerController::BindGameState(AGameStateBase* State)
 {
-	ABaseLevelDataActor::GamemodeLevelLoadedDelegate.Remove(OnGamemodeLevelLoadedDelegate);
+	if (ObservedGameState.IsValid())
+	{
+		ObservedGameState->OnMapDataChanged.RemoveAll(this);
+	}
+	ObservedGameState = Cast<ABaseGameState>(State);
+	if (ObservedGameState.IsValid())
+	{
+		ObservedGameState->OnMapDataChanged.AddUObject(this, &ABasePlayerController::RefreshGameUI);
+	}
+	RefreshGameUI();
+}
 
-	if (BaseGameUIClass.Get())
+void ABasePlayerController::RefreshGameUI()
+{
+	if (!ObservedGameState.IsValid() || !ObservedGameState->GetMapData())
+	{
+		if (IsValid(BaseGameUI))
+		{
+			BaseGameUI->RemoveFromParent();
+			BaseGameUI = nullptr;
+		}
+		return;
+	}
+
+	if (BaseGameUIClass && !IsValid(BaseGameUI))
 	{
 		BaseGameUI = CreateWidget<UGameUI>(this, BaseGameUIClass);
 		if (BaseGameUI)
@@ -305,17 +265,12 @@ void ABasePlayerController::OnGamemodeLevelLoaded()
 
 void ABasePlayerController::OnNetworkFailure(ENetworkFailure::Type FailureType, FString ErrorString)
 {
-	if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
-	{
-		Instance->DisconnectFromServer();
-	}
-
 	UGameplayStatics::OpenLevel(GetWorld(), "MainMenu");
 }
 
-void ABasePlayerController::OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser, ADeadBodyBackpack* DeadBodyBackpack)
+void ABasePlayerController::NotifyPlayerDeath(APlayerCharacter& Victim, AController* InstigatedBy)
 {
-	if (!PlayerCharacter || (InstigatedBy != this && Controller != this))
+	if (!HasAuthority() || (InstigatedBy != this && Victim.GetController() != this))
 	{
 		return;
 	}
@@ -326,7 +281,7 @@ void ABasePlayerController::OnPlayerCharacterDied(APlayerCharacter* PlayerCharac
 		KillerName = InstigatedBy->PlayerState->GetPlayerName();
 	}
 
-	Client_OnPlayerDied(PlayerCharacter->GetPlayerName(), KillerName, InstigatedBy == this, Controller == this);
+	Client_OnPlayerDied(Victim.GetPlayerName(), KillerName, InstigatedBy == this, Victim.GetController() == this);
 }
 
 void ABasePlayerController::Client_OnPlayerDied_Implementation(const FString &PlayerName, const FString &KillerName, bool KilledByMe, bool MeDied)
@@ -342,26 +297,23 @@ void ABasePlayerController::Client_OnPlayerDied_Implementation(const FString &Pl
 
 void ABasePlayerController::OnFloatSettingUpdated(FString Key, float Value)
 {
-	if (Key.Equals(MASTER_VOLUME_SETTING_KEY))
+	if (Key.Equals(StalkerSettings::MasterVolume.Key))
 	{
 		UGameplayStatics::SetSoundMixClassOverride(GetWorld(), MasterSoundMix, MasterSoundClass, Value, 1, 0, true);
-		UGameplayStatics::PushSoundMixModifier(GetWorld(), MasterSoundMix);
 	}
-	else if (Key.Equals(GAME_VOLUME_SETTING_KEY))
+	else if (Key.Equals(StalkerSettings::GameVolume.Key))
 	{
 		UGameplayStatics::SetSoundMixClassOverride(GetWorld(), MasterSoundMix, GameSoundClass, Value, 1, 0, true);
-		UGameplayStatics::PushSoundMixModifier(GetWorld(), MasterSoundMix);
 	}
-	else if (Key.Equals(MUSIC_VOLUME_SETTING_KEY))
+	else if (Key.Equals(StalkerSettings::MusicVolume.Key))
 	{
 		UGameplayStatics::SetSoundMixClassOverride(GetWorld(), MasterSoundMix, MusicSoundClass, Value, 1, 0, true);
-		UGameplayStatics::PushSoundMixModifier(GetWorld(), MasterSoundMix);
 	}
-	else if (Key.Equals(HORIZONTAL_SENSITIVITY_SETTING_KEY))
+	else if (Key.Equals(StalkerSettings::HorizontalSensitivity.Key))
 	{
 		SetHorizontalSensitivity(Value);
 	}
-	else if (Key.Equals(VERTICAL_SENSITIVITY_SETTING_KEY))
+	else if (Key.Equals(StalkerSettings::VerticalSensitivity.Key))
 	{
 		SetVerticalSensitivity(Value);
 	}
@@ -571,9 +523,9 @@ void ABasePlayerController::ExitToMainMenu()
 	{
 		return;
 	}
-	if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+	if (UStalkerSessionSubsystem* Sessions = UGameInstance::GetSubsystem<UStalkerSessionSubsystem>(GetGameInstance()))
 	{
-		Instance->DisconnectFromServer();
+		Sessions->DisconnectFromServer();
 	}
 
 	UGameplayStatics::OpenLevel(GetWorld(), "MainMenu");
@@ -585,9 +537,9 @@ void ABasePlayerController::QuitToDesktop()
 	{
 		return;
 	}
-	if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
+	if (UStalkerSessionSubsystem* Sessions = UGameInstance::GetSubsystem<UStalkerSessionSubsystem>(GetGameInstance()))
 	{
-		Instance->DisconnectFromServer();
+		Sessions->DisconnectFromServer();
 	}
 
 	UKismetSystemLibrary::QuitGame(GetWorld(), nullptr, EQuitPreference::Quit, false);

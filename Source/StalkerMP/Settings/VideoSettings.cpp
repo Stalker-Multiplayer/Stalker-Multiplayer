@@ -1,10 +1,13 @@
 #include "VideoSettings.h"
 
 #include "StalkerMP/StalkerMPGameInstance.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/GameUserSettings.h"
 
 int FVideoIntSetting::Read(UStalkerMPGameInstance& Settings) const
 {
-	return Settings.GetIntSettingValue(ESettingsType::Video, Key, DefaultValue);
+	return Normalize(Settings.GetIntSettingValue(ESettingsType::Video, Key, DefaultValue));
 }
 
 namespace StalkerVideo
@@ -13,7 +16,7 @@ namespace StalkerVideo
 
 	float ReadBrightness(UStalkerMPGameInstance& Settings)
 	{
-		return Settings.GetFloatSettingValue(ESettingsType::Video, BrightnessKey, 2.2f);
+		return FMath::Clamp(Settings.GetFloatSettingValue(ESettingsType::Video, BrightnessKey, 2.2f), 0.5f, 5.f);
 	}
 
 	FIntPoint ReadResolution(UStalkerMPGameInstance& Settings)
@@ -28,7 +31,26 @@ namespace StalkerVideo
 		FString Width;
 		FString Height;
 		Resolution.Split(TEXT("x"), &Width, &Height);
-		return FIntPoint(FCString::Atoi(*Width), FCString::Atoi(*Height));
+		const FIntPoint Size(FCString::Atoi(*Width), FCString::Atoi(*Height));
+		return Size.X > 0 && Size.Y > 0 ? Size : FIntPoint(1024, 768);
+	}
+
+	void ApplyDisplayMode(UWorld* World, int WindowMode, FIntPoint Resolution, bool bSave)
+	{
+		UGameUserSettings* Settings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
+		if (!Settings || !World || World->IsPlayInEditor() || Resolution.X <= 0 || Resolution.Y <= 0)
+		{
+			return;
+		}
+
+		Settings->SetFullscreenMode(EWindowMode::ConvertIntToWindowMode(FullscreenMode.Normalize(WindowMode)));
+		Settings->SetScreenResolution(Resolution);
+		Settings->ApplyResolutionSettings(true);
+		if (bSave)
+		{
+			Settings->ConfirmVideoMode();
+			Settings->SaveSettings();
+		}
 	}
 
 	int NormalizeFPSLimit(int Value)

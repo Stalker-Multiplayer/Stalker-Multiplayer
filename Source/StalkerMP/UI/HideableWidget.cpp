@@ -2,8 +2,8 @@
 
 
 #include "HideableWidget.h"
+#include "StalkerMP/Settings/PlayerSettings.h"
 
-#include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
 void UHideableWidget::NativeConstruct()
@@ -16,27 +16,25 @@ void UHideableWidget::NativeConstruct()
 		return;
 	}
 
-	OnIntSettingValueUpdatedDelegate.BindUFunction(this, "OnIntSettingUpdated");
-	UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.AddUnique(OnIntSettingValueUpdatedDelegate);
+	Settings->OnIntSettingValueUpdatedDelegate.AddUObject(this, &UHideableWidget::OnIntSettingUpdated);
 
 	OnIntSettingUpdated(
-		ABasePlayerController::HIDE_UI_SETTING_KEY, 
-		Settings->GetIntSettingValue(
-			ESettingsType::General,
-			ABasePlayerController::HIDE_UI_SETTING_KEY,
-			ABasePlayerController::DEFAULT_HIDE_UI));
+		StalkerSettings::HideUIKey,
+		StalkerSettings::IsUIHidden(*Settings));
 }
 
 void UHideableWidget::NativeDestruct()
 {
+	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Settings->OnIntSettingValueUpdatedDelegate.RemoveAll(this);
+	}
 	Super::NativeDestruct();
-
-	UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.Remove(OnIntSettingValueUpdatedDelegate);
 }
 
 void UHideableWidget::OnIntSettingUpdated(FString Key, int Value)
 {
-	if (Key.Equals(ABasePlayerController::HIDE_UI_SETTING_KEY))
+	if (Key.Equals(StalkerSettings::HideUIKey))
 	{
 		if (Value > 0)
 		{

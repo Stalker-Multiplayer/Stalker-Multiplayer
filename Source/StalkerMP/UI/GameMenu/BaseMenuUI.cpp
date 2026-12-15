@@ -27,27 +27,29 @@ void UBaseMenuUI::AddSettingsColumn(UHorizontalBox* Row, UWidget* Widget, float 
 	SlotInRow->SetPadding(Padding);
 }
 
-// Put broadcasts changes to the game even during initialization. Only user edits go to disk.
+// Populating a panel must leave both the live settings and the saved config alone.
 void UBaseMenuUI::ApplyIntSetting(ESettingsType Type, const FString& Key, int Value)
 {
+	if (bIsInitializing)
+	{
+		return;
+	}
 	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
 	{
 		Settings->PutIntSettingValue(Type, Key, Value);
-		if (!bIsInitializing)
-		{
-			Settings->SaveSettings(Type);
-		}
+		Settings->SaveSettings(Type);
 	}
 }
 
 void UBaseMenuUI::ApplyFloatSetting(ESettingsType Type, const FString& Key, float Value)
 {
+	if (bIsInitializing)
+	{
+		return;
+	}
 	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
 	{
 		Settings->PutFloatSettingValue(Type, Key, Value);
-		if (!bIsInitializing)
-		{
-			Settings->SaveSettings(Type);
-		}
+		Settings->SaveSettings(Type);
 	}
 }

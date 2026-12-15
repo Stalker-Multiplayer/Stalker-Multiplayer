@@ -1,14 +1,9 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #include "BaseLevelDataActor.h"
 
-#include "StalkerMP/StalkerMPGameInstance.h"
-
 #include "Components/SphereComponent.h"
+#include "Engine/Level.h"
+#include "Engine/LevelStreaming.h"
 
-FGamemodeLevelLoadedDelegate ABaseLevelDataActor::GamemodeLevelLoadedDelegate = FGamemodeLevelLoadedDelegate();
-
-// Sets default values
 ABaseLevelDataActor::ABaseLevelDataActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
@@ -18,16 +13,32 @@ ABaseLevelDataActor::ABaseLevelDataActor()
 	EmptySphere->SetCollisionProfileName(TEXT("NoCollision"));
 	EmptySphere->SetMobility(EComponentMobility::Static);
 	EmptySphere->SetSphereRadius(0);
-	EmptySphere->SetupAttachment(RootComponent);
+	SetRootComponent(EmptySphere);
 
 #if WITH_EDITORONLY_DATA
 	EmptySphere->bVisualizeComponent = true;
 #endif
 }
 
-void ABaseLevelDataActor::BeginPlay()
+ABaseLevelDataActor* ABaseLevelDataActor::FindInLayer(const ULevelStreaming* Layer)
 {
-	Super::BeginPlay();
+	const ULevel* Level = IsValid(Layer) && Layer->IsLevelVisible() ? Layer->GetLoadedLevel() : nullptr;
+	if (!IsValid(Level))
+	{
+		return nullptr;
+	}
 
-	GamemodeLevelLoadedDelegate.Broadcast();
+	ABaseLevelDataActor* Result = nullptr;
+	for (AActor* Actor : Level->Actors)
+	{
+		if (ABaseLevelDataActor* Data = Cast<ABaseLevelDataActor>(Actor); IsValid(Data))
+		{
+			if (Result)
+			{
+				return nullptr;
+			}
+			Result = Data;
+		}
+	}
+	return Result;
 }

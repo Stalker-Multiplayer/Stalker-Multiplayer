@@ -23,8 +23,6 @@ class STALKERMP_API UMinimapWidget : public UHideableWidget
 	GENERATED_BODY()
 
 
-
-
 // ------------------------------------------------------------------------- Function Override --------------------------------------------------------------------------
 
 protected:
@@ -39,14 +37,9 @@ public:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 
-
-
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
-
-	FScriptDelegate OnFloatSettingValueUpdatedDelegate;
-	FScriptDelegate OnIntSettingValueUpdatedDelegate;
 
 
 protected:

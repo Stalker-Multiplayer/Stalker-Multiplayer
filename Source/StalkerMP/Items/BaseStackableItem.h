@@ -46,9 +46,6 @@ protected:
 
 public:
 
-	UFUNCTION(NetMulticast, Reliable)
-		void Multicast_ForceUpdateStackSize(int TheStackSize);
-
 	UFUNCTION(BlueprintCallable)
 		int AddToStack(int AddAmount);
 

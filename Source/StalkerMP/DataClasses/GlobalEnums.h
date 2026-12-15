@@ -87,23 +87,6 @@ enum class ESettingsType : uint8
 	Server				UMETA(DisplayName = "Server")
 };
 
-UENUM()
-enum class EOnSessionJoinResult : uint8
-{
-	// The join worked as expected
-	Success,
-	// There are no open slots to join
-	SessionIsFull,
-	// The session couldn't be found on the service
-	SessionDoesNotExist,
-	// There was an error getting the session server's address
-	CouldNotRetrieveAddress,
-	// The user attempting to join is already a member of the session
-	AlreadyInSession,
-	// An error not covered above occurred
-	UnknownError
-};
-
 UENUM(BlueprintType)
 enum class EPlayerAction : uint8
 {

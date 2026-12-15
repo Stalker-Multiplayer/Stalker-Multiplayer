@@ -1,6 +1,8 @@
 # Stalker Multiplayer
 
-При выборе решений отдавай предпочтение стандартным инструментам, рекомендациям Epic Games и устоявшимся практикам индустрии. Учитывай версию Unreal Engine и задачи проекта.
+Сначала используй стандартные инструменты, рекомендации Epic Games и устоявшиеся практики индустрии. Отклоняйся от них только при подтверждённом ограничении. Зафиксируй версию UE, воспроизводимый сценарий, ожидание, результат и журнал или замер, по которому можно повторить проверку.
+
+Текущее устройство описано в [ARCHITECTURE.md](ARCHITECTURE.md), направление игры — в [DESIGN.md](DESIGN.md). [PHASE2.md](PHASE2.md) содержит отдельное задание на будущий прототип. После изменений нескольких систем пройди [проверку сборки, Blueprint, Automation и Gauntlet](README.md#проверка-изменений-архитектуры).
 
 ## Где что менять
 
@@ -70,7 +72,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 
 - Цели UnrealBuildTool в `Source/*.Target.cs` — `StalkerMP` (игра), `StalkerMPEditor` (редактор), `StalkerMPServer` (выделенный сервер). Зависимости модуля перечислены в `Source/StalkerMP/StalkerMP.Build.cs`. Для сборки редактора на Windows выбери `Development Editor | Win64` в Rider или используй [команду UBT](README.md#rider). В Rider открывай `StalkerMP.uproject` напрямую.
 - Для упаковки клиента Win64 Development используй `Tools/PackageGame.ps1`. Профиль `Config/Custom/WindowsGame/DefaultDeviceProfiles.ini` исключает NavCollision только при этом cook. Серверу оставь штатный профиль. В UE 5.9 cook сервера и игры запрашивает одно и то же имя ini-платформы Windows.
-- В `StalkerMP.uproject` включены OnlineSubsystemSteam, SocketSubsystemSteamIP, EnhancedInput, PythonScriptPlugin и EditorScriptingUtilities. В `Config/DefaultEngine.ini` выбран Steam с `SteamDevAppId=480`. Там же заданы GameInstance, стартовые карты клиента и сервера. Классы ввода заданы в `Config/DefaultInput.ini`. Действующие привязки используют ActionMappings и AxisMappings.
+- В `StalkerMP.uproject` включены OnlineSubsystemSteam, SocketSubsystemSteamIP, EnhancedInput, PythonScriptPlugin и EditorScriptingUtilities. В `Config/DefaultEngine.ini` выбран Steam с `SteamDevAppId=480`. Там же заданы GameInstance, стартовые карты клиента и сервера. Сессиями управляет `Online/StalkerSessionSubsystem`. В `Config/DefaultInput.ini` заданы классы ввода и исходные ActionMappings и AxisMappings. `Input/ControlBinding` применяет пользовательские клавиши к UPlayerInput конкретного игрока. Остальные настройки см. в `Settings/`.
 - Проверяй игровые механики на выделенном сервере минимум с одним клиентом. `Tools/Launch/StartLocal.ps1` открывает Develop, `Tools/Launch/StartLocal.ps1 Zaton 2` — Затон с двумя клиентами. Обе карты запускают Zone. **P** открывает Dev Tools. Для обычной игры без меню добавь `-NoDevTools`. Новые инструменты должны вызывать штатные системы мира с проверкой разрешений на сервере.
 - `Tools/Launch/StartLocal.ps1` ждёт загрузки игрового подуровня и определяет порт после смены карты. Закрой все клиентские окна запуска для остановки его сервера. Для проверки репликации с двумя клиентами без изменения локальных конфигов см. [Gauntlet](README.md#автоматическая-сетевая-проверка).
 - Standalone оставлен для просмотра карты и графики через `Preview Develop` и `Preview Zaton` в Rider. Поддержку геймплея в Standalone не предусматриваем.

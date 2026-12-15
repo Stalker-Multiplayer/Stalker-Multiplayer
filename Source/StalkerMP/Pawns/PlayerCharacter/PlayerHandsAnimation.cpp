@@ -51,7 +51,10 @@ void UPlayerHandsAnimation::UpdateSpeed()
 
 void UPlayerHandsAnimation::UpdateWeaponHoldState()
 {
-	WeaponHoldState = PlayerCharacter->GetWeaponHoldState();
+	if (IsValid(PlayerCharacter))
+	{
+		WeaponHoldState = PlayerCharacter->GetWeaponHoldState();
+	}
 }
 
 void UPlayerHandsAnimation::PlayAttackAnimation(bool PrimaryAnimation)
@@ -75,18 +78,14 @@ void UPlayerHandsAnimation::StopAttackAnimation()
 	}
 }
 
+// Saved animation Blueprints still send these cosmetic notifies. A notify may be
+// skipped, replayed or arrive after a swap, so it cannot change gameplay state.
 void UPlayerHandsAnimation::OnWeaponDrawFinished()
 {
-	if (PlayerCharacter && PlayerCharacter->GetWeaponItem() && !PlayerCharacter->GetIsDead())
-	{
-		PlayerCharacter->OnWeaponDrawFinished();
-	}
+	UpdateWeaponHoldState();
 }
 
 void UPlayerHandsAnimation::OnWeaponHolster()
 {
-	if (PlayerCharacter && PlayerCharacter->GetWeaponItem() && !PlayerCharacter->GetIsDead())
-	{
-		PlayerCharacter->OnWeaponHolsterFinished();
-	}
+	UpdateWeaponHoldState();
 }

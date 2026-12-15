@@ -24,6 +24,7 @@ class STALKERMP_API UInventoryBackpackWidget : public UUserWidget
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
+	FIntPoint GridSize = FIntPoint::ZeroValue;
 
 	UPROPERTY(Transient)
 		TArray<UUserWidget*> CellWidgets;
@@ -65,6 +66,6 @@ public:
 	UFUNCTION()
 		void AddItemWidget(UItemWidget* ItemWidget, FIntPoint Position);
 
-	void ClearItemWidgets();
+
 
 };

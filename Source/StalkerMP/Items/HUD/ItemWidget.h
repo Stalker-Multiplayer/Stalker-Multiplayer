@@ -8,7 +8,7 @@
 
 class ABaseStackableItem;
 class UItemDragWidget;
-class AItemActor;
+class ABaseItem;
 
 UCLASS()
 class STALKERMP_API UItemWidget : public UUserWidget
@@ -34,6 +34,7 @@ class STALKERMP_API UItemWidget : public UUserWidget
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
+	void Interact();
 
 	UPROPERTY()
 		ABaseItem* Item;

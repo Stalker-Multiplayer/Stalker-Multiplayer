@@ -1,8 +1,8 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "SoundSettingsUI.h"
+#include "StalkerMP/Settings/PlayerSettings.h"
 
-#include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
 #include "Templates/UnrealTemplate.h"
@@ -18,50 +18,31 @@ void USoundSettingsUI::NativeConstruct()
 		return;
 	}
 
-	SetMasterVolume(Settings->GetFloatSettingValue(
-		ESettingsType::Sound,
-		ABasePlayerController::MASTER_VOLUME_SETTING_KEY,
-		ABasePlayerController::DEFAULT_MASTER_VOLUME));
-	SetGameVolume(Settings->GetFloatSettingValue(
-		ESettingsType::Sound,
-		ABasePlayerController::GAME_VOLUME_SETTING_KEY,
-		ABasePlayerController::DEFAULT_GAME_VOLUME));
-	SetMusicVolume(Settings->GetFloatSettingValue(
-		ESettingsType::Sound,
-		ABasePlayerController::MUSIC_VOLUME_SETTING_KEY,
-		ABasePlayerController::DEFAULT_MUSIC_VOLUME));
+	SetMasterVolume(StalkerSettings::MasterVolume.Read(*Settings));
+	SetGameVolume(StalkerSettings::GameVolume.Read(*Settings));
+	SetMusicVolume(StalkerSettings::MusicVolume.Read(*Settings));
 }
 
 void USoundSettingsUI::SetMasterVolume(float Volume)
 {
-	Volume = NormalizeVolume(Volume);
+	Volume = StalkerSettings::MasterVolume.Normalize(Volume);
 	OnMasterVolumeUpdated(Volume);
 
-	ApplyFloatSetting(ESettingsType::Sound, ABasePlayerController::MASTER_VOLUME_SETTING_KEY, Volume);
+	ApplyFloatSetting(StalkerSettings::MasterVolume.Group, StalkerSettings::MasterVolume.Key, Volume);
 }
 
 void USoundSettingsUI::SetGameVolume(float Volume)
 {
-	Volume = NormalizeVolume(Volume);
+	Volume = StalkerSettings::GameVolume.Normalize(Volume);
 	OnGameVolumeUpdated(Volume);
 
-	ApplyFloatSetting(ESettingsType::Sound, ABasePlayerController::GAME_VOLUME_SETTING_KEY, Volume);
+	ApplyFloatSetting(StalkerSettings::GameVolume.Group, StalkerSettings::GameVolume.Key, Volume);
 }
 
 void USoundSettingsUI::SetMusicVolume(float Volume)
 {
-	Volume = NormalizeVolume(Volume);
+	Volume = StalkerSettings::MusicVolume.Normalize(Volume);
 	OnMusicVolumeUpdated(Volume);
 
-	ApplyFloatSetting(ESettingsType::Sound, ABasePlayerController::MUSIC_VOLUME_SETTING_KEY, Volume);
-}
-
-float USoundSettingsUI::NormalizeVolume(float Volume)
-{
-	if (Volume < 0)
-	{
-		Volume = 0;
-	}
-
-	return Volume;
+	ApplyFloatSetting(StalkerSettings::MusicVolume.Group, StalkerSettings::MusicVolume.Key, Volume);
 }

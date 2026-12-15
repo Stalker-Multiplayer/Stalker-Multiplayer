@@ -1,8 +1,11 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "MinimapWidget.h"
+#include "StalkerMP/Settings/PlayerSettings.h"
 
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
+#include "StalkerMP/GameModes/BaseGameState.h"
+#include "Engine/World.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
@@ -23,49 +26,34 @@ void UMinimapWidget::NativeConstruct()
 		return;
 	}
 
-	TArray<AActor*> FoundActors;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ABaseLevelDataActor::StaticClass(), FoundActors);
-
-	if (FoundActors.Num() > 0 && IsValid(FoundActors[0]))
+	const ABaseGameState* State = GetWorld()->GetGameState<ABaseGameState>();
+	if (const ABaseLevelDataActor* LevelDataActor = State ? State->GetMapData() : nullptr)
 	{
-		ABaseLevelDataActor* LevelDataActor = CastChecked<ABaseLevelDataActor>(FoundActors[0]);
-
 		SetMaterial(LevelDataActor->MapMaterial);
 
 		CmPerPixel = LevelDataActor->MapCmPerPixel;
 		TextureSize = LevelDataActor->MapTextureSize;
 		TextureOffset = LevelDataActor->MapTextureOffset;
 
-		Size = Settings->GetIntSettingValue(
-			ESettingsType::General,
-			ABasePlayerController::MINIMAP_SIZE_SETTING_KEY,
-			ABasePlayerController::DEFAULT_MINIMAP_SIZE);
+		Size = StalkerSettings::ReadMinimapSize(*Settings);
 		SetSize(Size);
 
-		Zoom = Settings->GetFloatSettingValue(
-			ESettingsType::General,
-			ABasePlayerController::MINIMAP_ZOOM_SETTING_KEY,
-			ABasePlayerController::DEFAULT_MINIMAP_ZOOM);
+		Zoom = StalkerSettings::MinimapZoom.Read(*Settings);
 		SetZoom(Zoom);
 
-		SetIconsScale(Settings->GetFloatSettingValue(
-			ESettingsType::General,
-			ABasePlayerController::MINIMAP_ICONS_SCALE_SETTING_KEY,
-			ABasePlayerController::DEFAULT_MINIMAP_ICONS_SIZE));
+		SetIconsScale(StalkerSettings::MinimapIconsScale.Read(*Settings));
 	}
 
-	OnFloatSettingValueUpdatedDelegate.BindUFunction(this, "OnFloatSettingUpdated");
-	UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.AddUnique(OnFloatSettingValueUpdatedDelegate);
-	OnIntSettingValueUpdatedDelegate.BindUFunction(this, "OnIntSettingUpdated");
-	UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.AddUnique(OnIntSettingValueUpdatedDelegate);
+	Settings->OnFloatSettingValueUpdatedDelegate.AddUObject(this, &UMinimapWidget::OnFloatSettingUpdated);
 }
 
 void UMinimapWidget::NativeDestruct()
 {
+	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Settings->OnFloatSettingValueUpdatedDelegate.RemoveAll(this);
+	}
 	Super::NativeDestruct();
-
-	UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.Remove(OnFloatSettingValueUpdatedDelegate);
-	UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.Remove(OnIntSettingValueUpdatedDelegate);
 }
 
 void UMinimapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -123,12 +111,12 @@ void UMinimapWidget::SetIconsScale(float TheScale)
 
 void UMinimapWidget::OnFloatSettingUpdated(FString Key, float Value)
 {
-	if (Key.Equals(ABasePlayerController::MINIMAP_ZOOM_SETTING_KEY))
+	if (Key.Equals(StalkerSettings::MinimapZoom.Key))
 	{
 		Zoom = Value;
 		SetZoom(Zoom);
 	}
-	else if (Key.Equals(ABasePlayerController::MINIMAP_ICONS_SCALE_SETTING_KEY))
+	else if (Key.Equals(StalkerSettings::MinimapIconsScale.Key))
 	{
 		SetIconsScale(Value);
 	}
@@ -138,7 +126,7 @@ void UMinimapWidget::OnIntSettingUpdated(FString Key, int Value)
 {
 	Super::OnIntSettingUpdated(Key, Value);
 
-	if (Key.Equals(ABasePlayerController::MINIMAP_SIZE_SETTING_KEY))
+	if (Key.Equals(StalkerSettings::MinimapSizeKey))
 	{
 		Size = Value;
 		SetSize(Size);

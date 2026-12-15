@@ -15,8 +15,6 @@ class STALKERMP_API UHideableWidget : public UUserWidget
 	GENERATED_BODY()
 
 
-
-
 // ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
 
 public:
@@ -26,19 +24,16 @@ public:
 	virtual void SetVisibility(ESlateVisibility InVisibility) override;
 
 
-
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
 
-	FScriptDelegate OnIntSettingValueUpdatedDelegate;
 
 	UPROPERTY()
 		bool IsHidden = false;
 
 	UPROPERTY()
 		ESlateVisibility ActualVisibility = ESlateVisibility::Visible;
-
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------

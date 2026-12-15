@@ -1,146 +1,50 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "InventoryContents.h"
 #include "DeadBodyBackpack.generated.h"
 
-class ABaseItem;
-class UStaticMeshComponent;
 class UBoxComponent;
-class UInventoryUI;
-
-USTRUCT()
-struct FDeadBodyBackpackItemWrapper
-{
-	GENERATED_BODY()
-
-public:
-
-	UPROPERTY()
-		ABaseItem* Item = NULL;
-
-	UPROPERTY()
-		FIntPoint InventoryPosition = FIntPoint(-1, -1);
-
-	bool operator==(const FDeadBodyBackpackItemWrapper OtherItem) const
-	{
-		return Item == OtherItem.Item;
-	}
-
-	bool operator!=(const FDeadBodyBackpackItemWrapper OtherItem) const
-	{
-		return Item != OtherItem.Item;
-	}
-
-};
-
+class UInventoryComponent;
+class UStaticMeshComponent;
 
 UCLASS()
 class STALKERMP_API ADeadBodyBackpack : public AActor
 {
 	GENERATED_BODY()
-	
-
-
-
-// ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
 
 public:
-	// Sets default values for this actor's properties
 	ADeadBodyBackpack();
-
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+	const FInventoryContents& GetContents() const { return Contents; }
+	FIntPoint GetBackpackSize() const { return BackpackSize; }
 
-
-// ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
-
-private:
-
-	UPROPERTY()
-		UInventoryUI* InventoryUI;
-
-	UPROPERTY(Replicated)
-		TArray<ABaseItem*> AllItems;
-
-	UPROPERTY(Replicated)
-		TArray<FDeadBodyBackpackItemWrapper> ItemsInBackpack;
-
-	UPROPERTY(Replicated)
-		FIntPoint BackpackSize = FIntPoint(1, 1);
-
-	UPROPERTY(Replicated)
-		ABaseItem* ArmorItem;
-
-	UPROPERTY(Replicated)
-		ABaseItem* WeaponSlot1Item;
-
-	UPROPERTY(Replicated)
-		ABaseItem* WeaponSlot2Item;
-
+	DECLARE_MULTICAST_DELEGATE(FOnContentsChanged);
+	FOnContentsChanged OnContentsChanged;
 
 protected:
-
-	// Components
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
+	TObjectPtr<UStaticMeshComponent> StaticMeshComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UStaticMeshComponent* StaticMeshComponent;
+	TObjectPtr<UBoxComponent> ActionCollision;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UBoxComponent* ActionCollision;
+private:
+	friend class UInventoryComponent;
 
+	UPROPERTY(ReplicatedUsing = OnRep_Contents)
+	FInventoryContents Contents;
 
-
-
-
-
-
-// ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
-
-public:
+	UPROPERTY(ReplicatedUsing = OnRep_Contents)
+	FIntPoint BackpackSize = FIntPoint::ZeroValue;
 
 	UFUNCTION()
-		void SetInventoryUI(UInventoryUI* TheInventoryUI);
+	void OnRep_Contents();
 
 	UFUNCTION()
-		void GetAllItems(TArray<ABaseItem*> &ArrayToFill);
+	void OnItemDestroyed(AActor* Actor);
 
-	UFUNCTION(NetMulticast, Reliable)
-		void Multicast_RemoveItem(ABaseItem* Item);
-
-	UFUNCTION()
-		void AddItem(ABaseItem* Item);
-
-	UFUNCTION()
-		void SetBackpackSize(FIntPoint TheBackpackSize);
-
-	UFUNCTION()
-		void AddItemToBackpack(ABaseItem* Item, FIntPoint ItemPosition);
-
-	UFUNCTION()
-		FIntPoint GetBackpackSize();
-
-	UFUNCTION()
-		void GetItemsInBackpack(TArray<FDeadBodyBackpackItemWrapper> &ArrayToFill);
-
-	UFUNCTION()
-		void SetArmorItem(ABaseItem* TheArmorItem);
-
-	UFUNCTION()
-		ABaseItem* GetArmorItem();
-
-	UFUNCTION()
-		void SetWeaponSlot1Item(ABaseItem* TheWeaponSlot1Item);
-
-	UFUNCTION()
-		ABaseItem* GetWeaponSlot1Item();
-
-	UFUNCTION()
-		void SetWeaponSlot2Item(ABaseItem* TheWeaponSlot2Item);
-
-	UFUNCTION()
-		ABaseItem* GetWeaponSlot2Item();
-
+	void NotifyChanged();
 };

@@ -15,17 +15,12 @@ void ABaseStackableItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME_CONDITION(ABaseStackableItem, StackSize, COND_InitialOrOwner);
-}
-
-void ABaseStackableItem::Multicast_ForceUpdateStackSize_Implementation(int TheStackSize)
-{
-	StackSize = TheStackSize;
+	DOREPLIFETIME(ABaseStackableItem, StackSize);
 }
 
 int ABaseStackableItem::AddToStack(int AddAmount)
 {
-	if (AddAmount <= 0 || StackSize >= MaxStackSize)
+	if (!HasAuthority() || AddAmount <= 0 || StackSize >= MaxStackSize)
 	{
 		return 0;
 	}
@@ -38,7 +33,7 @@ int ABaseStackableItem::AddToStack(int AddAmount)
 
 int ABaseStackableItem::RemoveFromStack(int RemoveAmount)
 {
-	if (RemoveAmount <= 0 || StackSize <= 0)
+	if (!HasAuthority() || RemoveAmount <= 0 || StackSize <= 0)
 	{
 		return 0;
 	}

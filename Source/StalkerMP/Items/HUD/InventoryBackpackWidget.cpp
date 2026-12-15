@@ -2,7 +2,7 @@
 
 #include "InventoryBackpackWidget.h"
 
-#include "StalkerMP/Items/BaseStackableItem.h"
+#include "StalkerMP/Items/BaseItem.h"
 #include "StalkerMP/Items/HUD/InventoryUI.h"
 #include "StalkerMP/Items/HUD/ItemWidget.h"
 #include "StalkerMP/Items/HUD/ItemDragWidget.h"
@@ -20,45 +20,27 @@
 
 bool UInventoryBackpackWidget::NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
 {
-	if (InventoryComponent && InOperation)
+	UItemWidget* Widget = InOperation ? Cast<UItemWidget>(InOperation->Payload) : nullptr;
+	UItemDragWidget* Drag = InOperation ? Cast<UItemDragWidget>(InOperation->DefaultDragVisual) : nullptr;
+	if (!InventoryComponent || !Drag || !Widget || !IsValid(Widget->GetItem()))
 	{
-		if (UItemWidget* ItemWidget = Cast<UItemWidget>(InOperation->Payload)) {
-			if (UItemDragWidget* DragWidget = Cast<UItemDragWidget>(InOperation->DefaultDragVisual)) {
-
-				FVector2D Position = InGeometry.AbsoluteToLocal(InDragDropEvent.GetScreenSpacePosition()) - DragWidget->DragOffset;
-
-				int X = round(Position.X / UInventoryUI::CELL_SIZE_PIXELS);
-				int Y = round(Position.Y / UInventoryUI::CELL_SIZE_PIXELS);
-
-				if (ABaseStackableItem* TheStackableItem = Cast<ABaseStackableItem>(ItemWidget->GetItem()))
-				{
-					if (InventoryComponent->Backpack_CanAddToStackAt(TheStackableItem, X, Y))
-					{
-						InventoryComponent->Backpack_Server_AddToStackAt(TheStackableItem, X, Y);
-						return true;
-					}
-				}
-
-				if (InventoryComponent->Backpack_CanPutItemTo(ItemWidget->GetItem(), X, Y))
-				{
-					InventoryComponent->Backpack_Server_PutItemTo(ItemWidget->GetItem(), X, Y);
-				}
-
-				return true;
-			}
-		}
+		return false;
 	}
 
-	return false;
+	const FVector2D Offset = InGeometry.AbsoluteToLocal(InDragDropEvent.GetScreenSpacePosition()) - Drag->DragOffset;
+	const FIntPoint Cell(FMath::RoundToInt(Offset.X / UInventoryUI::CELL_SIZE_PIXELS),
+		FMath::RoundToInt(Offset.Y / UInventoryUI::CELL_SIZE_PIXELS));
+	InventoryComponent->Server_MoveItem(Widget->GetItem(), ESlotType::ST_None, Cell);
+	return true;
 }
-
-
-
-
-// ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
 void UInventoryBackpackWidget::SetBackpackSize(FIntPoint InventorySize)
 {
+	if (GridSize == InventorySize && !CellWidgets.IsEmpty())
+	{
+		return;
+	}
+	GridSize = InventorySize;
 	for (UUserWidget* Cell : CellWidgets)
 	{
 		if (IsValid(Cell))
@@ -78,7 +60,7 @@ void UInventoryBackpackWidget::SetBackpackSize(FIntPoint InventorySize)
 	{
 		for (int j = 0; j < InventorySize.Y; ++j)
 		{
-			UUserWidget* CellWidget = CreateWidget<UUserWidget>(GetGameInstance(), CellWidgetClass.Get());
+			UUserWidget* CellWidget = CreateWidget<UUserWidget>(this, CellWidgetClass.Get());
 			if (!CellWidget)
 			{
 				continue;
@@ -100,26 +82,19 @@ void UInventoryBackpackWidget::AddItemWidget(UItemWidget* ItemWidget, FIntPoint 
 		return;
 	}
 
-	ItemWidget->RemoveFromParent();
-	GetCanvasPanel()->AddChildToCanvas(ItemWidget);
-	ItemWidget->FixIconSize();
-	UCanvasPanelSlot* CanvasPanelSlot = UWidgetLayoutLibrary::SlotAsCanvasSlot(ItemWidget);
-	CanvasPanelSlot->SetPosition(FVector2D(UInventoryUI::CELL_SIZE_PIXELS * Position.X, UInventoryUI::CELL_SIZE_PIXELS * Position.Y));
-}
-
-void UInventoryBackpackWidget::ClearItemWidgets()
-{
 	UCanvasPanel* Canvas = GetCanvasPanel();
 	if (!Canvas)
 	{
 		return;
 	}
-
-	for (int32 Index = Canvas->GetChildrenCount() - 1; Index >= 0; --Index)
+	if (ItemWidget->GetParent() != Canvas)
 	{
-		if (UItemWidget* ChildItem = Cast<UItemWidget>(Canvas->GetChildAt(Index)))
-		{
-			ChildItem->RemoveFromParent();
-		}
+		ItemWidget->RemoveFromParent();
+		Canvas->AddChildToCanvas(ItemWidget);
+		ItemWidget->FixIconSize();
+	}
+	if (UCanvasPanelSlot* SlotInGrid = UWidgetLayoutLibrary::SlotAsCanvasSlot(ItemWidget))
+	{
+		SlotInGrid->SetPosition(FVector2D(UInventoryUI::CELL_SIZE_PIXELS * Position.X, UInventoryUI::CELL_SIZE_PIXELS * Position.Y));
 	}
 }

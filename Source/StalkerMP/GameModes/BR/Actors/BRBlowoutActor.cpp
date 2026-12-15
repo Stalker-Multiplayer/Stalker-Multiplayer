@@ -4,7 +4,8 @@
 #include "BRBlowoutActor.h"
 
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
-#include "StalkerMP/GameModes/BR/Actors/BRLevelDataActor.h"
+#include "StalkerMP/DataClasses/BaseLevelDataActor.h"
+#include "StalkerMP/GameModes/BaseGameState.h"
 #include "StalkerMP/GameModes/BR/Actors/BRSafeZoneActor.h"
 #include "StalkerMP/DamageTypes/ZoneDamageType.h"
 #include "StalkerMP/Levels/WeatherActor.h"
@@ -65,33 +66,17 @@ void ABRBlowoutActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	for (TActorIterator<AWeatherActor> ActorItr(GetWorld()); ActorItr; ++ActorItr)
-	{
-		WeatherActor = *ActorItr;
-		break;
-	}
-
-	TArray<AActor*> FoundActors;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ABRLevelDataActor::StaticClass(), FoundActors);
-
-	if (FoundActors.Num() > 0)
-	{
-		ABRLevelDataActor* LevelDataActor = (ABRLevelDataActor*)FoundActors[0];
-
-		CmPerPixel = LevelDataActor->MapCmPerPixel;
-		TextureSize = LevelDataActor->MapTextureSize;
-		TextureOffset = LevelDataActor->MapTextureOffset;
-	}
-
 	if (HasAuthority())
 	{
+		UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
 		const float Denominator = 1.0f - BlowoutPrepareScale * 2.0f;
 		BlowoutPrepareScale = Denominator > 0.0f && !FMath::IsNearlyEqual(Denominator, 0.0f)
 			? BlowoutPrepareScale / Denominator : 0.0f;
 
 		FString LevelName = UGameplayStatics::GetCurrentLevelName(this);
 		LevelName.RemoveFromStart("Level_");
-		MaxBlowoutStage = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server, BLOWOUT_STAGE_AMOUNT_SETTING_KEY.Replace(TEXT("{Map}"), *LevelName), -1);
+		MaxBlowoutStage = Settings ? Settings->GetIntSettingValue(ESettingsType::Server,
+			BLOWOUT_STAGE_AMOUNT_SETTING_KEY.Replace(TEXT("{Map}"), *LevelName), -1) : -1;
 		if (MaxBlowoutStage > 0)
 		{
 			WAIT_WARNING_DURATION_DAMAGE.Empty();
@@ -100,24 +85,24 @@ void ABRBlowoutActor::BeginPlay()
 			for (int i = 1; i <= MaxBlowoutStage; i++)
 			{
 				FVector4 ZoneStage;
-				ZoneStage.X = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server,
+				ZoneStage.X = Settings->GetIntSettingValue(ESettingsType::Server,
 					BLOWOUT_STAGE_WAIT_TIME_SETTING_KEY.Replace(TEXT("{Map}"), *LevelName).Replace(TEXT("{StageNum}"), *FString::FromInt(i)), 200);
-				ZoneStage.Y = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server,
+				ZoneStage.Y = Settings->GetIntSettingValue(ESettingsType::Server,
 					BLOWOUT_STAGE_WARNING_TIME_SETTING_KEY.Replace(TEXT("{Map}"), *LevelName).Replace(TEXT("{StageNum}"), *FString::FromInt(i)), 120);
-				ZoneStage.Z = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server,
+				ZoneStage.Z = Settings->GetIntSettingValue(ESettingsType::Server,
 					BLOWOUT_STAGE_DURATION_SETTING_KEY.Replace(TEXT("{Map}"), *LevelName).Replace(TEXT("{StageNum}"), *FString::FromInt(i)), 50);
-				ZoneStage.W = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server,
+				ZoneStage.W = Settings->GetIntSettingValue(ESettingsType::Server,
 					BLOWOUT_STAGE_DAMAGE_SETTING_KEY.Replace(TEXT("{Map}"), *LevelName).Replace(TEXT("{StageNum}"), *FString::FromInt(i)), 1);
 
 				WAIT_WARNING_DURATION_DAMAGE.Add(ZoneStage);
 				SecondsTillTheEnd += ZoneStage.X + ZoneStage.Y + ZoneStage.Z;
 
 				FVector SafeZoneStage;
-				SafeZoneStage.X = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server,
+				SafeZoneStage.X = Settings->GetIntSettingValue(ESettingsType::Server,
 					BLOWOUT_STAGE_SAFECOUNT_SETTING_KEY.Replace(TEXT("{Map}"), *LevelName).Replace(TEXT("{StageNum}"), *FString::FromInt(i)), 2);
-				SafeZoneStage.Y = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server,
+				SafeZoneStage.Y = Settings->GetIntSettingValue(ESettingsType::Server,
 					BLOWOUT_STAGE_SAFESIZESTART_SETTING_KEY.Replace(TEXT("{Map}"), *LevelName).Replace(TEXT("{StageNum}"), *FString::FromInt(i)), 150);
-				SafeZoneStage.Z = GetGameInstance<UStalkerMPGameInstance>()->GetIntSettingValue(ESettingsType::Server,
+				SafeZoneStage.Z = Settings->GetIntSettingValue(ESettingsType::Server,
 					BLOWOUT_STAGE_SAFESIZEEND_SETTING_KEY.Replace(TEXT("{Map}"), *LevelName).Replace(TEXT("{StageNum}"), *FString::FromInt(i)), 50);
 
 				SAFECOUNT_SIZESTART_SIZEEND.Add(SafeZoneStage);
@@ -135,6 +120,12 @@ void ABRBlowoutActor::BeginPlay()
 	}
 }
 
+void ABRBlowoutActor::EndPlay(const EEndPlayReason::Type Reason)
+{
+	Stop();
+	Super::EndPlay(Reason);
+}
+
 void ABRBlowoutActor::SetEnabled(bool Enabled)
 {
 	if (!HasAuthority())
@@ -142,6 +133,10 @@ void ABRBlowoutActor::SetEnabled(bool Enabled)
 		return;
 	}
 
+	if (!Enabled)
+	{
+		Stop();
+	}
 	IsEnabled = Enabled;
 	if (GetNetMode() != NM_DedicatedServer)
 	{
@@ -159,16 +154,16 @@ void ABRBlowoutActor::OnRep_IsEnabled()
 void ABRBlowoutActor::Reset()
 {
 	Stop();
-	CurrentBlowoutStage = -1;
 }
 
 void ABRBlowoutActor::Start(FTimecode MatchStartTime, FTimecode WeatherTimePass)
 {
-	if (!HasAuthority())
+	if (!HasAuthority() || IsEnabled == 0)
 	{
 		return;
 	}
-
+	Stop();
+	WeatherActor = Cast<AWeatherActor>(UGameplayStatics::GetActorOfClass(this, AWeatherActor::StaticClass()));
 	if (!IsValid(WeatherActor) || SecondsTillTheEnd <= 0)
 	{
 		StartNextBlowoutStage();
@@ -228,21 +223,25 @@ void ABRBlowoutActor::Stop()
 {
 	if (GetWorld())
 	{
-		GetWorld()->GetTimerManager().ClearAllTimersForObject(this);
+		GetWorldTimerManager().ClearTimer(BlowoutTimerHandle);
+		GetWorldTimerManager().ClearTimer(DamageTimerHandle);
 	}
+	OutsideSafetyLevel = 1.f;
+	CurrentBlowoutDamage = 0.f;
+	CurrentBlowoutStage = -1;
 }
 
 void ABRBlowoutActor::StartNextBlowoutStage()
 {
-	CurrentBlowoutStage++;
-
-	if (CurrentBlowoutStage >= MaxBlowoutStage)
+	// End the old stage before testing for the next one, including the final stage.
+	GetWorldTimerManager().ClearTimer(DamageTimerHandle);
+	OutsideSafetyLevel = 1.f;
+	CurrentBlowoutDamage = 0.f;
+	if (IsEnabled == 0 || ++CurrentBlowoutStage >= MaxBlowoutStage)
 	{
+		Stop();
 		return;
 	}
-
-	OutsideSafetyLevel = 1;
-	GetWorld()->GetTimerManager().ClearTimer(DamageTimerHandle);
 
 	const float NextBlowoutDelay = WAIT_WARNING_DURATION_DAMAGE[CurrentBlowoutStage].X;
 	GetWorld()->GetTimerManager().SetTimer(BlowoutTimerHandle, this, &ABRBlowoutActor::WarnAboutBlowout, FMath::Max(NextBlowoutDelay, 0.01f), false);
@@ -334,20 +333,21 @@ void ABRBlowoutActor::LinetraceZ(FVector &SpawnLocation, float BottomZ)
 
 void ABRBlowoutActor::DamagePlayerOutside()
 {
+	if (!HasAuthority() || IsEnabled == 0 || CurrentBlowoutStage < 0 || CurrentBlowoutStage >= MaxBlowoutStage)
+	{
+		return;
+	}
 	for (TActorIterator<APlayerCharacter> PlayerItr(GetWorld()); PlayerItr; ++PlayerItr)
 	{
 		APlayerCharacter* PlayerCharacter = *PlayerItr;
 
 		bool InsideSafeZone = false;
-		if (CurrentBlowoutStage < MaxBlowoutStage)
+		for (TActorIterator<ABRSafeZoneActor> SafeZoneItr(GetWorld()); SafeZoneItr; ++SafeZoneItr)
 		{
-			for (TActorIterator<ABRSafeZoneActor> SafeZoneItr(GetWorld()); SafeZoneItr; ++SafeZoneItr)
+			if (FVector::Dist(SafeZoneItr->GetActorLocation(), PlayerCharacter->GetActorLocation()) < SafeZoneItr->GetActorScale3D().X * 50)
 			{
-				if (FVector::Dist((*SafeZoneItr)->GetActorLocation(), PlayerCharacter->GetActorLocation()) < ((*SafeZoneItr)->GetActorScale3D().X * 50))
-				{
-					InsideSafeZone = true;
-					break;
-				}
+				InsideSafeZone = true;
+				break;
 			}
 		}
 
@@ -365,9 +365,14 @@ int ABRBlowoutActor::GetTimeTillTheEnd()
 
 void ABRBlowoutActor::GetSafeZonesCoords(TArray<FVector> &SafeZonesCoords)
 {
+	SafeZonesCoords.Reset();
+	const ABaseGameState* State = GetWorld()->GetGameState<ABaseGameState>();
+	const ABaseLevelDataActor* Data = State ? State->GetMapData() : nullptr;
+	if (!Data) { return; }
+	const FVector2D TextureSize = Data->MapTextureSize;
+	const float CmPerPixel = Data->MapCmPerPixel;
 	if (TextureSize.X <= 0.0f || TextureSize.Y <= 0.0f || CmPerPixel <= 0.0f)
 	{
-		SafeZonesCoords.Reset();
 		return;
 	}
 

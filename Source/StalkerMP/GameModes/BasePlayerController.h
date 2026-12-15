@@ -9,8 +9,9 @@
 #include "GameFramework/PlayerController.h"
 #include "BasePlayerController.generated.h"
 
+class ABaseGameState;
+class AGameStateBase;
 class APlayerCharacter;
-class ADeadBodyBackpack;
 class UUserWidget;
 class UGameMenuUI;
 class USettingsUI;
@@ -47,76 +48,6 @@ public:
 	static const int PLAYER_CHARACTER_UI_ZORDER = 0;
 	static const int PLAYER_CHARACTER_INVENTORY_ZORDER = 4;
 
-	// Sound
-	static const FString MASTER_VOLUME_SETTING_KEY;
-	static const float DEFAULT_MASTER_VOLUME;
-	static const FString GAME_VOLUME_SETTING_KEY;
-	static const float DEFAULT_GAME_VOLUME;
-	static const FString MUSIC_VOLUME_SETTING_KEY;
-	static const float DEFAULT_MUSIC_VOLUME;
-
-	// HUD
-	static const FString CROSSHAIR_LINES_GAP_SETTING_KEY;
-	static const float DEFAULT_CROSSHAIR_LINES_GAP;
-	static const FString CROSSHAIR_LINES_LENGTH_SETTING_KEY;
-	static const float DEFAULT_CROSSHAIR_LINES_LENGTH;
-	static const FString CROSSHAIR_LINES_THICKNESS_SETTING_KEY;
-	static const float DEFAULT_CROSSHAIR_LINES_THICKNESS;
-	static const FString CROSSHAIR_INACCURACY_SCALE_SETTING_KEY;
-	static const float DEFAULT_CROSSHAIR_INACCURACY_SCALE;
-	static const FString MINIMAP_SIZE_SETTING_KEY;
-	static const int DEFAULT_MINIMAP_SIZE;
-	static const FString MINIMAP_ZOOM_SETTING_KEY;
-	static const float DEFAULT_MINIMAP_ZOOM;
-	static const FString MINIMAP_ICONS_SCALE_SETTING_KEY;
-	static const float DEFAULT_MINIMAP_ICONS_SIZE;
-	static const FString MAP_ICONS_SCALE_SETTING_KEY;
-	static const float DEFAULT_MAP_ICONS_SIZE;
-	static const FString HIDE_UI_SETTING_KEY;
-	static const float DEFAULT_HIDE_UI;
-
-	// Sensitivity
-	static const FString HORIZONTAL_SENSITIVITY_SETTING_KEY;
-	static const float DEFAULT_HORIZONTAL_SENSITIVITY;
-	static const FString VERTICAL_SENSITIVITY_SETTING_KEY;
-	static const float DEFAULT_VERTICAL_SENSITIVITY;
-
-	// Movement
-	static const FName ACTION_MOVE_FORWARD;
-	static const FName ACTION_MOVE_BACKWARD;
-	static const FName ACTION_STRAFE_LEFT;
-	static const FName ACTION_STRAFE_RIGHT;
-	static const FName ACTION_TURN_RIGHT;
-	static const FName ACTION_LOOK_UP;
-	static const FName ACTION_SPRINT;
-	static const FName ACTION_WALK;
-	static const FName ACTION_JUMP;
-	static const FName ACTION_CROUCH;
-
-	// Firing
-	static const FName ACTION_FIRE_PRIMARY;
-	static const FName ACTION_FIRE_SECONDARY;
-	static const FName ACTION_RELOAD;
-	static const FName ACTION_SWITCH_FIRE_MODE;
-
-	// Inventory
-	static const FName ACTION_TOGGLE_INVENTORY;
-	static const FName ACTION_PICK_WEAPON_1;
-	static const FName ACTION_PICK_WEAPON_2;
-	static const FName ACTION_PICK_WEAPON_3;
-	static const FName ACTION_USE_BANDAGE;
-	static const FName ACTION_USE_FIRST_AID_KIT;
-
-	// Misc
-	static const FName ACTION_ACTION;
-	static const FName ACTION_TOGGLE_MAP;
-	static const FName ACTION_TOGGLE_FLASHLIGHT;
-	static const FName ACTION_MENU;
-	static const FName ACTION_MOUSE_WHEEL_UP;
-	static const FName ACTION_MOUSE_WHEEL_DOWN;
-
-
-
 
 // ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
 
@@ -125,11 +56,13 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void ReceivedPlayer() override;
+	virtual void InitInputSystem() override;
+	void ApplyControlBindings();
 	virtual void SetupInputComponent() override;
 
 	// Either side of the replicated PC/Pawn link can become ready first.
 	void RefreshPawnPresentation();
-
+	void NotifyPlayerDeath(APlayerCharacter& Victim, AController* InstigatedBy);
 
 
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
@@ -142,12 +75,7 @@ private:
 	TWeakObjectPtr<APlayerCharacter> PresentedCharacter;
 	bool bPresentationEnabled = false;
 
-	FDelegateHandle OnNetworkFailureDelegateHandle;
-
-	FScriptDelegate OnFloatSettingValueUpdatedDelegate;
-	FScriptDelegate OnIntSettingValueUpdatedDelegate;
-	FScriptDelegate OnGamemodeLevelLoadedDelegate;
-	FScriptDelegate OnPlayerCharacterDiedDelegate;
+	TWeakObjectPtr<ABaseGameState> ObservedGameState;
 
 
 	UPROPERTY()
@@ -179,6 +107,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
 		TSubclassOf<UGameUI> BaseGameUIClass;
 
+	bool bSoundMixActive = false;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		USoundMix* MasterSoundMix;
 
@@ -207,21 +137,17 @@ public:
 		TSubclassOf<UMapWidget> MapWidgetClass;
 
 
-
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
 protected:
 
 	// Game
 
-	UFUNCTION()
-		virtual void OnGamemodeLevelLoaded();
+	void BindGameState(AGameStateBase* State);
+	void RefreshGameUI();
 
 	UFUNCTION()
 		virtual void OnNetworkFailure(ENetworkFailure::Type FailureType, FString ErrorString);
-
-	UFUNCTION()
-		void OnPlayerCharacterDied(APlayerCharacter* PlayerCharacter, AController* Controller, AController* InstigatedBy, AActor* DamageCauser, ADeadBodyBackpack* DeadBodyBackpack = nullptr);
 
 	UFUNCTION(Client, Reliable)
 		void Client_OnPlayerDied(const FString &PlayerName, const FString &KillerName, bool KilledByMe, bool MeDied);

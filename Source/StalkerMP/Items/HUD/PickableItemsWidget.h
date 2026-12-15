@@ -32,8 +32,5 @@ public:
 	UFUNCTION()
 		void OnPickableItemAppeared(UItemWidget* PickableItem);
 
-	UFUNCTION()
-		void OnPickableItemGone(UItemWidget* PickableItem);
-
 
 };

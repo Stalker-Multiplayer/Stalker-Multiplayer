@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "ControlsSettingsUI.h"
+#include "StalkerMP/Settings/PlayerSettings.h"
 
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/Input/ControlBinding.h"
@@ -10,7 +11,6 @@
 #include "Components/HorizontalBox.h"
 #include "Components/InputKeySelector.h"
 #include "Components/ScrollBox.h"
-#include "GameFramework/InputSettings.h"
 #include "Templates/UnrealTemplate.h"
 
 
@@ -26,25 +26,16 @@ void UControlsSettingsUI::NativeConstruct()
 		return;
 	}
 
-	SetHorizontalSensitivity(Settings->GetFloatSettingValue(
-		ESettingsType::Controls,
-		ABasePlayerController::HORIZONTAL_SENSITIVITY_SETTING_KEY,
-		ABasePlayerController::DEFAULT_HORIZONTAL_SENSITIVITY));
-	SetVerticalSensitivity(Settings->GetFloatSettingValue(
-		ESettingsType::Controls,
-		ABasePlayerController::VERTICAL_SENSITIVITY_SETTING_KEY,
-		ABasePlayerController::DEFAULT_VERTICAL_SENSITIVITY));
+	SetHorizontalSensitivity(StalkerSettings::HorizontalSensitivity.Read(*Settings));
+	SetVerticalSensitivity(StalkerSettings::VerticalSensitivity.Read(*Settings));
 
 	AddFlashlightRow();
 	for (const FControlBinding& Binding : FControlBinding::All())
 	{
 		const FInputChord Primary = Binding.ReadKey(*Settings, false);
 		const FInputChord Secondary = Binding.ReadKey(*Settings, true);
-		SetKeyBinding(*Settings, Binding, Primary, Secondary);
+		ShowKeyBinding(Binding.Action, Primary, Secondary);
 	}
-
-	// Rebuild the controller's mappings once, without flushing Input.ini.
-	UInputSettings::GetInputSettings()->ForceRebuildKeymaps();
 }
 
 void UControlsSettingsUI::AddFlashlightRow()
@@ -83,36 +74,20 @@ void UControlsSettingsUI::SetHorizontalSensitivity(float Sensitivity)
 {
 	OnHorizontalSensitivityUpdated(Sensitivity);
 
-	ApplyFloatSetting(ESettingsType::Controls, ABasePlayerController::HORIZONTAL_SENSITIVITY_SETTING_KEY, Sensitivity);
+	ApplyFloatSetting(StalkerSettings::HorizontalSensitivity.Group, StalkerSettings::HorizontalSensitivity.Key, Sensitivity);
 }
 
 void UControlsSettingsUI::SetVerticalSensitivity(float Sensitivity)
 {
 	OnVerticalSensitivityUpdated(Sensitivity);
 
-	ApplyFloatSetting(ESettingsType::Controls, ABasePlayerController::VERTICAL_SENSITIVITY_SETTING_KEY, Sensitivity);
+	ApplyFloatSetting(StalkerSettings::VerticalSensitivity.Group, StalkerSettings::VerticalSensitivity.Key, Sensitivity);
 }
 
-void UControlsSettingsUI::SetKeyBinding(UStalkerMPGameInstance& Settings, const FControlBinding& Binding,
-	FInputChord Primary, FInputChord Secondary)
+void UControlsSettingsUI::ShowKeyBinding(EPlayerAction Action, const FInputChord& Primary, const FInputChord& Secondary)
 {
-	if (Primary.Key == Secondary.Key)
-	{
-		Secondary = FInputChord();
-	}
-
-	UInputSettings* Input = UInputSettings::GetInputSettings();
-	Binding.Apply(*Input, Primary, Secondary);
-	Binding.StoreKeys(Settings, Primary, Secondary);
-	if (!bIsInitializing)
-	{
-		Input->ForceRebuildKeymaps();
-		Input->SaveKeyMappings();
-		Settings.SaveSettings(ESettingsType::Controls);
-	}
-
 	// The Blueprint only knows about the selectors it owns.
-	if (Binding.Action == EPlayerAction::ToggleFlashlight)
+	if (Action == EPlayerAction::ToggleFlashlight)
 	{
 		FlashlightPrimaryKey = Primary;
 		FlashlightSecondaryKey = Secondary;
@@ -124,13 +99,13 @@ void UControlsSettingsUI::SetKeyBinding(UStalkerMPGameInstance& Settings, const 
 	}
 	else
 	{
-		OnKeySet(Binding.Action, Primary, Secondary);
+		OnKeySet(Action, Primary, Secondary);
 	}
 }
 
 void UControlsSettingsUI::UpdateKeyBinding(EPlayerAction PlayerAction, FInputChord InputChord_primary, FInputChord InputChord_secondary)
 {
-	if (IsBusySettingKeys || !IsValid(PlayerController))
+	if (bIsInitializing || IsBusySettingKeys || !IsValid(PlayerController))
 	{
 		return;
 	}
@@ -141,6 +116,13 @@ void UControlsSettingsUI::UpdateKeyBinding(EPlayerAction PlayerAction, FInputCho
 	if (Settings && Binding)
 	{
 		TGuardValue<bool> SettingKeys(IsBusySettingKeys, true);
-		SetKeyBinding(*Settings, *Binding, InputChord_primary, InputChord_secondary);
+		if (InputChord_primary == InputChord_secondary)
+		{
+			InputChord_secondary = FInputChord();
+		}
+		Binding->StoreKeys(*Settings, InputChord_primary, InputChord_secondary);
+		PlayerController->ApplyControlBindings();
+		Settings->SaveSettings(ESettingsType::Controls);
+		ShowKeyBinding(PlayerAction, InputChord_primary, InputChord_secondary);
 	}
 }

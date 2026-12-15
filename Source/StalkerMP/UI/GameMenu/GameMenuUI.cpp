@@ -2,6 +2,7 @@
 
 #include "GameMenuUI.h"
 
+#include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
 
 
@@ -9,14 +10,7 @@
 
 FString UGameMenuUI::GetGameVersion()
 {
-	FString ProjectVersion;
-	GConfig->GetString(
-		TEXT("/Script/EngineSettings.GeneralProjectSettings"),
-		TEXT("ProjectVersion"),
-		ProjectVersion,
-		GGameIni
-	);
-	return ProjectVersion;
+	return UStalkerMPGameInstance::GetGameVersion();
 }
 
 void UGameMenuUI::Resume()

@@ -25,8 +25,6 @@ class STALKERMP_API UMapWidget : public UHideableWidget
 	GENERATED_BODY()
 
 
-
-
 // ------------------------------------------------------------------------- Function Override --------------------------------------------------------------------------
 
 public:
@@ -39,13 +37,10 @@ public:
 	FReply NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 
-
-
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
 
-	FScriptDelegate OnFloatSettingValueUpdatedDelegate;
 
 	UPROPERTY()
 		TArray<UMapPOIWidget*> POIWidgets;

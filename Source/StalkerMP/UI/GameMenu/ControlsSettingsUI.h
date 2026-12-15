@@ -12,8 +12,6 @@
 
 class UInputKeySelector;
 class UScrollBox;
-class UStalkerMPGameInstance;
-struct FControlBinding;
 
 UCLASS()
 class STALKERMP_API UControlsSettingsUI : public UBaseMenuUI
@@ -38,8 +36,7 @@ private:
 	bool IsBusySettingKeys = false;
 
 	void AddFlashlightRow();
-	void SetKeyBinding(UStalkerMPGameInstance& Settings, const FControlBinding& Binding,
-		FInputChord Primary, FInputChord Secondary);
+	void ShowKeyBinding(EPlayerAction Action, const FInputChord& Primary, const FInputChord& Secondary);
 
 	UFUNCTION()
 	void OnFlashlightPrimarySelected(FInputChord SelectedKey);

@@ -10,11 +10,9 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/VerticalBox.h"
-#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Templates/UnrealTemplate.h"
 #include "Kismet/KismetSystemLibrary.h"
-#include "GameFramework/GameUserSettings.h"
 
 
 // ------------------------------------------------------------------------- Screen Settings --------------------------------------------------------------------------
@@ -30,12 +28,9 @@ void UVideoSettingsUI::NativeConstruct()
 		return;
 	}
 
-	GameUserSettings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
-
 	OnFullscreenModeOptionsUpdated({ 0, 1, 2 });
 	SetFullscreenMode(StalkerVideo::FullscreenMode.Read(*Settings));
 	SetScreenResolution(StalkerVideo::ReadResolution(*Settings));
-	ApplyScreenSettings();
 
 	SetScreenPercentage(StalkerVideo::ScreenPercentage.Read(*Settings));
 	SetBrightness(StalkerVideo::ReadBrightness(*Settings));
@@ -89,8 +84,6 @@ void UVideoSettingsUI::InitializeFrameRateSettings(UStalkerMPGameInstance* Setti
 	const bool bVSync = StalkerVideo::VSync.Read(*Settings) == 1;
 	FPSLimitComboBox->SetSelectedIndex(StalkerVideo::FPSLimitOptions.IndexOfByKey(Limit));
 	VSyncCheckBox->SetIsChecked(bVSync);
-	ApplyIntSetting(ESettingsType::Video, StalkerVideo::FPSLimit.Key, Limit);
-	ApplyIntSetting(ESettingsType::Video, StalkerVideo::VSync.Key, bVSync ? 1 : 0);
 }
 
 void UVideoSettingsUI::OnFPSLimitChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
@@ -142,26 +135,18 @@ void UVideoSettingsUI::SetScreenResolution(FIntPoint Resolution)
 
 void UVideoSettingsUI::ApplyScreenSettings()
 {
-	if (GameUserSettings && GetWorld() && !GetWorld()->IsPlayInEditor())
+	if (bIsInitializing || CurrentResolution.X <= 0 || CurrentResolution.Y <= 0)
 	{
-		GameUserSettings->RequestResolutionChange(CurrentResolution.X, CurrentResolution.Y, EWindowMode::ConvertIntToWindowMode(CurrentWindowMode), true);
-		GameUserSettings->ConfirmVideoMode();
-		GameUserSettings->SetFullscreenMode(GameUserSettings->GetLastConfirmedFullscreenMode());
-		if (!bIsInitializing)
-		{
-			GameUserSettings->SaveSettings();
-		}
+		return;
 	}
+	StalkerVideo::ApplyDisplayMode(GetWorld(), CurrentWindowMode, CurrentResolution, true);
 
 	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
 	{
 		Settings->PutIntSettingValue(ESettingsType::Video, StalkerVideo::FullscreenMode.Key, CurrentWindowMode);
 		Settings->PutStringSettingValue(ESettingsType::Video, StalkerVideo::ScreenResolutionKey,
 			FString::FromInt(CurrentResolution.X) + TEXT("x") + FString::FromInt(CurrentResolution.Y));
-		if (!bIsInitializing)
-		{
-			Settings->SaveSettings(ESettingsType::Video);
-		}
+		Settings->SaveSettings(ESettingsType::Video);
 	}
 }
 
@@ -172,7 +157,7 @@ void UVideoSettingsUI::ApplyScreenSettings()
 
 void UVideoSettingsUI::SetScreenPercentage(int ScreenPercentage)
 {
-	ScreenPercentage = FMath::Clamp(ScreenPercentage, 50, 100);
+	ScreenPercentage = StalkerVideo::ScreenPercentage.Normalize(ScreenPercentage);
 	OnScreenPercentageUpdated(ScreenPercentage);
 
 	ApplyIntSetting(ESettingsType::Video, StalkerVideo::ScreenPercentage.Key, ScreenPercentage);
@@ -188,7 +173,7 @@ void UVideoSettingsUI::SetBrightness(float Brightness)
 
 void UVideoSettingsUI::SetFieldOfView(int FieldOfView)
 {
-	FieldOfView = FMath::Clamp(FieldOfView, 60, 120);
+	FieldOfView = StalkerVideo::FieldOfView.Normalize(FieldOfView);
 	OnFieldOfViewUpdated(FieldOfView);
 
 	ApplyIntSetting(ESettingsType::Video, StalkerVideo::FieldOfView.Key, FieldOfView);
@@ -196,7 +181,7 @@ void UVideoSettingsUI::SetFieldOfView(int FieldOfView)
 
 void UVideoSettingsUI::SetAntialiasingMethod(int AntialiasingMethod)
 {
-	AntialiasingMethod = FMath::Clamp(AntialiasingMethod, 0, 2);
+	AntialiasingMethod = StalkerVideo::AntialiasingMethod.Normalize(AntialiasingMethod);
 	OnAntialiasingMethodUpdated(AntialiasingMethod);
 
 	ApplyIntSetting(ESettingsType::Video, StalkerVideo::AntialiasingMethod.Key, AntialiasingMethod);
@@ -204,7 +189,7 @@ void UVideoSettingsUI::SetAntialiasingMethod(int AntialiasingMethod)
 
 void UVideoSettingsUI::SetAntialiasingQuality(int AntialiasingQuality)
 {
-	AntialiasingQuality = FMath::Clamp(AntialiasingQuality, 1, 4);
+	AntialiasingQuality = StalkerVideo::AntialiasingQuality.Normalize(AntialiasingQuality);
 	OnAntialiasingQualityUpdated(AntialiasingQuality);
 
 	ApplyIntSetting(ESettingsType::Video, StalkerVideo::AntialiasingQuality.Key, AntialiasingQuality);
@@ -212,7 +197,7 @@ void UVideoSettingsUI::SetAntialiasingQuality(int AntialiasingQuality)
 
 void UVideoSettingsUI::SetEffectsQuality(int EffectsQuality)
 {
-	EffectsQuality = FMath::Clamp(EffectsQuality, 0, 4);
+	EffectsQuality = StalkerVideo::EffectsQuality.Normalize(EffectsQuality);
 	OnEffectsQualityUpdated(EffectsQuality);
 
 	ApplyIntSetting(ESettingsType::Video, StalkerVideo::EffectsQuality.Key, EffectsQuality);
@@ -220,7 +205,7 @@ void UVideoSettingsUI::SetEffectsQuality(int EffectsQuality)
 
 void UVideoSettingsUI::SetPostProcessQuality(int PostProcessQuality)
 {
-	PostProcessQuality = FMath::Clamp(PostProcessQuality, 0, 4);
+	PostProcessQuality = StalkerVideo::PostProcessQuality.Normalize(PostProcessQuality);
 	OnPostProcessQualityUpdated(PostProcessQuality);
 
 	ApplyIntSetting(ESettingsType::Video, StalkerVideo::PostProcessQuality.Key, PostProcessQuality);
@@ -228,7 +213,7 @@ void UVideoSettingsUI::SetPostProcessQuality(int PostProcessQuality)
 
 void UVideoSettingsUI::SetShadowQuality(int ShadowQuality)
 {
-	ShadowQuality = FMath::Clamp(ShadowQuality, 0, 4);
+	ShadowQuality = StalkerVideo::ShadowQuality.Normalize(ShadowQuality);
 	OnShadowQualityUpdated(ShadowQuality);
 
 	ApplyIntSetting(ESettingsType::Video, StalkerVideo::ShadowQuality.Key, ShadowQuality);
@@ -236,7 +221,7 @@ void UVideoSettingsUI::SetShadowQuality(int ShadowQuality)
 
 void UVideoSettingsUI::SetTextureQuality(int TextureQuality)
 {
-	TextureQuality = FMath::Clamp(TextureQuality, 0, 4);
+	TextureQuality = StalkerVideo::TextureQuality.Normalize(TextureQuality);
 	OnTextureQualityUpdated(TextureQuality);
 
 	ApplyIntSetting(ESettingsType::Video, StalkerVideo::TextureQuality.Key, TextureQuality);
@@ -265,7 +250,7 @@ void UVideoSettingsUI::SetParallax(bool Parallax)
 
 void UVideoSettingsUI::SetFoliageDensity(int FoliageDensity)
 {
-	FoliageDensity = FMath::Clamp(FoliageDensity, 0, 4);
+	FoliageDensity = StalkerVideo::FoliageDensity.Normalize(FoliageDensity);
 	OnFoliageDensityUpdated(FoliageDensity);
 
 	ApplyIntSetting(ESettingsType::Video, StalkerVideo::FoliageDensity.Key, FoliageDensity);
@@ -273,7 +258,7 @@ void UVideoSettingsUI::SetFoliageDensity(int FoliageDensity)
 
 void UVideoSettingsUI::SetFoliageDistance(int FoliageDistance)
 {
-	FoliageDistance = FMath::Clamp(FoliageDistance, 0, 4);
+	FoliageDistance = StalkerVideo::FoliageDistance.Normalize(FoliageDistance);
 	OnFoliageDistanceUpdated(FoliageDistance);
 
 	ApplyIntSetting(ESettingsType::Video, StalkerVideo::FoliageDistance.Key, FoliageDistance);

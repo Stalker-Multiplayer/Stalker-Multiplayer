@@ -9,11 +9,11 @@
 
 void UPickableItemsWidget::OnPickableItemAppeared(UItemWidget* ItemWidget)
 {
-	GetPickableItemsBox()->AddChild((UWidget*)ItemWidget);
-	ItemWidget->FixIconSize();
-}
-
-void UPickableItemsWidget::OnPickableItemGone(UItemWidget* ItemWidget)
-{
-	GetPickableItemsBox()->RemoveChild((UWidget*)ItemWidget);
+	UPanelWidget* Panel = GetPickableItemsBox();
+	if (Panel && IsValid(ItemWidget) && ItemWidget->GetParent() != Panel)
+	{
+		ItemWidget->RemoveFromParent();
+		Panel->AddChild(ItemWidget);
+		ItemWidget->FixIconSize();
+	}
 }

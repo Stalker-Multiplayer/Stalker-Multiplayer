@@ -9,20 +9,19 @@
 
 #include "EngineUtils.h"
 
-/*AZoomableCameraManager::AZoomableCameraManager()
-{
-	//ViewTargetTransitionParamsOverride.BlendTime = 1;
-	//ViewTargetTransitionParamsOverride.bLockOutgoing = true;
-}*/
-
 void AZoomableCameraManager::BeginPlay()
 {
 	Super::BeginPlay();
 
-	OnIntSettingUpdated(StalkerVideo::FieldOfView.Key, StalkerVideo::FieldOfView.Read(*GetGameInstance<UStalkerMPGameInstance>()));
-
-	OnIntSettingValueUpdatedDelegate.BindUFunction(this, "OnIntSettingUpdated");
-	UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.AddUnique(OnIntSettingValueUpdatedDelegate);
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		OnIntSettingUpdated(StalkerVideo::FieldOfView.Key, StalkerVideo::FieldOfView.Read(*Settings));
+		Settings->OnIntSettingValueUpdatedDelegate.AddUObject(this, &AZoomableCameraManager::OnIntSettingUpdated);
+	}
 
 	for (TActorIterator<AWeatherActor> ActorItr(GetWorld()); ActorItr; ++ActorItr)
 	{
@@ -34,7 +33,10 @@ void AZoomableCameraManager::BeginPlay()
 
 void AZoomableCameraManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	UStalkerMPGameInstance::OnIntSettingValueUpdatedDelegate.Remove(OnIntSettingValueUpdatedDelegate);
+	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Settings->OnIntSettingValueUpdatedDelegate.RemoveAll(this);
+	}
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -62,16 +64,11 @@ void AZoomableCameraManager::UpdateCamera(float DeltaTime)
 	Super::UpdateCamera(DeltaTime);
 }
 
-/*void AZoomableCameraManager::SetViewTarget(class AActor* NewTarget, struct FViewTargetTransitionParams TransitionParams)
-{
-	Super::SetViewTarget(NewTarget, ViewTargetTransitionParamsOverride);
-}*/
-
 void AZoomableCameraManager::OnIntSettingUpdated(FString Key, int Value)
 {
 	if (Key.Equals(StalkerVideo::FieldOfView.Key))
 	{
-		BaseFieldOfView = Value;
+		BaseFieldOfView = FMath::Clamp(Value, 60, 120);
 		SetZoomScale(ZoomScale);
 	}
 }

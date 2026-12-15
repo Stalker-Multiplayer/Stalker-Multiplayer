@@ -3,6 +3,10 @@
 #include "BaseGameState.h"
 
 #include "StalkerMP/StalkerMP.h"
+#include "StalkerMP/DataClasses/BaseLevelDataActor.h"
+#include "Engine/LevelStreaming.h"
+#include "Materials/MaterialInterface.h"
+#include "Kismet/GameplayStatics.h"
 
 #include "Net/UnrealNetwork.h"
 
@@ -11,28 +15,106 @@ void ABaseGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(ABaseGameState, JoinedPlayersCount);
+	DOREPLIFETIME(ABaseGameState, ReadyGameplayLayer);
 }
 
-void ABaseGameState::SetJoinedPlayersCount(int NewCount)
+void ABaseGameState::AddPlayerState(APlayerState* PlayerState)
 {
-	if (!HasAuthority())
+	const int32 Previous = PlayerArray.Num();
+	Super::AddPlayerState(PlayerState);
+	if (PlayerArray.Num() != Previous)
+	{
+		LogPlayerCount();
+	}
+}
+
+void ABaseGameState::RemovePlayerState(APlayerState* PlayerState)
+{
+	const int32 Previous = PlayerArray.Num();
+	Super::RemovePlayerState(PlayerState);
+	if (PlayerArray.Num() != Previous)
+	{
+		LogPlayerCount();
+	}
+}
+
+void ABaseGameState::LogPlayerCount() const
+{
+	UE_LOG(LogStalkerNetwork, Log, TEXT("%s players=%d"), HasAuthority() ? TEXT("Authority") : TEXT("Replicated"), PlayerArray.Num());
+}
+
+void ABaseGameState::SetReadyGameplayLayer(FName Layer)
+{
+	if (!HasAuthority() || Layer.IsNone() || IsWorldReady())
 	{
 		return;
 	}
-
-	JoinedPlayersCount = NewCount;
-	UE_LOG(LogStalkerNetwork, Log, TEXT("Authority players=%d"), JoinedPlayersCount);
+	ReadyGameplayLayer = Layer;
+	ForceNetUpdate();
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		OnRep_JoinedPlayersCount();
+		OnRep_ReadyGameplayLayer();
 	}
 }
 
-void ABaseGameState::OnRep_JoinedPlayersCount()
+ABaseLevelDataActor* ABaseGameState::GetMapData() const
 {
-	if (!HasAuthority())
+	return MapData.Get();
+}
+
+void ABaseGameState::OnRep_ReadyGameplayLayer()
+{
+	UnbindLayer();
+	LocalGameplayLayer = UGameplayStatics::GetStreamingLevel(this, ReadyGameplayLayer);
+	if (!LocalGameplayLayer)
 	{
-		UE_LOG(LogStalkerNetwork, Log, TEXT("Replicated players=%d"), JoinedPlayersCount);
+		UE_LOG(LogStalkerNetwork, Error, TEXT("Missing local gameplay layer %s"), *ReadyGameplayLayer.ToString());
+		return;
 	}
+	LocalGameplayLayer->OnLevelShown.AddUniqueDynamic(this, &ABaseGameState::OnLayerShown);
+	LocalGameplayLayer->OnLevelHidden.AddUniqueDynamic(this, &ABaseGameState::OnLayerHidden);
+	if (LocalGameplayLayer->IsLevelVisible())
+	{
+		OnLayerShown();
+	}
+}
+
+void ABaseGameState::OnLayerShown()
+{
+	MapData = ABaseLevelDataActor::FindInLayer(LocalGameplayLayer);
+	if (MapData.IsValid() && IsValid(MapData->MapMaterial) && MapData->MapCmPerPixel > 0.f
+		&& MapData->MapTextureSize.X > 0.f && MapData->MapTextureSize.Y > 0.f)
+	{
+		UE_LOG(LogStalkerNetwork, Log, TEXT("Local map ready layer=%s data=%s material=%s"),
+			*ReadyGameplayLayer.ToString(), *MapData->GetName(), *MapData->MapMaterial->GetName());
+	}
+	else
+	{
+		MapData.Reset();
+		UE_LOG(LogStalkerNetwork, Error, TEXT("Missing or invalid map data in %s"), *ReadyGameplayLayer.ToString());
+	}
+	OnMapDataChanged.Broadcast();
+}
+
+void ABaseGameState::OnLayerHidden()
+{
+	MapData.Reset();
+	OnMapDataChanged.Broadcast();
+}
+
+void ABaseGameState::UnbindLayer()
+{
+	if (LocalGameplayLayer)
+	{
+		LocalGameplayLayer->OnLevelShown.RemoveDynamic(this, &ABaseGameState::OnLayerShown);
+		LocalGameplayLayer->OnLevelHidden.RemoveDynamic(this, &ABaseGameState::OnLayerHidden);
+		LocalGameplayLayer = nullptr;
+		MapData.Reset();
+	}
+}
+
+void ABaseGameState::EndPlay(const EEndPlayReason::Type Reason)
+{
+	UnbindLayer();
+	Super::EndPlay(Reason);
 }

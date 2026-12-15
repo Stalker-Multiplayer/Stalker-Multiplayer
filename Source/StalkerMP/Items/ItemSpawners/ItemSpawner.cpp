@@ -40,36 +40,27 @@ AItemSpawner::AItemSpawner()
 	RootComponent = SpawnBox;
 }
 
-// Called when the game starts or when spawned
-void AItemSpawner::BeginPlay()
+int32 AItemSpawner::SpawnItems(const TArray<AItemSpawnRegion*>& Regions)
 {
-	Super::BeginPlay();
-
-	if (HasAuthority())
-	{
-		// Getting all ItemSpawnerRegions inside this ItemSpawner
-		for (TActorIterator<AItemSpawnRegion> ActorItr(GetWorld()); ActorItr; ++ActorItr)
-		{
-			AItemSpawnRegion* ItemSpawnRegion = *ActorItr;
-
-			if (UKismetMathLibrary::IsPointInBoxWithTransform(ItemSpawnRegion->GetActorLocation(), GetTransform(), SpawnBox->GetUnscaledBoxExtent()))
-			{
-				ItemSpawnRegionsInside.Add(ItemSpawnRegion);
-			}
-		}
-	}
-}
-
-int32 AItemSpawner::SpawnItems()
-{
-	if (!HasAuthority() || ItemSpawnRegionsInside.Num() == 0)
+	if (!HasAuthority())
 	{
 		return 0;
 	}
 
-	int ItemsWeightLeft = TotalItemsWeight;
-	TArray<AItemSpawnRegion*> EmptyItemSpawnRegions = ItemSpawnRegionsInside;
-	EmptyItemSpawnRegions.RemoveAll([](AItemSpawnRegion* Region) { return !IsValid(Region); });
+	int32 ItemsWeightLeft = TotalItemsWeight;
+	TArray<AItemSpawnRegion*> EmptyItemSpawnRegions;
+	for (AItemSpawnRegion* Region : Regions)
+	{
+		if (IsValid(Region) && UKismetMathLibrary::IsPointInBoxWithTransform(
+			Region->GetActorLocation(), GetTransform(), SpawnBox->GetUnscaledBoxExtent()))
+		{
+			EmptyItemSpawnRegions.Add(Region);
+		}
+	}
+	if (EmptyItemSpawnRegions.IsEmpty())
+	{
+		return 0;
+	}
 	const int32 AvailableRegions = EmptyItemSpawnRegions.Num();
 
 	// Look up existing unique items once, even if an entry occurs in several lists.

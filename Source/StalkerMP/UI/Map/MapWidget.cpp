@@ -1,8 +1,10 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "MapWidget.h"
+#include "StalkerMP/Settings/PlayerSettings.h"
 
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
+#include "StalkerMP/GameModes/BaseGameState.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/UI/Map/MapPOIActor.h"
 #include "StalkerMP/UI/Map/MapPOIWidget.h"
@@ -33,13 +35,9 @@ void UMapWidget::NativeConstruct()
 		return;
 	}
 
-	TArray<AActor*> FoundActors;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), ABaseLevelDataActor::StaticClass(), FoundActors);
-
-	if (FoundActors.Num() > 0 && IsValid(FoundActors[0]))
+	const ABaseGameState* State = GetWorld()->GetGameState<ABaseGameState>();
+	if (const ABaseLevelDataActor* LevelDataActor = State ? State->GetMapData() : nullptr)
 	{
-		ABaseLevelDataActor* LevelDataActor = CastChecked<ABaseLevelDataActor>(FoundActors[0]);
-
 		SetMaterial(LevelDataActor->MapMaterial, LevelDataActor->MapTextureSize);
 
 		CmPerPixel = LevelDataActor->MapCmPerPixel;
@@ -53,16 +51,12 @@ void UMapWidget::NativeConstruct()
 			CanvasPanelSlot->SetSize(TextureSize);
 		}
 
-		SetIconsScale(Settings->GetFloatSettingValue(
-			ESettingsType::General,
-			ABasePlayerController::MAP_ICONS_SCALE_SETTING_KEY,
-			ABasePlayerController::DEFAULT_MAP_ICONS_SIZE));
+		SetIconsScale(StalkerSettings::MapIconsScale.Read(*Settings));
 	}
 
 	GetWorld()->GetTimerManager().SetTimer(CreatePOIWidgetsTimerHandle, this, &UMapWidget::CreatePOIWidgets, 1, false, 0.0);
 
-	OnFloatSettingValueUpdatedDelegate.BindUFunction(this, "OnFloatSettingUpdated");
-	UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.AddUnique(OnFloatSettingValueUpdatedDelegate);
+	Settings->OnFloatSettingValueUpdatedDelegate.AddUObject(this, &UMapWidget::OnFloatSettingUpdated);
 }
 
 void UMapWidget::NativeDestruct()
@@ -79,7 +73,10 @@ void UMapWidget::NativeDestruct()
 		}
 	}
 	POIWidgets.Reset();
-	UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.Remove(OnFloatSettingValueUpdatedDelegate);
+	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Settings->OnFloatSettingValueUpdatedDelegate.RemoveAll(this);
+	}
 	Super::NativeDestruct();
 }
 
@@ -255,7 +252,7 @@ FVector2D UMapWidget::WorldCoordsToMapCoords(float X, float Y)
 
 void UMapWidget::OnFloatSettingUpdated(FString Key, float Value)
 {
-	if (Key.Equals(ABasePlayerController::MAP_ICONS_SCALE_SETTING_KEY))
+	if (Key.Equals(StalkerSettings::MapIconsScale.Key))
 	{
 		SetIconsScale(Value);
 	}

@@ -1,116 +1,84 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "InventoryUI.generated.h"
 
-class UPickableItemsWidget;
-class UItemWidget;
+class ABaseItem;
 class ADeadBodyBackpack;
-class UInventorySlotWidget;
+class UCanvasPanel;
+class UDeadBodyInventoryUI;
 class UInventoryBackpackWidget;
 class UInventoryComponent;
-class UDeadBodyInventoryUI;
-class UCanvasPanel;
+class UInventorySlotWidget;
+class UItemWidget;
+class UPickableItemsWidget;
+class USphereComponent;
+struct FInventoryContents;
 
 UCLASS()
 class STALKERMP_API UInventoryUI : public UUserWidget
 {
 	GENERATED_BODY()
-	
-
-
-// ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
-
-	void NativeConstruct() override;
-
-
-
-
-// ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
-
-private:
-
-	UPROPERTY()
-		UInventoryComponent* InventoryComponent;
-
-	UPROPERTY()
-		ADeadBodyBackpack* DeadBodyBackpack;
-
 
 public:
-
-	static const int CELL_SIZE_PIXELS = 80;
-
-	// Each possession creates a distinct UI. Release even widgets created by an early pickup RPC.
-	DECLARE_MULTICAST_DELEGATE(FOnDetached);
-	FOnDetached OnDetached;
-
-
-// ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
-
-private:
-
-	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
-
+	static constexpr int32 CELL_SIZE_PIXELS = 80;
+	void SetInventoryComponent(UInventoryComponent* Inventory, USphereComponent* Sphere);
+	void SetDeadBodyBackpack(ADeadBodyBackpack* Container);
 
 protected:
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+	virtual bool NativeOnDrop(const FGeometry& Geometry, const FDragDropEvent& Event, UDragDropOperation* Operation) override;
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UCanvasPanel* GetCanvasPanel();
+	UCanvasPanel* GetCanvasPanel();
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UPickableItemsWidget* GetPickableItemsWidget();
+	UPickableItemsWidget* GetPickableItemsWidget();
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UInventoryBackpackWidget* GetInventoryBackpackWidget();
+	UInventoryBackpackWidget* GetInventoryBackpackWidget();
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UInventorySlotWidget* GetArmorInventorySlotWidget();
+	UInventorySlotWidget* GetArmorInventorySlotWidget();
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UInventorySlotWidget* GetWeapon1InventorySlotWidget();
+	UInventorySlotWidget* GetWeapon1InventorySlotWidget();
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UInventorySlotWidget* GetWeapon2InventorySlotWidget();
+	UInventorySlotWidget* GetWeapon2InventorySlotWidget();
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UDeadBodyInventoryUI* GetDeadBodyInventoryUI();
+	UDeadBodyInventoryUI* GetDeadBodyInventoryUI();
 
+private:
+	UPROPERTY()
+	TObjectPtr<UInventoryComponent> InventoryComponent;
 
-public:
+	UPROPERTY()
+	TObjectPtr<USphereComponent> PickupSphere;
 
-	UFUNCTION()
-		void SetInventoryComponent(UInventoryComponent* TheInventoryComponent) { InventoryComponent = TheInventoryComponent; }
+	UPROPERTY()
+	TObjectPtr<ADeadBodyBackpack> DeadBodyBackpack;
 
-	UFUNCTION()
-		void OnPickableItemAppeared(UItemWidget* ItemWidget);
+	// Each local view owns its widgets, even if several players inspect the same container.
+	UPROPERTY(Transient)
+	TMap<TObjectPtr<ABaseItem>, TObjectPtr<UItemWidget>> ItemWidgets;
 
-	UFUNCTION()
-		void OnPickableItemGone(UItemWidget* ItemWidget);
-
-	UFUNCTION()
-		void OnDeadBodyItemGone(UItemWidget* ItemWidget);
-
-	UFUNCTION()
-		void PutItemToBackpack(UItemWidget* ItemWidget, FIntPoint Position);
-
-	UFUNCTION()
-		void PutItemToArmorSlot(UItemWidget* ItemWidget);
+	void RefreshItems();
+	void UnbindContainer();
 
 	UFUNCTION()
-		void PutItemToWeapon1Slot(UItemWidget* ItemWidget);
+	void OnPickupBegin(UPrimitiveComponent* Overlapped, AActor* Other, UPrimitiveComponent* Component,
+		int32 BodyIndex, bool bFromSweep, const FHitResult& Sweep);
 
 	UFUNCTION()
-		void PutItemToWeapon2Slot(UItemWidget* ItemWidget);
+	void OnPickupEnd(UPrimitiveComponent* Overlapped, AActor* Other, UPrimitiveComponent* Component, int32 BodyIndex);
 
 	UFUNCTION()
-		void SetDeadBodyBackpack(ADeadBodyBackpack* TheDeadBodyBackpack);
+	void OnItemEndPlay(AActor* Actor, EEndPlayReason::Type Reason);
 
 	UFUNCTION()
-		bool IsDeadBodyInventoryUIVisible();
-
-
+	void OnContainerEndPlay(AActor* Actor, EEndPlayReason::Type Reason);
 };

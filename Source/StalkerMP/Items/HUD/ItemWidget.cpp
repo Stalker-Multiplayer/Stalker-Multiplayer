@@ -5,6 +5,8 @@
 #include "StalkerMP/Items/HUD/InventoryUI.h"
 #include "StalkerMP/Items/HUD/ItemDragWidget.h"
 #include "StalkerMP/Items/BaseItem.h"
+#include "StalkerMP/Items/InventoryComponent.h"
+#include "GameFramework/Pawn.h"
 #include "StalkerMP/Items/BaseStackableItem.h"
 #include "StalkerMP/UI/TooltipWidget.h"
 
@@ -29,6 +31,24 @@ void UItemWidget::NativeConstruct()
 	}
 }
 
+void UItemWidget::Interact()
+{
+	APawn* Pawn = GetOwningPlayerPawn();
+	UInventoryComponent* Inventory = Pawn ? Pawn->FindComponentByClass<UInventoryComponent>() : nullptr;
+	if (!Inventory || !IsValid(Item))
+	{
+		return;
+	}
+	if (!Inventory->GetContents().Contains(Item))
+	{
+		Inventory->Server_PickupItem(Item);
+	}
+	else if (Item->IsCanBeUsed())
+	{
+		Item->Server_Use();
+	}
+}
+
 FReply UItemWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
 	if (!IsValid(Item))
@@ -42,17 +62,7 @@ FReply UItemWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const F
 		return UWidgetBlueprintLibrary::DetectDragIfPressed(InMouseEvent, this, EKeys::LeftMouseButton).NativeReply;
 	} else if (InMouseEvent.IsMouseButtonDown(EKeys::RightMouseButton))
 	{
-		if (Item->GetOwner() == GetOwningPlayerPawn())
-		{
-			if (Item->IsCanBeUsed())
-			{
-				Item->Server_Use();
-			}
-		}
-		else
-		{
-			Item->Pickup();
-		}
+		Interact();
 		return UWidgetBlueprintLibrary::Handled().NativeReply;
 	}
 
@@ -68,17 +78,7 @@ FReply UItemWidget::NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, 
 
 	if (InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton))
 	{
-		if (Item->GetOwner() == GetOwningPlayerPawn())
-		{
-			if (Item->IsCanBeUsed())
-			{
-				Item->Server_Use();
-			}
-		}
-		else
-		{
-			Item->Pickup();
-		}
+		Interact();
 		return UWidgetBlueprintLibrary::Handled().NativeReply;
 	}
 
@@ -92,7 +92,7 @@ void UItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, const FPoint
 		return;
 	}
 
-	UItemDragWidget* ItemDragWidget = CreateWidget<UItemDragWidget>(GetGameInstance(), ItemDragWidgetClass.Get());
+	UItemDragWidget* ItemDragWidget = CreateWidget<UItemDragWidget>(this, ItemDragWidgetClass.Get());
 	if (!ItemDragWidget)
 	{
 		return;
@@ -121,6 +121,7 @@ void UItemWidget::SetItem(ABaseItem* TheItem)
 	if (!IsValid(Item))
 	{
 		StackableItem = nullptr;
+		SetToolTip(nullptr);
 		return;
 	}
 
@@ -150,10 +151,6 @@ void UItemWidget::FixIconSize()
 	if (CanvasPanelSlot)
 	{
 		CanvasPanelSlot->SetSize(IconImageSize);
-	}
-	else
-	{
-
 	}
 }
 

@@ -55,36 +55,12 @@ class STALKERMP_API AItemSpawner : public AActor
 {
 	GENERATED_BODY()
 
-
-
-// ------------------------------------------------------------------------- Constants --------------------------------------------------------------------------
-
-private:
-
-
-
-
-// ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
-
-public:	
-	// Sets default values for this actor's properties
+public:
 	AItemSpawner();
-
-
-protected:
-	// Called when the game starts or when spawned
-	virtual void BeginPlay() override;
-
-
-
-
-// ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
+	int32 SpawnItems(const TArray<AItemSpawnRegion*>& Regions);
+	int32 GetTotalItemsWeight() const { return TotalItemsWeight; }
 
 private:
-
-	UPROPERTY()
-		TArray<AItemSpawnRegion*> ItemSpawnRegionsInside;
-
 	// Rebuilt for each SpawnItems call, including items spawned by other regions.
 	TSet<TSubclassOf<ABaseItem>> SpawnedItemClasses;
 
@@ -103,28 +79,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 		int TotalItemsWeight = 0;
 
-
-
-
-// ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
-
 private:
-
-	UFUNCTION()
-		ABaseItem* SpawnItem(AItemSpawnRegion* ItemSpawnRegion, FSpawnableItemData SpawnableItemData);
-
-	UFUNCTION()
-		ABaseItem* SpawnItemByClass(AItemSpawnRegion* ItemSpawnRegion, TSubclassOf<class ABaseItem> ItemClass);
-
-
-public:
-
-	UFUNCTION()
-		int32 SpawnItems();
-
-	UFUNCTION()
-		int GetTotalItemsWeight() { return TotalItemsWeight; }
-
-
-	
+	ABaseItem* SpawnItem(AItemSpawnRegion* ItemSpawnRegion, FSpawnableItemData SpawnableItemData);
+	ABaseItem* SpawnItemByClass(AItemSpawnRegion* ItemSpawnRegion, TSubclassOf<ABaseItem> ItemClass);
 };

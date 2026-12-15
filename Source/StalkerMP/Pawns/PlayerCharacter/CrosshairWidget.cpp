@@ -2,9 +2,9 @@
 
 
 #include "CrosshairWidget.h"
+#include "StalkerMP/Settings/PlayerSettings.h"
 
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
-#include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
 
@@ -12,33 +12,30 @@ void UCrosshairWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	SetLinesGap(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
-		ESettingsType::General,
-		ABasePlayerController::CROSSHAIR_LINES_GAP_SETTING_KEY,
-		ABasePlayerController::DEFAULT_CROSSHAIR_LINES_GAP));
+	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+	if (!Settings)
+	{
+		return;
+	}
+
+	SetLinesGap(StalkerSettings::CrosshairLinesGap.Read(*Settings));
 
 	SetLinesSize(
-		GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
-			ESettingsType::General,
-			ABasePlayerController::CROSSHAIR_LINES_LENGTH_SETTING_KEY,
-			ABasePlayerController::DEFAULT_CROSSHAIR_LINES_LENGTH),
-		GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
-			ESettingsType::General,
-			ABasePlayerController::CROSSHAIR_LINES_THICKNESS_SETTING_KEY,
-			ABasePlayerController::DEFAULT_CROSSHAIR_LINES_THICKNESS));
+		StalkerSettings::CrosshairLinesLength.Read(*Settings),
+		StalkerSettings::CrosshairLinesThickness.Read(*Settings));
 
-	SetInaccuracyScale(GetGameInstance<UStalkerMPGameInstance>()->GetFloatSettingValue(
-		ESettingsType::General,
-		ABasePlayerController::CROSSHAIR_INACCURACY_SCALE_SETTING_KEY,
-		ABasePlayerController::DEFAULT_CROSSHAIR_INACCURACY_SCALE));
+	SetInaccuracyScale(StalkerSettings::CrosshairInaccuracyScale.Read(*Settings));
 
-	OnFloatSettingValueUpdatedDelegate.BindUFunction(this, "OnFloatSettingUpdated");
-	UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.AddUnique(OnFloatSettingValueUpdatedDelegate);
+	Settings->OnFloatSettingValueUpdatedDelegate.AddUObject(this, &UCrosshairWidget::OnFloatSettingUpdated);
 }
 
 void UCrosshairWidget::NativeDestruct()
 {
-	UStalkerMPGameInstance::OnFloatSettingValueUpdatedDelegate.Remove(OnFloatSettingValueUpdatedDelegate);
+	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
+	{
+		Settings->OnFloatSettingValueUpdatedDelegate.RemoveAll(this);
+	}
+	Super::NativeDestruct();
 }
 
 float UCrosshairWidget::GetInaccuracy()
@@ -84,19 +81,19 @@ void UCrosshairWidget::SetInaccuracyScale(float TheInacuracyScale)
 
 void UCrosshairWidget::OnFloatSettingUpdated(FString Key, float Value)
 {
-	if (Key.Equals(ABasePlayerController::CROSSHAIR_LINES_GAP_SETTING_KEY))
+	if (Key.Equals(StalkerSettings::CrosshairLinesGap.Key))
 	{
 		SetLinesGap(Value);
 	}
-	else if (Key.Equals(ABasePlayerController::CROSSHAIR_LINES_LENGTH_SETTING_KEY))
+	else if (Key.Equals(StalkerSettings::CrosshairLinesLength.Key))
 	{
 		SetLinesSize(Value, LinesThickness);
 	}
-	else if (Key.Equals(ABasePlayerController::CROSSHAIR_LINES_THICKNESS_SETTING_KEY))
+	else if (Key.Equals(StalkerSettings::CrosshairLinesThickness.Key))
 	{
 		SetLinesSize(LinesLength, Value);
 	}
-	else if (Key.Equals(ABasePlayerController::CROSSHAIR_INACCURACY_SCALE_SETTING_KEY))
+	else if (Key.Equals(StalkerSettings::CrosshairInaccuracyScale.Key))
 	{
 		SetInaccuracyScale(Value);
 	}

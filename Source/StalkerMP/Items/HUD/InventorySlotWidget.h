@@ -59,6 +59,6 @@ public:
 	UFUNCTION()
 		void AddItemWidget(UItemWidget* ItemWidget);
 
-	void ClearItemWidgets();
+
 
 };

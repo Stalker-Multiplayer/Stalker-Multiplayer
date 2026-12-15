@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "PlayerCharacterUI.h"
+#include "Components/ProgressBar.h"
 
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/Pawns/PlayerCharacter/CrosshairWidget.h"
@@ -76,5 +77,16 @@ void UPlayerCharacterUI::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter
 	if (UCrosshairWidget* Crosshair = GetCrosshairWidget())
 	{
 		Crosshair->SetPlayerCharacter(ThePlayerCharacter);
+	}
+}
+
+void UPlayerCharacterUI::ShowItemUse(float Duration, float Elapsed)
+{
+	const bool bActive = Duration > 0.f && Elapsed < Duration;
+	// The existing BP divides before branching and resets the bar in its active branch.
+	SetIsDoingLongAction(bActive ? Duration : 1.f, bActive);
+	if (bActive && ProgressBar_LongAction)
+	{
+		ProgressBar_LongAction->SetPercent(FMath::Clamp(Elapsed / Duration, 0.f, 1.f));
 	}
 }

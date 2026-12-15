@@ -18,14 +18,11 @@ class STALKERMP_API UCrosshairWidget : public UUserWidget
 	GENERATED_BODY()
 
 
-
 // ------------------------------------------------------------------------- Constants --------------------------------------------------------------------------
 
 private:
 
 	static const int INACCURACY_SCALE = 1000;
-
-
 
 
 // ------------------------------------------------------------------------- Function Override --------------------------------------------------------------------------
@@ -36,13 +33,9 @@ public:
 	virtual void NativeDestruct() override;
 
 
-
-
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
-
-	FScriptDelegate OnFloatSettingValueUpdatedDelegate;
 
 
 	UPROPERTY()
@@ -59,8 +52,6 @@ private:
 
 	UPROPERTY()
 		float InacuracyScale = 1;
-
-
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
@@ -90,8 +81,6 @@ protected:
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic, Category = "Weapon")
 		void OnLinesSizeUpdated(float Length, float Thickness);
-
-
 
 
 public:

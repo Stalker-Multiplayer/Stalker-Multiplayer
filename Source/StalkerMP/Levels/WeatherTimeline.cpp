@@ -1,169 +1,313 @@
 #include "WeatherTimeline.h"
 
-#include "StalkerMP/Levels/WeatherActor.h"
+#include "Algo/BinarySearch.h"
 #include "StalkerMP/SMPFunctions.h"
 
 namespace WeatherTimeline
 {
-	void BuildClockCurve(FRichCurve& Curve, float Start, int32 End, int32 Duration, bool bNextDay)
-	{
-		Curve = FRichCurve();
-		if (Duration <= 1)
-		{
-			Curve.AddKey(0.f, End);
-			return;
-		}
+	static constexpr int32 Day = USMPFunctions::SECONDS_IN_DAY;
 
-		FKeyHandle Handle = Curve.AddKey(0.f, Start);
-		Curve.SetKeyInterpMode(Handle, RCIM_Linear);
-		if (bNextDay)
+	bool IsTimeOfDay(FTimecode Time)
+	{
+		return Time.Hours >= 0 && Time.Hours < 24 && Time.Minutes >= 0 && Time.Minutes < 60
+			&& Time.Seconds >= 0 && Time.Seconds < 60;
+	}
+
+	static int32 Seconds(const FWeatherTimeOfDayData& Data)
+	{
+		return USMPFunctions::TimecodeToSeconds(Data.StartTime);
+	}
+
+	static int32 Forward(int32 From, int32 To)
+	{
+		return (To - From + Day) % Day;
+	}
+
+	int32 AtOrAfter(int32 Origin, FTimecode Time)
+	{
+		// The first key may belong to the evening before the forecast starts.
+		return Origin + Forward((Origin % Day + Day) % Day, USMPFunctions::TimecodeToSeconds(Time));
+	}
+
+	bool IsUsable(const FNormalWeatherTypeData& Profile)
+	{
+		int32 Previous = -1;
+		for (const FWeatherTimeOfDayData& Key : Profile.Hours)
 		{
-			const float Remaining = USMPFunctions::SECONDS_IN_DAY - Start;
-			const float Midnight = (Remaining / (Remaining + End)) * Duration;
-			// Hold 24:00 until the reset instead of playing the day backwards.
-			Handle = Curve.AddKey(Midnight - 0.01f, USMPFunctions::SECONDS_IN_DAY);
-			if (End != 0)
+			if (!IsTimeOfDay(Key.StartTime))
 			{
-				Curve.SetKeyInterpMode(Handle, RCIM_Constant);
-				Handle = Curve.AddKey(Midnight, 0.f);
-				Curve.SetKeyInterpMode(Handle, RCIM_Linear);
+				return false;
+			}
+			const int32 Time = Seconds(Key);
+			if (Time <= Previous || Time >= Day)
+			{
+				return false;
+			}
+			Previous = Time;
+		}
+		int64 Total = 0;
+		for (const FNextPossibleWeather& Option : Profile.NextPossibleWeathers)
+		{
+			if (Option.Possibility > 0) { Total += Option.Possibility; }
+		}
+		return Profile.Hours.Num() >= 2 && Total <= MAX_int32;
+	}
+
+	const FWeatherTimeOfDayData& At(const FNormalWeatherTypeData& Profile, int32 Second)
+	{
+		const int32 Next = Algo::UpperBoundBy(Profile.Hours, Second, Seconds);
+		return Next == 0 ? Profile.Hours.Last() : Profile.Hours[Next - 1];
+	}
+
+	static int32 TransitionLength(const FWeatherForecast& Forecast, int32 CurrentIndex)
+	{
+		// Keep the blend already in view and any explicitly scheduled override. A change
+		// of allowed profiles should replace the rest of the generated weather.
+		if (CurrentIndex < 0 || CurrentIndex >= Forecast.Keys.Num() - 1)
+		{
+			return 0;
+		}
+		for (int32 Index = Forecast.Keys.Num() - 1; Index > CurrentIndex + 1; --Index)
+		{
+			if (Forecast.Keys[Index].bEndsOverride)
+			{
+				return Index - CurrentIndex + 1;
 			}
 		}
-		Handle = Curve.AddKey(Duration, End);
-		Curve.SetKeyInterpMode(Handle, RCIM_Linear);
+		return 2;
 	}
 
-	float Blend(FTimecode Start, FTimecode End, float Time)
+	FWeatherForecast BeginForecast(const FWeatherForecast& Previous, int32 CurrentIndex, int32 CurrentSecond,
+		int32 FinalSecond, int32 SecondsForChange, bool bForceNextDay)
 	{
-		const int32 StartSeconds = USMPFunctions::TimecodeToSeconds(Start);
-		int32 EndSeconds = USMPFunctions::TimecodeToSeconds(End);
-		float Elapsed = Time - StartSeconds;
-		if (Elapsed < 0.f)
+		FWeatherForecast Next;
+		Next.Duration = FMath::Max(1, SecondsForChange);
+		Next.StartSecond = Next.EndSecond = FinalSecond;
+		const int32 Keep = SecondsForChange > 0 ? TransitionLength(Previous, CurrentIndex) : 0;
+		if (Keep > 0)
 		{
-			Elapsed += USMPFunctions::SECONDS_IN_DAY;
+			Next.StartSecond = CurrentSecond;
+			if (bForceNextDay || Next.EndSecond <= CurrentSecond)
+			{
+				Next.EndSecond += Day;
+			}
+			Next.Keys.Append(Previous.Keys.GetData() + CurrentIndex, Keep);
 		}
-		if (EndSeconds < StartSeconds)
-		{
-			EndSeconds += USMPFunctions::SECONDS_IN_DAY;
-		}
-		return EndSeconds == StartSeconds ? 0.f : Elapsed / (EndSeconds - StartSeconds);
+		return Next;
 	}
 
-	bool ScaleSpecialWeather(TArray<FWeatherTimeOfDayData>& Keys, FTimecode Start, FTimecode End)
+	static FString ChooseNext(FRandomStream& Random, const TMap<FString, FNormalWeatherTypeData>& Profiles,
+		const TArray<FString>& Allowed, const FString& Current)
 	{
-		const int32 Span = Keys.Num() ? USMPFunctions::TimecodeToSeconds(Keys.Last().StartTime) : 0;
-		if (Span <= 0)
+		const FNormalWeatherTypeData* Profile = Profiles.Find(Current);
+		if (Profile && IsUsable(*Profile))
+		{
+			int32 Total = 0;
+			for (const FNextPossibleWeather& Option : Profile->NextPossibleWeathers)
+			{
+				if (Option.Possibility > 0 && Allowed.Contains(Option.WeatherType))
+				{
+					Total += Option.Possibility;
+				}
+			}
+			int32 Draw = Random.RandHelper(Total);
+			for (const FNextPossibleWeather& Option : Profile->NextPossibleWeathers)
+			{
+				if (Option.Possibility > 0 && Allowed.Contains(Option.WeatherType))
+				{
+					Draw -= Option.Possibility;
+					if (Draw < 0)
+					{
+						return Option.WeatherType;
+					}
+				}
+			}
+		}
+		return Allowed[Random.RandHelper(Allowed.Num())];
+	}
+
+	static int32 LastSecond(const FWeatherForecast& Forecast, TArray<int32>* OutSeconds)
+	{
+		if (!IsTimeOfDay(Forecast.Keys[0].Data.StartTime))
+		{
+			return INDEX_NONE;
+		}
+		int32 Previous = Seconds(Forecast.Keys[0].Data);
+		int32 Second = Previous > Forecast.StartSecond ? Previous - Day : Previous;
+		if (OutSeconds)
+		{
+			OutSeconds->Add(Second);
+		}
+		for (int32 Index = 1; Index < Forecast.Keys.Num(); ++Index)
+		{
+			if (!IsTimeOfDay(Forecast.Keys[Index].Data.StartTime))
+			{
+				return INDEX_NONE;
+			}
+			const int32 Next = Seconds(Forecast.Keys[Index].Data);
+			const int32 Step = Forward(Previous, Next);
+			if (Step == 0 || Second > MAX_int32 - Step)
+			{
+				return INDEX_NONE;
+			}
+			Second += Step;
+			if (OutSeconds)
+			{
+				OutSeconds->Add(Second);
+			}
+			Previous = Next;
+		}
+		return Second;
+	}
+
+	bool Generate(FWeatherForecast& Forecast, const TMap<FString, FNormalWeatherTypeData>& Profiles,
+		const TArray<FString>& AllowedTypes)
+	{
+		if (AllowedTypes.IsEmpty() || Forecast.StartSecond < 0 || Forecast.StartSecond >= Day
+			|| Forecast.EndSecond < Forecast.StartSecond || Forecast.EndSecond > MAX_int32 - Day
+			|| (!Forecast.Keys.IsEmpty() && !IsTimeOfDay(Forecast.Keys[0].Data.StartTime)))
 		{
 			return false;
 		}
-
-		const int32 StartSeconds = USMPFunctions::TimecodeToSeconds(Start);
-		int32 Duration = USMPFunctions::TimecodeToSeconds(End) - StartSeconds;
-		if (Duration < 0)
+		for (const FString& Type : AllowedTypes)
 		{
-			Duration += USMPFunctions::SECONDS_IN_DAY;
+			const FNormalWeatherTypeData* Profile = Profiles.Find(Type);
+			if (!Profile || !IsUsable(*Profile))
+			{
+				return false;
+			}
 		}
-		const float Scale = static_cast<float>(Duration) / Span;
-		for (FWeatherTimeOfDayData& Key : Keys)
+
+		FRandomStream Random(Forecast.Seed);
+		if (Forecast.Keys.IsEmpty())
 		{
-			const int32 Offset = static_cast<int32>(USMPFunctions::TimecodeToSeconds(Key.StartTime) * Scale);
-			Key.StartTime = USMPFunctions::SecondsToTimecode(StartSeconds + Offset);
+			FWeatherForecastKey& First = Forecast.Keys.AddDefaulted_GetRef();
+			First.Type = AllowedTypes[Random.RandHelper(AllowedTypes.Num())];
+			First.Data = At(Profiles.FindChecked(First.Type), Forecast.StartSecond);
+		}
+
+		int32 Cursor = LastSecond(Forecast, nullptr);
+		if (Forecast.Keys.Num() > 1 && Cursor <= Forecast.StartSecond)
+		{
+			return false;
+		}
+		while (Cursor <= Forecast.EndSecond)
+		{
+			const FString Type = ChooseNext(Random, Profiles, AllowedTypes, Forecast.Keys.Last().Type);
+			const TArray<FWeatherTimeOfDayData>& Hours = Profiles.FindChecked(Type).Hours;
+			const int32 Previous = Seconds(Forecast.Keys.Last().Data);
+			const int32 Index = Algo::UpperBoundBy(Hours, Previous, Seconds);
+			FWeatherForecastKey& Next = Forecast.Keys.AddDefaulted_GetRef();
+			Next.Type = Type;
+			Next.Data = Hours[Index == Hours.Num() ? 0 : Index];
+			// The next lookup always starts at the key just appended, even when profiles differ.
+			Cursor += Forward(Previous, Seconds(Next.Data));
 		}
 		return true;
 	}
 
-	FOverride::FOverride(TArray<FWeatherTimeOfDayData>& InKeys, TArray<FString>& InTypes,
-		FTimecode Start, const TArray<FWeatherTimeOfDayData>& Middle, FTimecode End)
-		: Keys(InKeys), Types(InTypes)
+	bool GetKeySeconds(const FWeatherForecast& Forecast, TArray<int32>& OutSeconds)
 	{
-		check(Keys.Num() >= 2 && Keys.Num() == Types.Num());
-
-		// Compare on a continuous clock across midnight without modifying replicated times.
-		TArray<int32> Times;
-		Times.Reserve(Keys.Num());
-		int32 DayOffset = 0;
-		for (const FWeatherTimeOfDayData& Key : Keys)
-		{
-			const int32 Seconds = USMPFunctions::TimecodeToSeconds(Key.StartTime);
-			if (Times.Num() && Seconds < Times.Last())
-			{
-				DayOffset = USMPFunctions::SECONDS_IN_DAY;
-			}
-			Times.Add(Seconds + DayOffset);
-		}
-
-		auto After = [](FTimecode Time, int32 Previous)
-		{
-			const int32 Seconds = USMPFunctions::TimecodeToSeconds(Time);
-			return Seconds < Previous ? Seconds + USMPFunctions::SECONDS_IN_DAY : Seconds;
-		};
-		const int32 StartTime = After(Start, Times[0]);
-		TArray<int32> MiddleTimes;
-		for (const FWeatherTimeOfDayData& Key : Middle)
-		{
-			MiddleTimes.Add(After(Key.StartTime, MiddleTimes.Num() ? MiddleTimes.Last() : StartTime));
-		}
-		const int32 EndTime = After(End, MiddleTimes.Num() ? MiddleTimes.Last() : StartTime);
-
-		// A boundary beyond the forecast gets its own slot, without an interpolation target.
-		auto FindSlot = [&Times](int32 Time, int32 Fallback)
-		{
-			const int32 Index = Times.IndexOfByPredicate([Time](int32 Value) { return Value > Time; });
-			return Index == INDEX_NONE ? Fallback : Index;
-		};
-		StartIndex = FindSlot(StartTime, Times.Num());
-		for (int32 i = 0; i < MiddleTimes.Num(); ++i)
-		{
-			MiddleIndices.Add(FindSlot(MiddleTimes[i], StartIndex + i + 1));
-		}
-		EndIndex = FindSlot(EndTime, StartIndex + MiddleTimes.Num() + 1);
-
-		int32 RemoveEnd = FMath::Min(EndIndex, Times.Num());
-		if (RemoveEnd == EndIndex && RemoveEnd > StartIndex && Times[RemoveEnd - 1] == EndTime)
-		{
-			--RemoveEnd;
-		}
-		const int32 RemoveCount = RemoveEnd - StartIndex;
-		if (RemoveCount > 0)
-		{
-			for (int32 i = 0; i < MiddleIndices.Num(); ++i)
-			{
-				for (int32 j = StartIndex; j < RemoveEnd; ++j)
-				{
-					if (Times[j] <= MiddleTimes[i])
-					{
-						--MiddleIndices[i];
-					}
-				}
-			}
-			Keys.RemoveAt(StartIndex, RemoveCount);
-			Types.RemoveAt(StartIndex, RemoveCount);
-			EndIndex -= RemoveCount;
-
-			// Beyond the forecast, removing the last interpolation pair can leave a
-			// synthetic middle slot without a predecessor. Append it instead.
-			for (int32& Index : MiddleIndices)
-			{
-				if (Index <= 0)
-				{
-					Index = Keys.Num();
-				}
-			}
-		}
+		OutSeconds.Reset(Forecast.Keys.Num());
+		return Forecast.StartSecond >= 0 && Forecast.StartSecond < Day && Forecast.EndSecond >= Forecast.StartSecond
+			&& Forecast.Keys.Num() >= 2 && LastSecond(Forecast, &OutSeconds) > Forecast.EndSecond;
 	}
 
-	void FOverride::Insert(int32 Index, const FWeatherTimeOfDayData& Key, const FString& Type)
+	double TimeAt(const FWeatherForecast& Forecast, double ServerTime)
 	{
-		Index = FMath::Min(Index + AddedKeys, Keys.Num());
-		if (Index > 0 && USMPFunctions::TimecodeToSeconds(Keys[Index - 1].StartTime) == USMPFunctions::TimecodeToSeconds(Key.StartTime))
+		const double Alpha = Forecast.Duration > 0
+			? FMath::Clamp((ServerTime - Forecast.ServerStartTime) / Forecast.Duration, 0.0, 1.0) : 1.0;
+		return Forecast.StartSecond + Alpha * (Forecast.EndSecond - Forecast.StartSecond);
+	}
+
+	int32 FindInterval(const TArray<int32>& KeySeconds, double Second)
+	{
+		const int32 Next = Algo::UpperBound(KeySeconds, Second);
+		return Next > 0 && Next < KeySeconds.Num() ? Next - 1 : INDEX_NONE;
+	}
+
+	float Blend(FTimecode Start, FTimecode End, float Time)
+	{
+		const int32 From = USMPFunctions::TimecodeToSeconds(Start);
+		const int32 Span = Forward(From, USMPFunctions::TimecodeToSeconds(End));
+		float Elapsed = Time - From;
+		if (Elapsed < 0.f)
 		{
-			Keys[Index - 1] = Key;
-			Types[Index - 1] = Type;
-			return;
+			Elapsed += Day;
+		}
+		return Span == 0 ? 0.f : FMath::Clamp(Elapsed / Span, 0.f, 1.f);
+	}
+
+	bool ScaleSpecialWeather(TArray<FWeatherTimeOfDayData>& Keys, FTimecode Start, FTimecode End)
+	{
+		if (Keys.Num() < 2 || !IsTimeOfDay(Start) || !IsTimeOfDay(End))
+		{
+			return false;
+		}
+		int32 Span = -1;
+		for (const FWeatherTimeOfDayData& Key : Keys)
+		{
+			if (!IsTimeOfDay(Key.StartTime) || Seconds(Key) <= Span) { return false; }
+			Span = Seconds(Key);
+		}
+		const int32 From = USMPFunctions::TimecodeToSeconds(Start);
+		const int32 Duration = Forward(From, USMPFunctions::TimecodeToSeconds(End));
+		if (Duration == 0) { return false; }
+		for (FWeatherTimeOfDayData& Key : Keys)
+		{
+			const int32 Offset = static_cast<int64>(Seconds(Key)) * Duration / Span;
+			Key.StartTime = USMPFunctions::SecondsToTimecode(From + Offset);
+		}
+		return true;
+	}
+
+	bool Replace(FWeatherForecast& Forecast, const TArray<int32>& KeySeconds, const TArray<FWeatherForecastKey>& Replacement)
+	{
+		if (Replacement.Num() < 2 || KeySeconds.Num() != Forecast.Keys.Num() || KeySeconds.IsEmpty())
+		{
+			return false;
 		}
 
-		Keys.Insert(Key, Index);
-		Types.Insert(Type, Index);
-		++AddedKeys;
+		for (const FWeatherForecastKey& Key : Replacement)
+		{
+			if (!IsTimeOfDay(Key.Data.StartTime)) { return false; }
+		}
+		const int32 From = AtOrAfter(KeySeconds[0], Replacement[0].Data.StartTime);
+		int32 To = From;
+		TArray<FWeatherForecastKey> Keys;
+		for (int32 Index = 0; Index < KeySeconds.Num() && KeySeconds[Index] < From; ++Index)
+		{
+			Keys.Add(Forecast.Keys[Index]);
+		}
+		for (int32 Index = 0; Index < Replacement.Num(); ++Index)
+		{
+			if (Index > 0)
+			{
+				const int32 Step = Forward(Seconds(Replacement[Index - 1].Data), Seconds(Replacement[Index].Data));
+				if (Step == 0)
+				{
+					Keys.Last() = Replacement[Index];
+					continue;
+				}
+				To += Step;
+				if (To - From >= Day) { return false; }
+			}
+			Keys.Add(Replacement[Index]);
+		}
+		if (To == From)
+		{
+			return false;
+		}
+		Keys.Last().bEndsOverride = true;
+		for (int32 Index = 0; Index < KeySeconds.Num(); ++Index)
+		{
+			if (KeySeconds[Index] > To)
+			{
+				Keys.Add(Forecast.Keys[Index]);
+			}
+		}
+
+		Forecast.Keys = MoveTemp(Keys);
+		return true;
 	}
 }

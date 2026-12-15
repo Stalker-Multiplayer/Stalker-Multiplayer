@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Interfaces/OnlineSessionInterface.h"
 #include "ServerBrowserUI.generated.h"
 
 class AMainMenuPlayerController;
@@ -17,45 +18,14 @@ class STALKERMP_API UServerBrowserUI : public UUserWidget
 {
 	GENERATED_BODY()
 
-
-
-
-// ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
-
 public:
-
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
-
-
-
-// ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
-
-
-public:
-
-	FDelegateHandle OnSessionsFoundDelegateHandle;
-	FDelegateHandle OnSessionsFindCanceledDelegateHandle;
-	FDelegateHandle OnSessionJoinCompleteDelegateHandle;
-
-
-
-
-// ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
-
 private:
-
-	UFUNCTION()
-		void OnServersFound(TArray<UServerData*> Servers);
-
-	UFUNCTION()
-		void OnFindServersCanceled(bool Successful);
-
-	// For some reason EOnJoinSessionCompleteResult isn't visible. Have to use Lambda instead
-	/*UFUNCTION()
-		void OnJoinSessionComplete(FName SessionName, EOnJoinSessionResult Result);*/
-
+	void OnServersFound(const TArray<UServerData*>& Servers);
+	void OnFindServersCanceled(bool Successful);
+	void OnJoinSessionComplete(const FString& TravelURL, EOnJoinSessionCompleteResult::Type ResultType);
 
 protected:
 

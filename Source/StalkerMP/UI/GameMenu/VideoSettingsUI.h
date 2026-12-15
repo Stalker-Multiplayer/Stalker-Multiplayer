@@ -10,7 +10,6 @@
 #include "VideoSettingsUI.generated.h"
 
 class UCheckBox;
-class UGameUserSettings;
 class UStalkerMPGameInstance;
 class UVerticalBox;
 
@@ -40,9 +39,6 @@ private:
 
 	UPROPERTY(meta = (BindWidget))
 	UVerticalBox* VerticalBox_65;
-
-	UPROPERTY()
-		UGameUserSettings* GameUserSettings;
 
 	UPROPERTY()
 		int CurrentWindowMode;

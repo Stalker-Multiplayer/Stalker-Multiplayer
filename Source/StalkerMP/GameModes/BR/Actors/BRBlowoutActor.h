@@ -40,6 +40,7 @@ public:
 	ABRBlowoutActor();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
@@ -66,15 +67,6 @@ private:
 
 	UPROPERTY()
 		float CurrentBlowoutDamage = 0;
-
-	UPROPERTY()
-		float CmPerPixel = 100;
-
-	UPROPERTY()
-		FVector2D TextureSize = FVector2D(128, 128);
-
-	UPROPERTY()
-		FVector2D TextureOffset = FVector2D(0, 0);
 
 	UPROPERTY(ReplicatedUsing = OnRep_IsEnabled)
 		int IsEnabled = -1;

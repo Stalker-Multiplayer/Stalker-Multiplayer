@@ -1,5 +1,7 @@
 # StalkerMP на Windows · Unreal Engine 5.9
 
+[Замысел игры](DESIGN.md) · [Устройство проекта](ARCHITECTURE.md) · [Задание на вторую фазу «Двор после выброса»](PHASE2.md)
+
 ## Первый запуск
 
 1. Установи Unreal Engine 5.9 с поддержкой Win64, инструменты C++ x64 для Visual Studio, Windows SDK и Git LFS. Для сборки редактора выбери также отдельный компонент **.NET Framework 4.8.1 SDK** в Visual Studio Installer. Проверена сборка с Build Tools 2026, MSVC 14.52 и SDK 10.0.26100. Для игры нужны DX12 и Shader Model 6.
@@ -66,9 +68,39 @@
 .\Tools\Tests\TestMultiplayer.ps1 -Map Zaton
 ```
 
-[Сценарий Zone](Tools/Tests/Gauntlet/Zone.cs) использует [Gauntlet](https://dev.epicgames.com/documentation/en-us/unreal-engine/running-gauntlet-tests-in-unreal-engine) через `RunUAT RunUnreal -build=editor`. AutomationTool собирает C#-модуль и запускает выделенный сервер и двух клиентов без графики и Steam. Сервер читает копию конфига с суточным циклом в одну минуту. До первого входа тест проверяет лут и смену прогноза, затем по очереди подключает клиентов и сверяет число игроков и следующий прогноз.
+[Сценарий Zone](Tools/Tests/Gauntlet/Zone.cs) использует [Gauntlet](https://dev.epicgames.com/documentation/en-us/unreal-engine/running-gauntlet-tests-in-unreal-engine) через `RunUAT RunUnreal -build=editor`. AutomationTool собирает C#-модуль и запускает выделенный сервер и двух клиентов без графики и Steam. Сервер читает копию конфига с суточным циклом в одну минуту. До первого входа тест проверяет лут и смену прогноза. Затем он по очереди подключает клиентов, проверяет число игроков, материал карты из нужного подуровня и фактическую смену интервалов погоды на всех трёх процессах.
 
 Запрашиваются порты 17778 и 37017. После смены карты тест берёт фактический порт из журнала. Настройки ролей изолированы в `Saved/Gauntlet/Zone-*/`, журналы находятся в подкаталоге `Logs/`. При ошибке команда возвращает ненулевой код. Время ожидания каждого этапа можно увеличить параметром `-TimeoutSeconds 300`.
+
+Для проверки подключения во время запуска добавь `-EarlyJoin`. В этом сценарии первый клиент подключается после показа слоёв, пока сервер ещё не разместил лут. Тест сверяет, что в Zone после готовности попал именно ожидавший контроллер и что оба игрока вошли по одному разу. Ожидание включается только тестовым флагом в сборках с `WITH_DEV_AUTOMATION_TESTS`. Сравнение нагрузки через `-ProfileSeconds` использует обычный запуск.
+
+### Проверка изменений архитектуры
+
+Закрой редактор и запусти из корня проекта в Windows PowerShell. Каждый этап должен завершиться успешно. Для отчёта выбирай новый каталог.
+
+```powershell
+. .\Tools\FindUE59.ps1
+$project = "$PWD\StalkerMP.uproject"
+$editor = "$env:UE59_ROOT\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+$report = "$PWD\Saved\Automation-$(Get-Date -Format yyyyMMdd-HHmmss)"
+& "$env:UE59_ROOT\Engine\Build\BatchFiles\Build.bat" StalkerMPEditor Win64 Development "-Project=$project" -WaitMutex
+if ($LASTEXITCODE) { throw "Editor build failed" }
+& $editor $project -run=CompileAllBlueprints -IgnoreFolder=/Engine -unattended -NoSteam -NullRHI
+if ($LASTEXITCODE) { throw "Blueprint compilation failed" }
+& $editor $project "-ExecCmds=Automation RunTests StalkerMP" "-TestExit=Automation Test Queue Empty" "-ReportExportPath=$report" -unattended -NoSteam -NullRHI -NoSound
+if ($LASTEXITCODE) { throw "Automation failed" }
+$result = Get-Content -Raw -LiteralPath "$report\index.json" -ErrorAction Stop | ConvertFrom-Json
+$result.tests | Format-Table fullTestPath, state
+if (-not $result.tests -or ($result.tests | Where-Object { $_.state -ne 'Success' })) { throw "Check Automation report" }
+.\Tools\Tests\TestMultiplayer.ps1
+if ($LASTEXITCODE) { throw "Develop failed" }
+.\Tools\Tests\TestMultiplayer.ps1 -Map Zaton
+if ($LASTEXITCODE) { throw "Zaton failed" }
+.\Tools\Tests\TestMultiplayer.ps1 -EarlyJoin
+if ($LASTEXITCODE) { throw "Early join failed" }
+```
+
+Сверь состав отчёта с [тестами проекта](Source/StalkerMP/Tests). Проверь в журнале компиляции загрузку Blueprint из `/Game`, включая ZoneGameModeBP, PlayerCharacterBP, PlayerCharacterUIBP, InventoryUIBP, WeatherActorBP и меню. Повтори [ручные проверки](ARCHITECTURE.md#checks) с графикой. Для сборки игры и выделенного сервера используй соответствующие цели `StalkerMP` и `StalkerMPServer` на установке движка с поддержкой этих целей.
 
 ### Проверка здоровья через GAS
 

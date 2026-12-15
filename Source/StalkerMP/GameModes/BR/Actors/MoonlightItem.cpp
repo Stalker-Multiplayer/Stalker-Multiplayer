@@ -32,13 +32,12 @@ void AMoonlightItem::AddItemDetailArguments(FFormatNamedArguments& Args) const
 	Args.Add("SecondsLast", SafeZoneShrinkTime);
 }
 
-void AMoonlightItem::BeforeUse()
-{
-
-}
-
 void AMoonlightItem::AfterUse()
 {
+	if (!HasAuthority() || !IsValid(GetOwner()) || !SafeZoneActorClass)
+	{
+		return;
+	}
 	FTransform SpawnTransform;
 	SpawnTransform.SetLocation(GetOwner()->GetActorLocation());
 
@@ -46,6 +45,10 @@ void AMoonlightItem::AfterUse()
 	SpawnInfo.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 	ABRSafeZoneActor* SafeZoneActor = GetWorld()->SpawnActor<ABRSafeZoneActor>(SafeZoneActorClass, SpawnTransform, SpawnInfo);
+	if (!IsValid(SafeZoneActor))
+	{
+		return;
+	}
 	SafeZoneActor->SetParams(SafeZoneSize, 0, SafeZoneExpandTime, SafeZoneShrinkTime, false);
 
 	Super::AfterUse();

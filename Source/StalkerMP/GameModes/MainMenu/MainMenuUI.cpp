@@ -2,19 +2,13 @@
 
 #include "MainMenuUI.h"
 
+#include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/GameModes/MainMenu/MainMenuPlayerController.h"
 
 
 FString UMainMenuUI::GetGameVersion()
 {
-	FString ProjectVersion;
-	GConfig->GetString(
-		TEXT("/Script/EngineSettings.GeneralProjectSettings"),
-		TEXT("ProjectVersion"),
-		ProjectVersion,
-		GGameIni
-	);
-	return ProjectVersion;
+	return UStalkerMPGameInstance::GetGameVersion();
 }
 
 void UMainMenuUI::OpenServerBrowser()

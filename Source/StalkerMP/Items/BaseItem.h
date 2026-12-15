@@ -3,59 +3,33 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Components/SceneComponent.h"
 #include "GameFramework/Actor.h"
 #include "BaseItem.generated.h"
 
 class APlayerCharacter;
-class ADeadBodyBackpack;
 class UInventoryComponent;
-class UInventoryUI;
 class UItemWidget;
+class USoundBase;
+class UTexture2D;
 class UTooltipWidget;
-
 
 UCLASS()
 class STALKERMP_API ABaseItem : public AActor
 {
 	GENERATED_BODY()
 
-
-
-
-// ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
-
-public:	
-	// Sets default values for this actor's properties
+public:
 	ABaseItem();
+	virtual void OnRep_Owner() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-
-
-
-// ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
-
-private:
-
-	UPROPERTY()
-		UItemWidget* ItemWidget;
-
-	TWeakObjectPtr<UInventoryUI> ItemWidgetOwner;
-
-
 protected:
+	// Local caches of AActor::Owner. The inventory is a default subobject of the pawn.
+	UPROPERTY(BlueprintReadOnly, Transient)
+	UInventoryComponent* InventoryComponent = nullptr;
 
-	UPROPERTY(BlueprintReadOnly, Replicated)
-		UInventoryComponent* InventoryComponent;
-
-	UPROPERTY(BlueprintReadOnly)
-		UInventoryComponent* InventoryComponentForPickup;
-
-	UPROPERTY(BlueprintReadOnly)
-		ADeadBodyBackpack* DeadBodyBackpack;
-
-	UPROPERTY(BlueprintReadOnly, Replicated)
-		APlayerCharacter* PlayerCharacter;
+	UPROPERTY(BlueprintReadOnly, Transient)
+	APlayerCharacter* PlayerCharacter = nullptr;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		FIntPoint InventorySize = FIntPoint(1, 1);
@@ -94,93 +68,36 @@ public:
 		TSubclassOf<UTooltipWidget> TooltipWidgetClass;
 
 
-// ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
-
 private:
+	friend class UInventoryComponent;
 
-	// Dropping and picking up the same instance also invalidates a delayed use.
 	uint32 InventoryRevision = 0;
+	void SetHolder(AActor* NewOwner);
+	void RefreshHolder();
 	void FinishUse(TWeakObjectPtr<APlayerCharacter> OriginalUser, uint32 OriginalRevision);
 
-
 protected:
-
 	virtual void AddItemDetailArguments(FFormatNamedArguments& Args) const {}
-
-	UFUNCTION()
-		virtual void BeforeUse();
-
-	UFUNCTION()
-		virtual void AfterUse();
-
+	virtual void AfterUse();
+	virtual void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter);
 
 public:
-
-	UFUNCTION()
-		FText GetItemName() { return ItemName; }
-
-	UFUNCTION()
-		FText GetItemDetails() const;
-
-	UFUNCTION()
-		void SetInventoryComponent(UInventoryComponent* TheInventoryComponent);
-
-	UFUNCTION()
-		UInventoryComponent* GetInventoryComponent() { return InventoryComponent; }
-
-	UFUNCTION()
-		void SetInventoryComponentForPickup(UInventoryComponent* TheInventoryComponent) { InventoryComponentForPickup = TheInventoryComponent; }
-
-	UFUNCTION()
-		void SetDeadBodyBackpack(ADeadBodyBackpack* TheDeadBodyBackpack) { DeadBodyBackpack = TheDeadBodyBackpack; }
-
-	UFUNCTION()
-		ADeadBodyBackpack* GetDeadBodyBackpack() { return DeadBodyBackpack; }
-
-	UFUNCTION()
-		virtual void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter);
-
-	UFUNCTION()
-		virtual void OnPossess();
-
-	UFUNCTION()
-		void CreateItemWidget(UInventoryUI* InventoryUI);
-
-	UFUNCTION()
-		void RemoveItemWidget();
-
-	bool HasWidgetFor(const UInventoryUI* UI) const;
-
-	UFUNCTION()
-		UTexture2D* GetIconImageTexture() { return IconImageTexture; }
-
-	UFUNCTION()
-		UItemWidget* GetItemWidget() { return ItemWidget; }
-
-	UFUNCTION()
-		FIntPoint GetInventorySize() { return InventorySize; }
-
-	UFUNCTION()
-		bool IsCanBeUsed() { return CanBeUsed; }
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_Use();
-
-	UFUNCTION()
-		void Pickup();
-
-	UFUNCTION(NetMulticast, Reliable)
-		virtual void Multicast_SetPosition(FVector NewLocation, FRotator NewRotation);
-
-	UFUNCTION()
-		void SetPickable(bool IsPickable);
-
+	virtual void OnPossess() {}
+	FText GetItemName() const { return ItemName; }
+	FText GetItemDetails() const;
+	TSubclassOf<UItemWidget> GetItemWidgetClass() const { return ItemWidgetClass; }
+	UTexture2D* GetIconImageTexture() const { return IconImageTexture; }
+	FIntPoint GetInventorySize() const { return InventorySize; }
+	UInventoryComponent* GetInventoryComponent() const { return InventoryComponent; }
+	bool IsCanBeUsed() const { return CanBeUsed; }
 	bool GetCanBePickedUp() const { return CanBePickedUp; }
 
+	UFUNCTION(Server, Reliable)
+	void Server_Use();
+
 	UFUNCTION()
-		virtual void OnRep_CanBePickedUp();
+	virtual void OnRep_CanBePickedUp();
 
 	UFUNCTION(BlueprintImplementableEvent)
-		FTransform GetSpawnTransformOffset();
-	
+	FTransform GetSpawnTransformOffset();
 };

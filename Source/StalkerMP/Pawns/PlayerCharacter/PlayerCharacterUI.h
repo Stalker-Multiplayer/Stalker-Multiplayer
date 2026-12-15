@@ -10,58 +10,48 @@
 
 class APlayerCharacter;
 class UCrosshairWidget;
-
+class UProgressBar;
 
 UCLASS()
 class STALKERMP_API UPlayerCharacterUI : public UHideableWidget
 {
 	GENERATED_BODY()
 
-
-
-
-// ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
-
 private:
-
 	UPROPERTY()
-		class APlayerCharacter* PlayerCharacter;
-
-
-
-
-// ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
+	TObjectPtr<APlayerCharacter> PlayerCharacter;
 
 protected:
+	UPROPERTY(BlueprintReadOnly, Category = "Status", meta = (BindWidgetOptional))
+	TObjectPtr<UProgressBar> ProgressBar_LongAction;
 
 	UFUNCTION(BlueprintPure, Category = "Status")
-		float GetHealthPercent();
+	float GetHealthPercent();
 
 	UFUNCTION(BlueprintPure, Category = "Status")
-		float GetHealth();
+	float GetHealth();
 
 	UFUNCTION(BlueprintPure, Category = "Status")
-		float GetPainStrength();
-	
-	UFUNCTION(BlueprintPure, Category = "Status")
-		int GetCurrentFireMode();
+	float GetPainStrength();
 
 	UFUNCTION(BlueprintPure, Category = "Status")
-		int GetCurrentAmmo();
+	int GetCurrentFireMode();
 
 	UFUNCTION(BlueprintPure, Category = "Status")
-		int GetAmmoInInventory();
+	int GetCurrentAmmo();
+
+	UFUNCTION(BlueprintPure, Category = "Status")
+	int GetAmmoInInventory();
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UCrosshairWidget* GetCrosshairWidget();
-
+	UCrosshairWidget* GetCrosshairWidget();
 
 public:
+	void ShowItemUse(float Duration, float Elapsed);
 
 	UFUNCTION()
-		void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter);
+	void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter);
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		void SetIsDoingLongAction(float LongActionTime, bool TheIsDoingLongAction);
-
+	void SetIsDoingLongAction(float LongActionTime, bool TheIsDoingLongAction);
 };

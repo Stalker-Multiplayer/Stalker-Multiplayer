@@ -31,34 +31,6 @@ public:
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
-private:
-
-	UFUNCTION()
-		float NormalizeCrosshairLinesGap(float Gap);
-
-	UFUNCTION()
-		float NormalizeCrosshairLinesLength(float Length);
-
-	UFUNCTION()
-		float NormalizeCrosshairLinesThickness(float Thickness);
-
-	UFUNCTION()
-		float NormalizeCrosshairInaccuracyScale(float Scale);
-
-	UFUNCTION()
-		int NormalizeMinimapSize(int Size);
-
-	UFUNCTION()
-		float NormalizeMinimapZoom(float Zoom);
-
-	UFUNCTION()
-		float NormalizeMinimapIconsScale(float Scale);
-
-	UFUNCTION()
-		float NormalizeMapIconsScale(float Scale);
-
-
-
 protected:
 
 	UFUNCTION(BlueprintCallable)

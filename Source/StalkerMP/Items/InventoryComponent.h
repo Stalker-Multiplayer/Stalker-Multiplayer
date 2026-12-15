@@ -1,344 +1,93 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
+#include "InventoryContents.h"
 #include "InventoryComponent.generated.h"
 
-class APlayerCharacter;
-class USphereComponent;
-class UInventoryUI;
-class ABaseItem;
 class ABaseStackableItem;
-class AArmorItem;
-class ABaseWeaponItem;
 class ADeadBodyBackpack;
+class APlayerCharacter;
+class USoundBase;
 
-
-
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnItemPickedUpDelegate, ABaseItem*, PickedItem);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnItemDroppedDelegate, ABaseItem*, DroppedItem);
-
-USTRUCT()
-struct FBackpackItemWrapper
-{
-	GENERATED_BODY()
-
-public:
-	UPROPERTY()
-		ABaseItem* Item = NULL;
-
-	UPROPERTY()
-		FIntPoint InventoryPosition = FIntPoint(-1, -1);
-
-
-	bool operator==(const FBackpackItemWrapper OtherItem) const
-	{
-		return Item == OtherItem.Item;
-	}
-
-	bool operator!=(const FBackpackItemWrapper OtherItem) const
-	{
-		return Item != OtherItem.Item;
-	}
-
-};
-
-
-UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
+UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class STALKERMP_API UInventoryComponent : public USceneComponent
 {
 	GENERATED_BODY()
 
-
-
-
-// ------------------------------------------------------------------------- Delegates --------------------------------------------------------------------------
-
 public:
-
-	static FOnItemPickedUpDelegate OnItemPickedUpDelegate;
-	static FOnItemDroppedDelegate OnItemDroppedDelegate;
-
-
-
-
-// ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
-
-public:	
-	// Sets default values for this component's properties
 	UInventoryComponent();
-	
-	virtual void BeginPlay();
+	virtual void BeginPlay() override;
 
+	DECLARE_MULTICAST_DELEGATE(FOnContentsChanged);
+	FOnContentsChanged OnContentsChanged;
 
+	const FInventoryContents& GetContents() const { return Contents; }
+	FIntPoint GetBackpackSize() const { return BackpackSize; }
+	ABaseWeaponItem* GetWeapon1() const;
+	ABaseWeaponItem* GetWeapon2() const;
+	ABaseWeaponItem* GetWeapon3() const;
 
+	bool OwnsItem(const ABaseItem* Item) const;
+	bool CanPickupItem(ABaseItem* Item) const;
 
-// ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
+	// These are player requests. All destinations and quantities are checked on the server.
+	UFUNCTION(Server, Reliable)
+	void Server_PickupItem(ABaseItem* Item);
 
-private:
+	UFUNCTION(Server, Reliable)
+	void Server_MoveItem(ABaseItem* Item, ESlotType Slot, FIntPoint Position);
 
-	UPROPERTY()
-		APlayerCharacter* PlayerCharacter;
+	UFUNCTION(Server, Reliable)
+	void Server_DropItem(ABaseItem* Item);
 
-	UPROPERTY()
-		USphereComponent* PickupSphere;
+	// Server-side gameplay only. A partial pickup leaves the remainder with its original holder.
+	int32 TryPickup(ABaseItem* Item);
+	void OnPossess();
+	bool CanSelectWeapon(const ABaseWeaponItem* Item) const;
+	void SelectWeapon(ABaseWeaponItem* Item);
+	void OnItemUsed(ABaseItem* Item);
+	void RemoveFromStacks(TSubclassOf<ABaseStackableItem> ItemClass, int32 Amount);
+	void FillDeadBodyBackpack(ADeadBodyBackpack* Container);
+	void DestroyAllItems();
 
-	UPROPERTY()
-		UInventoryUI* InventoryUI;
-
-	UPROPERTY()
-		TArray<ABaseItem*> ItemsAvailableForPickup;
-
-	UPROPERTY(Replicated)
-		TArray<ABaseItem*> AllItems;
-
-	UPROPERTY(ReplicatedUsing = OnRep_ItemsInBackpack)
-		TArray<FBackpackItemWrapper> ItemsInBackpack;
-
-	UPROPERTY(ReplicatedUsing = OnRep_ArmorItem)
-		AArmorItem* ArmorItem;
-
-	UPROPERTY(Replicated)
-		ABaseWeaponItem* WeaponItem;
-
-	UPROPERTY(ReplicatedUsing = OnRep_WeaponSlot1Item)
-		ABaseWeaponItem* WeaponSlot1Item;
-
-	UPROPERTY(ReplicatedUsing = OnRep_WeaponSlot2Item)
-		ABaseWeaponItem* WeaponSlot2Item;
-
-	UPROPERTY(Replicated)
-		ABaseWeaponItem* WeaponSlot3Item;
-
+	int32 Backpack_CountStackableItemsOfType(TSubclassOf<ABaseStackableItem> ItemType) const;
+	void Backpack_GetStackableItemsOfType(TSubclassOf<ABaseStackableItem> ItemType, TArray<ABaseStackableItem*>& Result) const;
 
 protected:
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	TSubclassOf<ABaseWeaponItem> WeaponSlot3ItemClass;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		TSubclassOf<ABaseWeaponItem> WeaponSlot3ItemClass;
-
-	UPROPERTY()
-		FBackpackItemWrapper EMPTY_BACKPACK_ITEM_WRAPPER = FBackpackItemWrapper();
+	FIntPoint BackpackSize = FIntPoint(1, 1);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		FIntPoint BackpackSize = FIntPoint(1, 1);
+	TObjectPtr<USoundBase> PickupSound;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USoundBase* PickupSound;
+	TObjectPtr<USoundBase> DropSound;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USoundBase* DropSound;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USoundBase* ItemMoveSound;
-
-
-
-
-// ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
+	TObjectPtr<USoundBase> ItemMoveSound;
 
 private:
+	UPROPERTY(ReplicatedUsing = OnRep_Contents)
+	FInventoryContents Contents;
 
+	UPROPERTY(Replicated)
+	TObjectPtr<ABaseWeaponItem> WeaponSlot3Item;
 
-	// General
+	UFUNCTION()
+	void OnRep_Contents();
 
+	UFUNCTION()
+	void OnItemDestroyed(AActor* Actor);
+
+	APlayerCharacter* GetCharacter() const;
 	bool CanMoveItem(ABaseItem* Item) const;
-	bool OwnsItem(ABaseItem* Item) const;
-	void ShowPickupItem(ABaseItem* Item);
-
-	UFUNCTION()
-		void AddItemIfNeeded(ABaseItem* Item);
-
-	UFUNCTION()
-		void OnItemBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult &SweepResult);
-
-	UFUNCTION()
-		void OnItemEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
-
-
-	// Utils
-
-	UFUNCTION()
-		bool RectanglesOverlap(FIntPoint L1, FIntPoint R1, FIntPoint L2, FIntPoint R2)
-		{
-			if (L1.X > R2.X || L2.X > R1.X)
-			{
-				return false;
-			}
-
-			if (L1.Y > R2.Y || L2.Y > R1.Y)
-			{
-				return false;
-			}
-
-			return true;
-		}
-
-	UFUNCTION()
-		FIntPoint InvertPoint(FIntPoint Point)
-		{
-			return FIntPoint(Point.Y, Point.X);
-		}
-
-
-	// Backpack
-
-	void FinishStackTransfer(ABaseStackableItem* Source);
-
-	UFUNCTION()
-		FBackpackItemWrapper Backpack_GetItemWrapper(ABaseItem* Item);
-
-	UFUNCTION()
-		FIntPoint Backpack_FindPlaceToPutItemTo(ABaseItem* Item);
-
-
-	// Items
-
-	UFUNCTION()
-		void RemoveFromPreviousSlot(ABaseItem* Item, bool UpdateOnlySlot);
-
-	UFUNCTION()
-		void SetWeaponItem(ABaseWeaponItem* TheWeaponItem);
-
-	UFUNCTION()
-		void OnRep_ItemsInBackpack();
-
-	UFUNCTION()
-		void OnRep_ArmorItem();
-
-	UFUNCTION()
-		void OnRep_WeaponSlot1Item();
-
-	UFUNCTION()
-		void OnRep_WeaponSlot2Item();
-
-
-public:
-
-
-	// General
-
-	UFUNCTION()
-		bool CanPickupItem(ABaseItem* Item);
-
-	UFUNCTION()
-		void FillDeadBodyBackpack(ADeadBodyBackpack* DeadBodyBackpack);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_PickupItem(ABaseItem* Item);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_DropItem(ABaseItem* Item);
-	
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_DropAllItems();
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_RemoveFromInventory(ABaseItem* Item);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_DestroyItem(ABaseItem* Item);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_OnItemUsed(ABaseItem* Item);
-
-
-	// Backpack
-
-	UFUNCTION()
-		FBackpackItemWrapper Backpack_GetItemAt(int X, int Y);
-
-	UFUNCTION()
-		bool Backpack_CanPutItemTo(ABaseItem* Item, int X, int Y);
-
-	UFUNCTION()
-		bool Backpack_CanAddToExistingStacks(ABaseStackableItem* StackableItem);
-
-	UFUNCTION()
-		bool Backpack_CanAddToStackAt(ABaseStackableItem* StackableItem, int X, int Y);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Backpack_Server_PutItemTo(ABaseItem* Item, int X, int Y);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Backpack_Server_AddToStackAt(ABaseStackableItem* StackableItem, int X, int Y);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Backpack_Server_AddToExistingStacks(ABaseStackableItem* StackabeItem);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Backpack_Server_RemoveFromExistingStacks(TSubclassOf<ABaseStackableItem> StackableItemClass, int RemoveAmount);
-
-	UFUNCTION()
-		int Backpack_CountItemsOfType(TSubclassOf<ABaseItem> ItemType);
-
-	UFUNCTION()
-		int Backpack_CountStackableItemsOfType(TSubclassOf<ABaseStackableItem> ItemType);
-
-	UFUNCTION()
-		void Backpack_GetItemsOfType(TSubclassOf<ABaseItem> ItemType, TArray<ABaseItem*> &ReturnArray);
-
-	UFUNCTION()
-		void Backpack_GetStackableItemsOfType(TSubclassOf<ABaseStackableItem> ItemType, TArray<ABaseStackableItem*> &ReturnArray);
-
-
-	// Slots
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Armor_Server_PutItem(AArmorItem* TheArmorItem);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Weapon1_Server_PutItem(ABaseWeaponItem* TheWeaponItem);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Weapon2_Server_PutItem(ABaseWeaponItem* TheWeaponItem);
-
-	UFUNCTION(Server, Reliable, WithValidation)
-		void Server_UseWeapon(ABaseWeaponItem* TheWeaponItem);
-
-	UFUNCTION()
-		ABaseWeaponItem* GetWeapon1();
-
-	UFUNCTION()
-		ABaseWeaponItem* GetWeapon2();
-
-	UFUNCTION()
-		ABaseWeaponItem* GetWeapon3();
-
-
-	// Etc
-
-	UFUNCTION()
-		void OnPossess();
-
-	UFUNCTION()
-		void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter);
-
-	UFUNCTION()
-		void SetPickupSphere(USphereComponent* ThePickupSphere);
-
-	UFUNCTION()
-		void SetInventoryUI(UInventoryUI* TheInventoryUI);
-
-	UFUNCTION()
-		FIntPoint GetBackpackSize() { return BackpackSize; }
-
-	UFUNCTION()
-		void OnItemUpdate(ABaseItem* Item);
-
-	UFUNCTION(Client, Reliable)
-		void Client_OnItemPickedUp(ABaseItem* Item);
-
-	UFUNCTION(Client, Reliable)
-		void Client_OnItemDropped(ABaseItem* Item);
-	
-	UFUNCTION()
-		// We need this this keep items replication relevant when owner moves
-		void UpdateItemsLocation(FVector Location);
-
-	UFUNCTION()
-		void DestroyAllItems();
-
-
+	bool MoveItem(ABaseItem* Item, ESlotType Slot, FIntPoint Position);
+	void RefreshEquipment(ABaseWeaponItem* Preferred = nullptr);
+	void DropAtFeet(ABaseItem* Item);
+	int32 MergeStack(ABaseStackableItem* Source, ABaseStackableItem* Target);
+	void DestroyConsumedItem(ABaseItem* Item);
 };
