@@ -1,24 +1,12 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Zone Server" type="Uproject" factoryName="rider.uproject">
-    <option name="PROJECT_FILE_PATH" value="$PROJECT_DIR$/StalkerMP.uproject" />
-    <configuration_0>
-      <option name="CONFIGURATION" value="Development Editor" />
-      <option name="PLATFORM" value="Win64" />
-      <option name="CURRENT_LAUNCH_PROFILE" value="Local" />
-      <Local setup="0">
-        <option name="CUSTOM_PROGRAM_PARAMETERS" value="-server -Port=7778 -QueryPort=27017 -ServerConfig=Server_Zone.cfg -SettingsDir=&quot;$PROJECT_DIR$/GameFiles/ConfigExamples&quot; -ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False -log" />
-      </Local>
-    </configuration_0>
-    <configuration_1>
-      <option name="CONFIGURATION" value="DebugGame Editor" />
-      <option name="PLATFORM" value="Win64" />
-      <option name="CURRENT_LAUNCH_PROFILE" value="Local" />
-      <Local setup="0">
-        <option name="CUSTOM_PROGRAM_PARAMETERS" value="-server -Port=7778 -QueryPort=27017 -ServerConfig=Server_Zone.cfg -SettingsDir=&quot;$PROJECT_DIR$/GameFiles/ConfigExamples&quot; -ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False -log" />
-      </Local>
-    </configuration_1>
-    <method v="2">
-      <option name="Build" />
-    </method>
+  <configuration default="false" name="Zone Server" type="ShConfigurationType">
+    <option name="SCRIPT_PATH" value="$PROJECT_DIR$/Tools/Launch/StartRole.ps1" />
+    <option name="SCRIPT_OPTIONS" value="Server" />
+    <option name="SCRIPT_WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="INTERPRETER_PATH" value="C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe" />
+    <option name="INTERPRETER_OPTIONS" value="-NoProfile -ExecutionPolicy Bypass -File" />
+    <option name="EXECUTE_IN_TERMINAL" value="false" />
+    <option name="EXECUTE_SCRIPT_FILE" value="true" />
+    <method v="2" />
   </configuration>
 </component>
