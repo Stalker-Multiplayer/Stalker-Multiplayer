@@ -52,7 +52,7 @@
 
 - **Состав на Pawn (`OwnerActor = AvatarActor = Pawn`):** штатный `UAbilitySystemComponent` (`Mixed` у игрока), [UZoneHealthSet](Source/StalkerMP/Health/ZoneHealthSet.h) (`Health`, `MaxHealth`, мета-атрибуты `Damage`, `Healing`) и [UHealthComponent](Source/StalkerMP/Health/HealthComponent.h) без `Tick` и собственной репликации.
 - **Инициализация:** компоненты создаются как default subobjects в конструкторе. В `PostInitializeComponents` (на сервере) `InitializeHealth` задаёт `MaxHealth` и `Health`. При смене контроллера используется `RefreshAbilityActorInfo`, без повторного `InitAbilityActorInfo` и без сброса HP.
-- **Эффекты:** [UZoneDamageEffect и UZoneHealEffect](Source/StalkerMP/Health/ZoneHealthEffects.cpp) — два мгновенных `UGameplayEffect` с `SetByCaller` (`Data.Damage`, `Data.Healing`). `UHealthComponent` отклоняет повторный вход, мёртвое тело и неположительные/нечисловые значения и возвращает фактическую дельту.
+- **Эффекты и теги:** [UZoneDamageEffect и UZoneHealEffect](Source/StalkerMP/Health/ZoneHealthEffects.cpp) — два мгновенных `UGameplayEffect` с `SetByCaller` (`Data.Damage`, `Data.Healing`). `UZoneHealthSet` принимает стандартные и периодические `GameplayEffect` (ограничение `PendingEffect` снято). Общие теги вынесены в [ZoneGameplayTags](Source/StalkerMP/GameplayTags/ZoneGameplayTags.h). `UHealthComponent` отклоняет повторный вход, мёртвое тело и неположительные/нечисловые значения и возвращает фактическую дельту.
 - **Репликация:** `Health` и `MaxHealth` реплицируются с `COND_OwnerOnly` и `REPNOTIFY_Always`; `IsDead` — всем релевантным клиентам. Виджет [PlayerCharacterUI](Source/StalkerMP/Pawns/PlayerCharacter/PlayerCharacterUI.cpp) защищён от деления на ноль и округляет положительный остаток `< 1` вверх до `1`, а при `IsDead` персонаж возвращает `0`.
 - **Нюансы UE 5.9:** `GetAbilitySystemGlobals` сам инициализирует глобальные данные; у успешно применённого `Instant` GE `FActiveGameplayEffectHandle::IsValid()` возвращает `false` (проверять `WasSuccessfullyApplied()` и фактическую дельту); `showdebug abilitysystem` требует `AHUD`, а в Zone `HUDClass = None`.
 
@@ -77,15 +77,18 @@
 <a id="next"></a>
 ## 7. Ориентиры развития (без преждевременных абстракций)
 
-- **Аномалии, радиация и эффекты экипировки:** строить на **штатных механизмах GAS** — `GameplayTags` для классификации (`Hazard.Radiation`), длительные/периодические `GameplayEffect` для воздействий и баффов/резистов костюмов, `TargetTagRequirements` / `Immunity` для иммунитета и `GameplayEffectHandle` для снятия эффектов при выходе из зоны или снятии предмета. Не дублировать GAS собственным ручным движком расчёта эффектов, пока штатных средств достаточно.
-- **NPC:** использовать ту же тройку компонентов здоровья (`UAbilitySystemComponent` в режиме `Minimal` + `UZoneHealthSet` + `UHealthComponent`), серверный `AIController`, `NavigationSystem` и `StateTree` (плагины `StateTree` и `GameplayStateTree` включены в UE 5.9).
+- **Реализованные подсистемы прототипа Фазы 2 (`Develop_Prototype`):**
+  - `Hazards/` ([ZoneHazardVolume](Source/StalkerMP/Hazards/ZoneHazardVolume.cpp), [ZoneHazardEffects](Source/StalkerMP/Hazards/ZoneHazardEffects.cpp)) — радиационные области через штатные периодические `GameplayEffect` GAS, иммунитет по `GameplayTag` и клиентский постпроцесс для затронутого игрока.
+  - `NPC/` ([ZoneNPCCharacter](Source/StalkerMP/NPC/ZoneNPCCharacter.cpp), [ZoneNPCController](Source/StalkerMP/NPC/ZoneNPCController.cpp), [ZoneShelterActor](Source/StalkerMP/NPC/ZoneShelterActor.cpp)) — базовый серверный NPC с той же тройкой здоровья GAS, навигацией и укрытием со слотами.
+  - `WorldEvents/` ([ZoneBlowoutComponent](Source/StalkerMP/WorldEvents/ZoneBlowoutComponent.cpp), [ZoneYardActor](Source/StalkerMP/WorldEvents/ZoneYardActor.cpp)) — управляемый выброс с репликацией фаз, переключением вариантов двора и наложением спецпогоды `blowout_day` / `blowout_night` через `WeatherActor`.
+- **Дальнейшее развитие:** перенос систем на Затон, оффлайн-симуляция стай, `StateTree`, эвакуация и сохранение добычи.
 - **Новые абстракции и оптимизации** (`IInteractable`, `FFastArraySerializer`, реплицируемые подобъекты предметов, `SmartObjects`, `Mass Entity`, World Partition) вводить только по конкретной задаче или после замера узкого места. План первого прототипа — в [PHASE2.md](PHASE2.md).
 
 <a id="test-tools"></a>
 ## 8. Инструменты тестирования
 
 - **Unreal Automation и CQTest** (`Source/StalkerMP/Tests/`): `bForceIncludeTestsFolder = true`, код ограничен `WITH_DEV_AUTOMATION_TESTS` (сетевые PIE-тесты CQTest — дополнительно `WITH_EDITOR`).
-  - Локальные проверки: `HealthTest`, `InventoryTest`, `ItemInitializationTest`, `CharacterMovementTest`, `ControlBindingTest`, `VideoSettingsTest`, `WeatherTimelineTest`.
+  - Локальные проверки: `HealthTest`, `InventoryTest`, `ItemInitializationTest`, `CharacterMovementTest`, `ControlBindingTest`, `VideoSettingsTest`, `WeatherTimelineTest`, `HazardTest`, `NPCTest`, `WorldEventsTest`.
   - Сетевые PIE-тесты (выделенный сервер + 2 клиента): [HealthNetworkTest.cpp](Source/StalkerMP/Tests/HealthNetworkTest.cpp) и [InventoryNetworkTest.cpp](Source/StalkerMP/Tests/InventoryNetworkTest.cpp).
 - **Gauntlet** ([Tools/Tests/Gauntlet/Zone.cs](Tools/Tests/Gauntlet/Zone.cs), запуск через [TestMultiplayer.ps1](Tools/Tests/TestMultiplayer.ps1)): поднимает выделенный сервер и двух клиентов в отдельных процессах (`RunUnreal -build=editor`). Проверяет загрузку подуровня, один `Zone ready` с лутом при нуле игроков, смену прогноза до входа, последовательное подключение двух клиентов, `PlayerArray`, материал карты и продвижение интервалов погоды.
   - `-EarlyJoin` проверяет вход первого клиента во время запуска мира (флаг `-ZoneTestEarlyJoin` под `WITH_DEV_AUTOMATION_TESTS`).

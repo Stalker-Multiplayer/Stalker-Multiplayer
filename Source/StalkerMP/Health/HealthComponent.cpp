@@ -38,6 +38,7 @@ void UHealthComponent::InitializeHealth(UAbilitySystemComponent& AbilitySystem, 
 	}
 
 	Attributes = &HealthSet;
+	OutOfHealthHandle = Attributes->OnOutOfHealth.AddUObject(this, &UHealthComponent::HandleOutOfHealth);
 	const float Maximum = static_cast<float>(FMath::Max(1, InitialMaxHealth));
 	AbilitySystem.SetNumericAttributeBase(UZoneHealthSet::GetMaxHealthAttribute(), Maximum);
 	AbilitySystem.SetNumericAttributeBase(UZoneHealthSet::GetHealthAttribute(), Maximum);
@@ -46,9 +47,23 @@ void UHealthComponent::InitializeHealth(UAbilitySystemComponent& AbilitySystem, 
 
 void UHealthComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (Attributes)
+	{
+		Attributes->OnOutOfHealth.Remove(OutOfHealthHandle);
+		OutOfHealthHandle.Reset();
+	}
 	OnOutOfHealth.Unbind();
 	Attributes = nullptr;
 	Super::EndPlay(EndPlayReason);
+}
+
+void UHealthComponent::HandleOutOfHealth(AController* InstigatedBy, AActor* DamageCauser)
+{
+	if (bApplyingChange && PendingInstigator.IsValid())
+	{
+		InstigatedBy = PendingInstigator.Get();
+	}
+	OnOutOfHealth.ExecuteIfBound(InstigatedBy, DamageCauser);
 }
 
 float UHealthComponent::TryApplyDamage(float Amount, AController* InstigatedBy, AActor* DamageCauser, const UDamageType* DamageType)
@@ -95,6 +110,7 @@ float UHealthComponent::Apply(EChange Change, float Amount, AController* Instiga
 	}
 
 	TGuardValue<bool> Applying(bApplyingChange, true);
+	TGuardValue<TWeakObjectPtr<AController>> RequestInstigator(PendingInstigator, bDamage ? InstigatedBy : nullptr);
 	// MakeEffectContext defaults to the target ASC's owner. Environmental damage has no instigator.
 	AActor* Initiator = nullptr;
 	if (IsValid(InstigatedBy))
@@ -118,8 +134,6 @@ float UHealthComponent::Apply(EChange Change, float Amount, AController* Instiga
 	}
 	Spec.Data->SetSetByCallerMagnitude(bDamage ? ZoneHealth::Damage : ZoneHealth::Healing, Amount);
 
-	// Instant effects finish synchronously. Keep the original controller even if its pawn changed.
-	TGuardValue<const UGameplayEffect*> Pending(Attributes->PendingEffect, Spec.Data->Def.Get());
 	const FActiveGameplayEffectHandle Result = AbilitySystem->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
 	if (!Attributes || !IsValid(Body) || Body->IsActorBeingDestroyed())
 	{
@@ -134,9 +148,5 @@ float UHealthComponent::Apply(EChange Change, float Amount, AController* Instiga
 	}
 
 	LogRequest(TEXT("applied"), Current);
-	if (Previous > 0.f && Current <= 0.f)
-	{
-		OnOutOfHealth.ExecuteIfBound(InstigatedBy, Source);
-	}
 	return Delta;
 }

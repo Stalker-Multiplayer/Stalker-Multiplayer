@@ -2,8 +2,11 @@
 
 #include "TestMenuUI.h"
 #include "StalkerMP/GameModes/BaseGameMode.h"
+#include "StalkerMP/GameModes/BaseGameState.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/Levels/WeatherActor.h"
+#include "StalkerMP/WorldEvents/ZoneBlowoutComponent.h"
+#include "StalkerMP/WorldEvents/ZoneYardActor.h"
 #include "StalkerMP/StalkerMP.h"
 #include "Components/InputComponent.h"
 #include "EngineUtils.h"
@@ -151,4 +154,64 @@ void UDevToolsComponent::Server_OverrideWeather_Implementation(const FString& Ty
 	{
 		Weather->OverrideWeatherNormal({Type, Type}, Start, {FullStart, FullEnd}, End, true);
 	}
+}
+
+void UDevToolsComponent::Server_TriggerBlowout_Implementation()
+{
+	if (!CanUse(Cast<APlayerController>(GetOwner()))) { return; }
+	if (ABaseGameState* GameState = GetWorld()->GetGameState<ABaseGameState>())
+	{
+		if (UZoneBlowoutComponent* Blowout = GameState->GetBlowoutComponent())
+		{
+			Blowout->TriggerBlowoutNow();
+		}
+	}
+}
+
+void UDevToolsComponent::Server_AdvanceBlowoutPhase_Implementation()
+{
+	if (!CanUse(Cast<APlayerController>(GetOwner()))) { return; }
+	if (ABaseGameState* GameState = GetWorld()->GetGameState<ABaseGameState>())
+	{
+		if (UZoneBlowoutComponent* Blowout = GameState->GetBlowoutComponent())
+		{
+			Blowout->AdvancePhaseNow();
+		}
+	}
+}
+
+FString UDevToolsComponent::GetWorldEventStatusText() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return TEXT("Blowout: unavailable");
+	}
+
+	FString Status;
+	if (const ABaseGameState* GameState = World->GetGameState<ABaseGameState>())
+	{
+		if (const UZoneBlowoutComponent* Blowout = GameState->GetBlowoutComponent())
+		{
+			const FString PhaseName = StaticEnum<EZoneBlowoutPhase>()->GetNameStringByValue(static_cast<int64>(Blowout->GetCurrentPhase()));
+			Status = FString::Printf(TEXT("Blowout: %s | Event: %d | Remaining: %.1fs"),
+				*PhaseName, Blowout->GetEventNumber(), Blowout->GetRemainingPhaseTime());
+		}
+	}
+
+	if (Status.IsEmpty())
+	{
+		Status = TEXT("Blowout: missing component");
+	}
+
+	if (const AZoneYardActor* Yard = Cast<AZoneYardActor>(UGameplayStatics::GetActorOfClass(this, AZoneYardActor::StaticClass())))
+	{
+		Status += FString::Printf(TEXT(" | Yard Variant: %d"), Yard->GetActiveVariantIndex());
+	}
+	else
+	{
+		Status += TEXT(" | Yard Variant: none");
+	}
+
+	return Status;
 }

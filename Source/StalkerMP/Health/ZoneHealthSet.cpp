@@ -1,6 +1,8 @@
 #include "ZoneHealthSet.h"
 
 #include "AbilitySystemComponent.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/Pawn.h"
 #include "GameplayEffectExtension.h"
 #include "Net/UnrealNetwork.h"
 
@@ -54,7 +56,7 @@ void UZoneHealthSet::ClampAttribute(const FGameplayAttribute& Attribute, float& 
 bool UZoneHealthSet::PreGameplayEffectExecute(FGameplayEffectModCallbackData& Data)
 {
 	const FGameplayModifierEvaluatedData& Mod = Data.EvaluatedData;
-	if (!Super::PreGameplayEffectExecute(Data) || !PendingEffect || Data.EffectSpec.Def != PendingEffect
+	if (!Super::PreGameplayEffectExecute(Data)
 		|| !Data.Target.IsOwnerActorAuthoritative() || GetHealth() <= 0.f
 		|| (Mod.Attribute != GetDamageAttribute() && Mod.Attribute != GetHealingAttribute())
 		|| Mod.ModifierOp != EGameplayModOp::AddBase
@@ -62,8 +64,6 @@ bool UZoneHealthSet::PreGameplayEffectExecute(FGameplayEffectModCallbackData& Da
 	{
 		return false;
 	}
-	// Consume permission before any attribute listeners can re-enter with the same effect class.
-	PendingEffect = nullptr;
 	return true;
 }
 
@@ -81,5 +81,19 @@ void UZoneHealthSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackD
 	{
 		const float Next = FMath::Clamp(Previous + (bDamage ? -Amount : Amount), 0.f, GetMaxHealth());
 		Data.Target.SetNumericAttributeBase(GetHealthAttribute(), Next);
+		if (bDamage && Next <= 0.f && Data.Target.IsOwnerActorAuthoritative())
+		{
+			const FGameplayEffectContextHandle& Context = Data.EffectSpec.GetContext();
+			AActor* RawInstigator = Context.GetInstigator();
+			AController* InstigatedBy = Cast<AController>(RawInstigator);
+			if (!InstigatedBy)
+			{
+				if (const APawn* InstigatorPawn = Cast<APawn>(RawInstigator))
+				{
+					InstigatedBy = InstigatorPawn->GetController();
+				}
+			}
+			OnOutOfHealth.Broadcast(InstigatedBy, Context.GetEffectCauser());
+		}
 	}
 }

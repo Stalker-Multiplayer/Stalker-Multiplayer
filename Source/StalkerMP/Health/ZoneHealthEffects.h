@@ -2,13 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "GameplayEffect.h"
-#include "NativeGameplayTags.h"
+#include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
 #include "ZoneHealthEffects.generated.h"
 
 namespace ZoneHealth
 {
-	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage);
-	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Healing);
+	inline const FNativeGameplayTag& Damage = ZoneGameplayTags::Data_Damage;
+	inline const FNativeGameplayTag& Healing = ZoneGameplayTags::Data_Healing;
 }
 
 UCLASS(NotBlueprintable)

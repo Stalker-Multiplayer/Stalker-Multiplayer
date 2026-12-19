@@ -30,6 +30,15 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_OverrideWeather(const FString& Type, FTimecode Start, FTimecode FullStart, FTimecode FullEnd, FTimecode End, bool bSpecial);
 
+	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "DevTools")
+	void Server_TriggerBlowout();
+
+	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "DevTools")
+	void Server_AdvanceBlowoutPhase();
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "DevTools")
+	FString GetWorldEventStatusText() const;
+
 private:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;

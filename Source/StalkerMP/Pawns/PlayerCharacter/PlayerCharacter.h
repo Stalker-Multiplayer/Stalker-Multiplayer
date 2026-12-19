@@ -31,6 +31,7 @@ class UMaterialBillboardComponent;
 class USphereComponent;
 class USpotLightComponent;
 class USoundBase;
+struct FGameplayTag;
 
 // A joining observer needs the current action and its clock, never a replay of past starts.
 USTRUCT()
@@ -111,6 +112,7 @@ private:
 	friend class UInventoryComponent;
 	friend class UStalkerCharacterMovementComponent;
 	TWeakObjectPtr<ABasePlayerController> PresentationController;
+	FDelegateHandle RadiationTagEventHandle;
 	bool bReadyForPresentation = false;
 
 	// Movement
@@ -501,6 +503,8 @@ private:
 	void RefreshLocalPresentation();
 	void AttachLocalPresentation(ABasePlayerController* PlayerController);
 	void DetachLocalPresentation();
+	void OnRadiationTagChanged(const FGameplayTag Tag, int32 NewCount);
+	void UpdateRadiationScreenEffect(bool bActive);
 	void StopLongActionAudio();
 
 	UFUNCTION()

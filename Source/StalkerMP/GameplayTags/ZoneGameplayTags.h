@@ -1,0 +1,13 @@
+#pragma once
+
+#include "NativeGameplayTags.h"
+
+namespace ZoneGameplayTags
+{
+	STALKERMP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage);
+	STALKERMP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Healing);
+
+	STALKERMP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hazard_Radiation);
+	STALKERMP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Immunity_Hazard_Radiation);
+	STALKERMP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Hazard_Radiation);
+}

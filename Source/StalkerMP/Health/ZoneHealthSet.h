@@ -4,7 +4,8 @@
 #include "AttributeSet.h"
 #include "ZoneHealthSet.generated.h"
 
-class UGameplayEffect;
+class AActor;
+class AController;
 
 // The body owns this set for its entire life, including periods without a controller.
 UCLASS()
@@ -13,6 +14,9 @@ class STALKERMP_API UZoneHealthSet final : public UAttributeSet
 	GENERATED_BODY()
 
 public:
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FOutOfHealth, AController* /*InstigatedBy*/, AActor* /*DamageCauser*/);
+	FOutOfHealth OnOutOfHealth;
+
 	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UZoneHealthSet, Health)
 	GAMEPLAYATTRIBUTE_VALUE_GETTER(Health)
 	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UZoneHealthSet, MaxHealth)
@@ -47,9 +51,4 @@ private:
 
 	UFUNCTION()
 	void OnRep_MaxHealth(const FGameplayAttributeData& OldMaxHealth);
-
-	// Only a synchronous request through the component can change HP. A separate
-	// ApplyGameplayEffect call would bypass attribution and the death transition.
-	friend class UHealthComponent;
-	const UGameplayEffect* PendingEffect = nullptr;
 };

@@ -4,9 +4,6 @@
 
 namespace ZoneHealth
 {
-	UE_DEFINE_GAMEPLAY_TAG(Damage, "Data.Damage");
-	UE_DEFINE_GAMEPLAY_TAG(Healing, "Data.Healing");
-
 	static FGameplayModifierInfo MakeModifier(const FGameplayAttribute& Attribute, FGameplayTag Tag)
 	{
 		FSetByCallerFloat Amount;

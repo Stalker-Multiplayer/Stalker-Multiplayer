@@ -33,10 +33,13 @@ public:
 private:
 	enum class EChange { Damage, Healing };
 	float Apply(EChange Change, float Amount, AController* InstigatedBy, AActor* Source, const UDamageType* DamageType);
+	void HandleOutOfHealth(AController* InstigatedBy, AActor* DamageCauser);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UZoneHealthSet> Attributes;
 
+	FDelegateHandle OutOfHealthHandle;
+	TWeakObjectPtr<AController> PendingInstigator;
 	uint32 RequestId = 0;
 	bool bApplyingChange = false;
 };

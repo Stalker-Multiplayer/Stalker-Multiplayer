@@ -2,11 +2,13 @@
 
 #include "CQTest.h"
 #include "Components/ActorTestSpawner.h"
+#include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
 #include "StalkerMP/Health/HealthComponent.h"
 #include "StalkerMP/Health/ZoneHealthEffects.h"
 #include "StalkerMP/Health/ZoneHealthSet.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "AbilitySystemComponent.h"
+#include "GameplayEffectComponents/TargetTagRequirementsGameplayEffectComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/DamageType.h"
 #include <limits>
@@ -95,13 +97,65 @@ TEST_CLASS_WITH_FLAGS(InstantEffects, "StalkerMP.Health", EAutomationTestFlags::
 		ASSERT_THAT(IsNear(98.f, Body->GetHealth(), Tolerance));
 	}
 
-	TEST_METHOD(DirectEffectCannotBypassReceiver)
+	TEST_METHOD(DirectDamageEffectAppliesAndTriggersDeathOnce)
 	{
-		const FGameplayEffectSpecHandle External = ASC->MakeOutgoingSpec(UZoneDamageEffect::StaticClass(), 1.f, ASC->MakeEffectContext());
-		ASSERT_THAT(IsTrue(External.IsValid()));
-		External.Data->SetSetByCallerMagnitude(ZoneHealth::Damage, 50.f);
-		ASC->ApplyGameplayEffectSpecToSelf(*External.Data.Get());
+		auto& Source = SpawnOtherBody();
+		int32 Deaths = 0;
+		Health->OnOutOfHealth.BindLambda([&](AController* Instigator, AActor* Causer)
+		{
+			++Deaths;
+			ASSERT_THAT(IsNull(Instigator));
+			ASSERT_THAT(IsTrue(Causer == &Source));
+			ASSERT_THAT(IsNear(0.f, Body->GetHealth(), Tolerance));
+		});
+
+		const auto ApplyDirectDamage = [&](float Amount)
+		{
+			FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
+			Context.AddInstigator(nullptr, &Source);
+			const FGameplayEffectSpecHandle External = ASC->MakeOutgoingSpec(UZoneDamageEffect::StaticClass(), 1.f, Context);
+			ASSERT_THAT(IsTrue(External.IsValid()));
+			External.Data->SetSetByCallerMagnitude(ZoneGameplayTags::Data_Damage, Amount);
+			ASC->ApplyGameplayEffectSpecToSelf(*External.Data.Get());
+		};
+
+		ApplyDirectDamage(50.f);
+		ASSERT_THAT(IsNear(50.f, Body->GetHealth(), Tolerance));
+		ASSERT_THAT(AreEqual(0, Deaths));
+
+		ApplyDirectDamage(60.f);
+		ASSERT_THAT(IsNear(0.f, Body->GetHealth(), Tolerance));
+		ASSERT_THAT(AreEqual(1, Deaths));
+
+		ApplyDirectDamage(10.f);
+		ASSERT_THAT(IsNear(0.f, Body->GetHealth(), Tolerance));
+		ASSERT_THAT(AreEqual(1, Deaths));
+		Health->OnOutOfHealth.Unbind();
+	}
+
+	TEST_METHOD(ImmunityTagBlocksMatchingGameplayEffect)
+	{
+		UGameplayEffect* RadiationEffect = NewObject<UGameplayEffect>(GetTransientPackage(), NAME_None, RF_Transient);
+		RadiationEffect->DurationPolicy = EGameplayEffectDurationType::Instant;
+		FGameplayModifierInfo Modifier;
+		Modifier.Attribute = UZoneHealthSet::GetDamageAttribute();
+		Modifier.ModifierOp = EGameplayModOp::AddBase;
+		Modifier.ModifierMagnitude = FGameplayEffectModifierMagnitude(FScalableFloat(25.f));
+		RadiationEffect->Modifiers.Add(Modifier);
+
+		UTargetTagRequirementsGameplayEffectComponent& Requirements =
+			RadiationEffect->AddComponent<UTargetTagRequirementsGameplayEffectComponent>();
+		Requirements.ApplicationTagRequirements.IgnoreTags.AddTag(ZoneGameplayTags::Immunity_Hazard_Radiation);
+		Requirements.OngoingTagRequirements.IgnoreTags.AddTag(ZoneGameplayTags::Immunity_Hazard_Radiation);
+
+		ASC->AddLooseGameplayTag(ZoneGameplayTags::Immunity_Hazard_Radiation);
+		FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
+		ASC->ApplyGameplayEffectToSelf(RadiationEffect, 1.f, Context);
 		ASSERT_THAT(IsNear(100.f, Body->GetHealth(), Tolerance));
+
+		ASC->RemoveLooseGameplayTag(ZoneGameplayTags::Immunity_Hazard_Radiation);
+		ASC->ApplyGameplayEffectToSelf(RadiationEffect, 1.f, Context);
+		ASSERT_THAT(IsNear(75.f, Body->GetHealth(), Tolerance));
 	}
 
 	TEST_METHOD(HealingReturnsOnlyRestoredHealth)

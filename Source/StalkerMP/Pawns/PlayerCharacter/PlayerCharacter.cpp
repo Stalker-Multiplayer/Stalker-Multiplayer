@@ -10,6 +10,7 @@
 #include "StalkerMP/DataClasses/GlobalEnums.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/GameModes/BasePlayerState.h"
+#include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
 #include "StalkerMP/Health/HealthComponent.h"
 #include "StalkerMP/Health/ZoneHealthSet.h"
 #include "StalkerMP/Pawns/ZoomableCameraManager.h"
@@ -1675,14 +1676,33 @@ void APlayerCharacter::AttachLocalPresentation(ABasePlayerController* PlayerCont
 			InventoryUI->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
+
+	if (AbilitySystem && !RadiationTagEventHandle.IsValid())
+	{
+		RadiationTagEventHandle = AbilitySystem->RegisterGameplayTagEvent(
+			ZoneGameplayTags::State_Hazard_Radiation,
+			EGameplayTagEventType::NewOrRemoved)
+			.AddUObject(this, &APlayerCharacter::OnRadiationTagChanged);
+		UpdateRadiationScreenEffect(AbilitySystem->HasMatchingGameplayTag(ZoneGameplayTags::State_Hazard_Radiation));
+	}
 }
 
 void APlayerCharacter::DetachLocalPresentation()
 {
-	if (!PlayerCharacterUI && !InventoryUI && PresentationController.IsExplicitlyNull())
+	if (!PlayerCharacterUI && !InventoryUI && PresentationController.IsExplicitlyNull() && !RadiationTagEventHandle.IsValid())
 	{
 		return;
 	}
+
+	if (AbilitySystem && RadiationTagEventHandle.IsValid())
+	{
+		AbilitySystem->UnregisterGameplayTagEvent(
+			RadiationTagEventHandle,
+			ZoneGameplayTags::State_Hazard_Radiation,
+			EGameplayTagEventType::NewOrRemoved);
+		RadiationTagEventHandle.Reset();
+	}
+	UpdateRadiationScreenEffect(false);
 
 	PresentationController.Reset();
 	StopLongActionAudio();
@@ -1703,6 +1723,39 @@ void APlayerCharacter::DetachLocalPresentation()
 	}
 	ReleaseFirstPersonView(PresentedWeapon.Get());
 	FirstPersonMesh->SetAnimInstanceClass(nullptr);
+}
+
+void APlayerCharacter::OnRadiationTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+	UpdateRadiationScreenEffect(NewCount > 0);
+}
+
+void APlayerCharacter::UpdateRadiationScreenEffect(bool bActive)
+{
+	if (!PlayerCamera)
+	{
+		return;
+	}
+
+	FPostProcessSettings& Settings = PlayerCamera->PostProcessSettings;
+	if (bActive)
+	{
+		Settings.bOverride_SceneFringeIntensity = true;
+		Settings.SceneFringeIntensity = 4.0f;
+		Settings.bOverride_VignetteIntensity = true;
+		Settings.VignetteIntensity = 0.75f;
+		Settings.bOverride_FilmGrainIntensity = true;
+		Settings.FilmGrainIntensity = 0.6f;
+	}
+	else
+	{
+		Settings.bOverride_SceneFringeIntensity = false;
+		Settings.SceneFringeIntensity = 0.f;
+		Settings.bOverride_VignetteIntensity = false;
+		Settings.VignetteIntensity = 0.f;
+		Settings.bOverride_FilmGrainIntensity = false;
+		Settings.FilmGrainIntensity = 0.f;
+	}
 }
 
 void APlayerCharacter::DoAction()

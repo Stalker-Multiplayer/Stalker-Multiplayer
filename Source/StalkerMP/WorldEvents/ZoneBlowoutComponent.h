@@ -1,0 +1,75 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "StalkerMP/WorldEvents/ZoneBlowoutTypes.h"
+#include "ZoneBlowoutComponent.generated.h"
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnBlowoutPhaseChanged, const FZoneBlowoutState&);
+
+UCLASS(ClassGroup=(Zone), meta=(BlueprintSpawnableComponent))
+class STALKERMP_API UZoneBlowoutComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UZoneBlowoutComponent();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	FOnBlowoutPhaseChanged OnPhaseChanged;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blowout", meta = (ClampMin = "0.0"))
+	float CalmDuration = 120.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blowout", meta = (ClampMin = "0.0"))
+	float WarningDuration = 15.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blowout", meta = (ClampMin = "0.0"))
+	float ActiveDuration = 20.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blowout", meta = (ClampMin = "0.0"))
+	float AftermathDuration = 30.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blowout")
+	bool bAutoCycleEnabled = false;
+
+	const FZoneBlowoutState& GetBlowoutState() const { return BlowoutState; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Blowout")
+	EZoneBlowoutPhase GetCurrentPhase() const { return BlowoutState.Phase; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Blowout")
+	int32 GetEventNumber() const { return BlowoutState.EventNumber; }
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Blowout")
+	float GetRemainingPhaseTime() const;
+
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Blowout")
+	void StartCycle(float InCalmDuration, float InWarningDuration, float InActiveDuration, float InAftermathDuration);
+
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Blowout")
+	void StopCycle();
+
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Blowout")
+	void TriggerBlowoutNow();
+
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Blowout")
+	void AdvancePhaseNow();
+
+protected:
+	UPROPERTY(ReplicatedUsing = OnRep_BlowoutState, BlueprintReadOnly, Category = "Blowout")
+	FZoneBlowoutState BlowoutState;
+
+	UFUNCTION()
+	void OnRep_BlowoutState();
+
+private:
+	float GetServerWorldTime() const;
+	float GetPhaseDuration(EZoneBlowoutPhase Phase) const;
+	void ScheduleNextPhase(float Duration);
+	void ClearPhaseTimer();
+
+	FTimerHandle PhaseTimerHandle;
+};

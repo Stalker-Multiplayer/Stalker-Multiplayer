@@ -4,12 +4,18 @@
 
 #include "StalkerMP/StalkerMP.h"
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
+#include "StalkerMP/WorldEvents/ZoneBlowoutComponent.h"
 #include "Engine/LevelStreaming.h"
 #include "Materials/MaterialInterface.h"
 #include "Kismet/GameplayStatics.h"
 
 #include "Net/UnrealNetwork.h"
 
+
+ABaseGameState::ABaseGameState()
+{
+	BlowoutComponent = CreateDefaultSubobject<UZoneBlowoutComponent>(TEXT("BlowoutComponent"));
+}
 
 void ABaseGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
