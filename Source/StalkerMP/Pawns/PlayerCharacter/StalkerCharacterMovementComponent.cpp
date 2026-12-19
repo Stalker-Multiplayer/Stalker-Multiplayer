@@ -21,10 +21,10 @@ namespace
 			RequestedFlags = 0;
 		}
 
-		virtual void SetMoveFor(ACharacter* Character, float DeltaTime, const FVector& NewAccel,
+		virtual void SetMoveFor(ACharacter* Character, float InDeltaTime, const FVector& NewAccel,
 			FNetworkPredictionData_Client_Character& ClientData) override
 		{
-			FSavedMove_Character::SetMoveFor(Character, DeltaTime, NewAccel, ClientData);
+			FSavedMove_Character::SetMoveFor(Character, InDeltaTime, NewAccel, ClientData);
 			RequestedFlags = CastChecked<UStalkerCharacterMovementComponent>(Character->GetCharacterMovement())->GetRequestedFlags();
 		}
 

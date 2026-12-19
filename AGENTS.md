@@ -84,7 +84,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 ## Автоматические тесты
 
 - Тесты проекта лежат в `Source/StalkerMP/Tests/` и запускаются через [Unreal Automation](README.md#проверка-здоровья-через-gas). Для игровых объектов и сетевых сценариев в PIE используется [CQTest](https://dev.epicgames.com/documentation/unreal-engine/cqtest-test-framework-for-unreal-engine?lang=en-US).
-- Zone в отдельных процессах проверяет [сценарий Gauntlet](Tools/Tests/Gauntlet/Zone.cs). Запускай `Tools/Tests/TestMultiplayer.ps1` и `Tools/Tests/TestMultiplayer.ps1 -Map Zaton` после сборки редактора. [Устройство проверки](ARCHITECTURE.md#test-tools) описано в `ARCHITECTURE.md`.
+- Zone в отдельных процессах проверяет [сценарий Gauntlet](Tools/Tests/Gauntlet/Zone.cs) ([устройство](ARCHITECTURE.md#test-tools)).
+- Выбирай объём проверки по масштабу изменений, не гоняя весь набор на каждую мелкую правку:
+  - **Локальная правка C++:** сборка `StalkerMPEditor` (или Live Coding при правке только `.cpp`), узкая группа тестов затронутой подсистемы (например, `StalkerMP.Health`) и при необходимости быстрая проверка в `Zone Develop`.
+  - **Изменение `UPROPERTY` / `UFUNCTION` / UMG / компонентов:** добавить `CompileAllBlueprints -IgnoreFolder=/Engine` (или проверку затронутых BP в редакторе).
+  - **Крупный рефакторинг, правки `ZoneGameMode` / стриминга / погоды / входа, обновление UE или чекпоинт перед большим коммитом:** полная цепочка (`CompileAllBlueprints`, все тесты `StalkerMP` и `TestMultiplayer.ps1` для Develop, Zaton и `-EarlyJoin`).
 
 ## Git и проверка изменений
 
