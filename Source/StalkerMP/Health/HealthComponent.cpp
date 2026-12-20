@@ -2,6 +2,8 @@
 
 #include "ZoneHealthEffects.h"
 #include "ZoneHealthSet.h"
+#include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
+#include "StalkerMP/Hazards/ZoneHazardEffects.h"
 #include "StalkerMP/StalkerMP.h"
 #include "AbilitySystemComponent.h"
 #include "Engine/World.h"
@@ -39,16 +41,28 @@ void UHealthComponent::InitializeHealth(UAbilitySystemComponent& AbilitySystem, 
 
 	Attributes = &HealthSet;
 	OutOfHealthHandle = Attributes->OnOutOfHealth.AddUObject(this, &UHealthComponent::HandleOutOfHealth);
+	RadiationChangedHandle = AbilitySystem.GetGameplayAttributeValueChangeDelegate(UZoneHealthSet::GetRadiationAttribute())
+		.AddUObject(this, &UHealthComponent::HandleRadiationChanged);
 	const float Maximum = static_cast<float>(FMath::Max(1, InitialMaxHealth));
 	AbilitySystem.SetNumericAttributeBase(UZoneHealthSet::GetMaxHealthAttribute(), Maximum);
 	AbilitySystem.SetNumericAttributeBase(UZoneHealthSet::GetHealthAttribute(), Maximum);
+	AbilitySystem.SetNumericAttributeBase(UZoneHealthSet::GetRadiationAttribute(), 0.f);
+	AbilitySystem.SetNumericAttributeBase(UZoneHealthSet::GetRadiationResistanceAttribute(), 0.f);
 	UE_LOG(LogStalkerPlayer, Verbose, TEXT("Health initialized body=%s max=%g"), *GetNameSafe(GetOwner()), Maximum);
 }
 
 void UHealthComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	RemoveRadiationSicknessEffect();
 	if (Attributes)
 	{
+		if (UAbilitySystemComponent* AbilitySystem = Attributes->GetOwningAbilitySystemComponent();
+			IsValid(AbilitySystem) && RadiationChangedHandle.IsValid())
+		{
+			AbilitySystem->GetGameplayAttributeValueChangeDelegate(UZoneHealthSet::GetRadiationAttribute())
+				.Remove(RadiationChangedHandle);
+		}
+		RadiationChangedHandle.Reset();
 		Attributes->OnOutOfHealth.Remove(OutOfHealthHandle);
 		OutOfHealthHandle.Reset();
 	}
@@ -59,11 +73,68 @@ void UHealthComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void UHealthComponent::HandleOutOfHealth(AController* InstigatedBy, AActor* DamageCauser)
 {
+	RemoveRadiationSicknessEffect();
 	if (bApplyingChange && PendingInstigator.IsValid())
 	{
 		InstigatedBy = PendingInstigator.Get();
 	}
 	OnOutOfHealth.ExecuteIfBound(InstigatedBy, DamageCauser);
+}
+
+void UHealthComponent::HandleRadiationChanged(const FOnAttributeChangeData& Data)
+{
+	UpdateRadiationSicknessEffect(Data.NewValue);
+}
+
+void UHealthComponent::UpdateRadiationSicknessEffect(float CurrentRadiation)
+{
+	AActor* Body = GetOwner();
+	if (!IsValid(Body) || !Body->HasAuthority() || !Attributes)
+	{
+		return;
+	}
+
+	if (CurrentRadiation <= KINDA_SMALL_NUMBER || Attributes->GetHealth() <= 0.f)
+	{
+		RemoveRadiationSicknessEffect();
+		return;
+	}
+
+	UAbilitySystemComponent* AbilitySystem = Attributes->GetOwningAbilitySystemComponent();
+	if (!IsValid(AbilitySystem) || AbilitySystem->GetAvatarActor() != Body)
+	{
+		return;
+	}
+
+	if (RadiationSicknessHandle.IsValid() && AbilitySystem->GetActiveGameplayEffect(RadiationSicknessHandle) != nullptr)
+	{
+		return;
+	}
+
+	FGameplayEffectContextHandle Context = AbilitySystem->MakeEffectContext();
+	Context.AddSourceObject(this);
+	const FGameplayEffectSpecHandle Spec = AbilitySystem->MakeOutgoingSpec(UZoneRadiationSicknessEffect::StaticClass(), 1.f, Context);
+	if (Spec.IsValid())
+	{
+		RadiationSicknessHandle = AbilitySystem->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+	}
+}
+
+void UHealthComponent::RemoveRadiationSicknessEffect()
+{
+	if (!RadiationSicknessHandle.IsValid())
+	{
+		return;
+	}
+
+	if (Attributes)
+	{
+		if (UAbilitySystemComponent* AbilitySystem = Attributes->GetOwningAbilitySystemComponent(); IsValid(AbilitySystem))
+		{
+			AbilitySystem->RemoveActiveGameplayEffect(RadiationSicknessHandle);
+		}
+	}
+	RadiationSicknessHandle.Invalidate();
 }
 
 float UHealthComponent::TryApplyDamage(float Amount, AController* InstigatedBy, AActor* DamageCauser, const UDamageType* DamageType)
@@ -74,6 +145,45 @@ float UHealthComponent::TryApplyDamage(float Amount, AController* InstigatedBy, 
 float UHealthComponent::TryHeal(float Amount, AActor* Source)
 {
 	return Apply(EChange::Healing, Amount, nullptr, Source, nullptr);
+}
+
+float UHealthComponent::TryRemoveRadiation(float Amount, AActor* Source)
+{
+	AActor* Body = GetOwner();
+	if (!IsValid(Body) || !Body->HasAuthority() || Body->IsActorBeingDestroyed() || !Attributes || !GetWorld())
+	{
+		return 0.f;
+	}
+
+	const float Previous = Attributes->GetRadiation();
+	if (Attributes->GetHealth() <= 0.f || Previous <= 0.f || !FMath::IsFinite(Amount) || Amount <= 0.f)
+	{
+		return 0.f;
+	}
+
+	UAbilitySystemComponent* AbilitySystem = Attributes->GetOwningAbilitySystemComponent();
+	if (!IsValid(AbilitySystem) || AbilitySystem->GetAvatarActor() != Body)
+	{
+		return 0.f;
+	}
+
+	FGameplayEffectContextHandle Context = AbilitySystem->MakeEffectContext();
+	Context.AddInstigator(Body, Source);
+	const FGameplayEffectSpecHandle Spec = AbilitySystem->MakeOutgoingSpec(UZoneAntiradEffect::StaticClass(), 1.f, Context);
+	if (!Spec.IsValid())
+	{
+		return 0.f;
+	}
+	Spec.Data->SetSetByCallerMagnitude(ZoneGameplayTags::Data_RadiationRemoval, -Amount);
+
+	const FActiveGameplayEffectHandle Result = AbilitySystem->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+	if (!Attributes || !IsValid(Body) || Body->IsActorBeingDestroyed() || !Result.WasSuccessfullyApplied())
+	{
+		return 0.f;
+	}
+
+	const float Current = Attributes->GetRadiation();
+	return FMath::Max(0.f, Previous - Current);
 }
 
 float UHealthComponent::Apply(EChange Change, float Amount, AController* InstigatedBy, AActor* Source, const UDamageType* DamageType)

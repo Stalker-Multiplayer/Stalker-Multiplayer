@@ -37,6 +37,12 @@ public:
 	float GetHealth() const;
 
 	UFUNCTION(BlueprintPure, Category = "NPC")
+	float GetRadiation() const;
+
+	UFUNCTION(BlueprintPure, Category = "NPC")
+	float GetRadiationResistance() const;
+
+	UFUNCTION(BlueprintPure, Category = "NPC")
 	bool IsDead() const { return bIsDead; }
 
 protected:

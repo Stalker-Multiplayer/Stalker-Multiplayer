@@ -17,10 +17,16 @@ public:
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FOutOfHealth, AController* /*InstigatedBy*/, AActor* /*DamageCauser*/);
 	FOutOfHealth OnOutOfHealth;
 
+	static constexpr float MaxRadiation = 100.f;
+
 	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UZoneHealthSet, Health)
 	GAMEPLAYATTRIBUTE_VALUE_GETTER(Health)
 	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UZoneHealthSet, MaxHealth)
 	GAMEPLAYATTRIBUTE_VALUE_GETTER(MaxHealth)
+	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UZoneHealthSet, Radiation)
+	GAMEPLAYATTRIBUTE_VALUE_GETTER(Radiation)
+	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UZoneHealthSet, RadiationResistance)
+	GAMEPLAYATTRIBUTE_VALUE_GETTER(RadiationResistance)
 	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UZoneHealthSet, Damage)
 	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(UZoneHealthSet, Healing)
 
@@ -39,6 +45,12 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_MaxHealth, meta = (HideFromModifiers))
 	FGameplayAttributeData MaxHealth;
 
+	UPROPERTY(ReplicatedUsing = OnRep_Radiation)
+	FGameplayAttributeData Radiation;
+
+	UPROPERTY(ReplicatedUsing = OnRep_RadiationResistance)
+	FGameplayAttributeData RadiationResistance;
+
 	// Positive, single-use inputs. Neither is part of the replicated state.
 	UPROPERTY(Transient)
 	FGameplayAttributeData Damage;
@@ -51,4 +63,10 @@ private:
 
 	UFUNCTION()
 	void OnRep_MaxHealth(const FGameplayAttributeData& OldMaxHealth);
+
+	UFUNCTION()
+	void OnRep_Radiation(const FGameplayAttributeData& OldRadiation);
+
+	UFUNCTION()
+	void OnRep_RadiationResistance(const FGameplayAttributeData& OldRadiationResistance);
 };

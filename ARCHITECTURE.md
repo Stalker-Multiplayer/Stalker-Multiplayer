@@ -9,7 +9,7 @@
 
 - **Целевая версия:** Unreal Engine 5.9 ([StalkerMP.uproject](StalkerMP.uproject), цели [StalkerMP](Source/StalkerMP.Target.cs), [StalkerMPEditor](Source/StalkerMPEditor.Target.cs), [StalkerMPServer](Source/StalkerMPServer.Target.cs) с `BuildSettingsVersion.V8` и `EngineIncludeOrderVersion.Unreal5_9`). Скрипт [FindUE59.ps1](Tools/FindUE59.ps1) находит движок по `UE59_ROOT` или реестру.
 - **Зависимости** ([StalkerMP.Build.cs](Source/StalkerMP/StalkerMP.Build.cs)):
-  - Runtime: `Core`, `CoreUObject`, `Engine`, `NetCore`, `PhysicsCore`, `CascadeRuntime`, `UMG`, `InputCore`, `OnlineSubsystem*`, `GameplayAbilities`, `GameplayTags`, `GameplayTasks`.
+  - Runtime: `Core`, `CoreUObject`, `Engine`, `NetCore`, `PhysicsCore`, `CascadeRuntime`, `UMG`, `InputCore`, `OnlineSubsystem*`, `GameplayAbilities`, `GameplayTags`, `GameplayTasks`, `AIModule`, `NavigationSystem`, `StateTreeModule`, `GameplayStateTreeModule`.
   - Editor-only (`Target.bBuildEditor`): `CQTest`, `UnrealEd`, `IrisCore`.
   - В Shipping-целях игры и сервера отключаются `ModelContextProtocol`, `AllToolsets` и `AIAssistant`.
 - **Выбор решений:** сначала использовать штатные механизмы UE 5.9 и рекомендации Epic Games. Отступать от них только при подтверждённом ограничении конкретной версии движка.
@@ -50,7 +50,7 @@
 
 На `APlayerCharacter` подключён минимальный набор GAS — без кастомного класса ASC и без перевода всех действий в Gameplay Abilities:
 
-- **Состав на Pawn (`OwnerActor = AvatarActor = Pawn`):** штатный `UAbilitySystemComponent` (`Mixed` у игрока), [UZoneHealthSet](Source/StalkerMP/Health/ZoneHealthSet.h) (`Health`, `MaxHealth`, мета-атрибуты `Damage`, `Healing`) и [UHealthComponent](Source/StalkerMP/Health/HealthComponent.h) без `Tick` и собственной репликации.
+- **Состав на Pawn (`OwnerActor = AvatarActor = Pawn`):** штатный `UAbilitySystemComponent` (`Mixed` у игрока, `Minimal` у NPC), [UZoneHealthSet](Source/StalkerMP/Health/ZoneHealthSet.h) (`Health`, `MaxHealth`, `Radiation`, `RadiationResistance`, мета-атрибуты `Damage`, `Healing`) и [UHealthComponent](Source/StalkerMP/Health/HealthComponent.h) без `Tick` и собственной репликации.
 - **Инициализация:** компоненты создаются как default subobjects в конструкторе. В `PostInitializeComponents` (на сервере) `InitializeHealth` задаёт `MaxHealth` и `Health`. При смене контроллера используется `RefreshAbilityActorInfo`, без повторного `InitAbilityActorInfo` и без сброса HP.
 - **Эффекты и теги:** [UZoneDamageEffect и UZoneHealEffect](Source/StalkerMP/Health/ZoneHealthEffects.cpp) — два мгновенных `UGameplayEffect` с `SetByCaller` (`Data.Damage`, `Data.Healing`). `UZoneHealthSet` принимает стандартные и периодические `GameplayEffect` (ограничение `PendingEffect` снято). Общие теги вынесены в [ZoneGameplayTags](Source/StalkerMP/GameplayTags/ZoneGameplayTags.h). `UHealthComponent` отклоняет повторный вход, мёртвое тело и неположительные/нечисловые значения и возвращает фактическую дельту.
 - **Репликация:** `Health` и `MaxHealth` реплицируются с `COND_OwnerOnly` и `REPNOTIFY_Always`; `IsDead` — всем релевантным клиентам. Виджет [PlayerCharacterUI](Source/StalkerMP/Pawns/PlayerCharacter/PlayerCharacterUI.cpp) защищён от деления на ноль и округляет положительный остаток `< 1` вверх до `1`, а при `IsDead` персонаж возвращает `0`.
@@ -77,11 +77,11 @@
 <a id="next"></a>
 ## 7. Ориентиры развития (без преждевременных абстракций)
 
-- **Реализованные подсистемы прототипа Фазы 2 (`Develop_Prototype`):**
-  - `Hazards/` ([ZoneHazardVolume](Source/StalkerMP/Hazards/ZoneHazardVolume.cpp), [ZoneHazardEffects](Source/StalkerMP/Hazards/ZoneHazardEffects.cpp)) — радиационные области через штатные периодические `GameplayEffect` GAS, иммунитет по `GameplayTag` и клиентский постпроцесс для затронутого игрока.
-  - `NPC/` ([ZoneNPCCharacter](Source/StalkerMP/NPC/ZoneNPCCharacter.cpp), [ZoneNPCController](Source/StalkerMP/NPC/ZoneNPCController.cpp), [ZoneShelterActor](Source/StalkerMP/NPC/ZoneShelterActor.cpp)) — базовый серверный NPC с той же тройкой здоровья GAS, навигацией и укрытием со слотами.
-  - `WorldEvents/` ([ZoneBlowoutComponent](Source/StalkerMP/WorldEvents/ZoneBlowoutComponent.cpp), [ZoneYardActor](Source/StalkerMP/WorldEvents/ZoneYardActor.cpp)) — управляемый выброс с репликацией фаз, переключением вариантов двора и наложением спецпогоды `blowout_day` / `blowout_night` через `WeatherActor`.
-- **Дальнейшее развитие:** перенос систем на Затон, оффлайн-симуляция стай, `StateTree`, эвакуация и сохранение добычи.
+- **Реализованные подсистемы Фаз 2–3 (`Develop_Prototype`):**
+  - `Hazards/` ([ZoneHazardVolume](Source/StalkerMP/Hazards/ZoneHazardVolume.cpp), [ZoneReactiveAnomaly](Source/StalkerMP/Hazards/ZoneReactiveAnomaly.cpp), [ZoneBoltActor](Source/StalkerMP/Hazards/ZoneBoltActor.cpp), [ZoneHazardEffects](Source/StalkerMP/Hazards/ZoneHazardEffects.cpp), [ZoneHazardNavigation](Source/StalkerMP/Hazards/ZoneHazardNavigation.cpp)) — накопление радиации с расчётом `RadiationResistance` через `UGameplayEffectExecutionCalculation`, лучевая болезнь с естественным спадом, антирад (`AMedicineItem::RadiationRemoval`), пассивный `GameplayEffect` экипированной брони (`AArmorItem`), реактивные аномалии (`Ready → Triggered → Cooldown`) с разрядкой болтом (`ThrowBolt`, клавиша `6`) и `NavArea`/`NavigationQueryFilter` для обхода опасных зон.
+  - `NPC/` ([ZoneNPCCharacter](Source/StalkerMP/NPC/ZoneNPCCharacter.cpp), [ZoneNPCController](Source/StalkerMP/NPC/ZoneNPCController.cpp), [ZoneNPCStateTreeTasks](Source/StalkerMP/NPC/ZoneNPCStateTreeTasks.cpp), [ZoneShelterActor](Source/StalkerMP/NPC/ZoneShelterActor.cpp)) — серверный NPC с GAS-здоровьем, `UAIPerceptionComponent` (Sight/Hearing/Damage со стимулами от выстрелов, разрядки аномалий и урона), `UStateTreeAIComponent` + C++ условиями/задачами (`Выброс > Угроза > Покой`) и укрытием со слотами.
+  - `WorldEvents/` ([ZoneBlowoutComponent](Source/StalkerMP/WorldEvents/ZoneBlowoutComponent.cpp), [ZoneYardActor](Source/StalkerMP/WorldEvents/ZoneYardActor.cpp)) — управляемый выброс с репликацией фаз, переключением вариантов двора (включая реактивные аномалии) и наложением спецпогоды `blowout_day` / `blowout_night` через `WeatherActor`.
+- **Дальнейшее развитие:** наполнение мира контентом и ассетами (в т.ч. импорт из исходников), перенос систем на Затон, оффлайн-симуляция стай, эвакуация и сохранение добычи (отложенный Шаг 4 в [PHASE3.md](PHASE3.md)).
 - **Новые абстракции и оптимизации** (`IInteractable`, `FFastArraySerializer`, реплицируемые подобъекты предметов, `SmartObjects`, `Mass Entity`, World Partition) вводить только по конкретной задаче или после замера узкого места. План первого прототипа — в [PHASE2.md](PHASE2.md).
 
 <a id="test-tools"></a>

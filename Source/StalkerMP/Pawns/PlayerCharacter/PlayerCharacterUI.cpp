@@ -3,6 +3,7 @@
 #include "PlayerCharacterUI.h"
 #include "Components/ProgressBar.h"
 
+#include "StalkerMP/Health/ZoneHealthSet.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/Pawns/PlayerCharacter/CrosshairWidget.h"
 
@@ -29,6 +30,21 @@ float UPlayerCharacterUI::GetHealth()
 	}
 
 	return 0;
+}
+
+float UPlayerCharacterUI::GetRadiation()
+{
+	return IsValid(PlayerCharacter) ? PlayerCharacter->GetRadiation() : 0.f;
+}
+
+float UPlayerCharacterUI::GetRadiationPercent()
+{
+	if (IsValid(PlayerCharacter) && UZoneHealthSet::MaxRadiation > 0.f)
+	{
+		return FMath::Clamp(PlayerCharacter->GetRadiation() / UZoneHealthSet::MaxRadiation, 0.f, 1.f);
+	}
+
+	return 0.f;
 }
 
 float UPlayerCharacterUI::GetPainStrength()

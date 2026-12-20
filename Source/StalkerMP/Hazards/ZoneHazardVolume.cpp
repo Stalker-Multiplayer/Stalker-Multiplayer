@@ -7,6 +7,7 @@
 #include "Net/UnrealNetwork.h"
 #include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
 #include "StalkerMP/Hazards/ZoneHazardEffects.h"
+#include "StalkerMP/Hazards/ZoneHazardNavigation.h"
 
 AZoneHazardVolume::AZoneHazardVolume()
 {
@@ -19,6 +20,7 @@ AZoneHazardVolume::AZoneHazardVolume()
 	HazardBounds->SetCollisionResponseToAllChannels(ECR_Ignore);
 	HazardBounds->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	HazardBounds->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
+	HazardBounds->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Overlap);
 	HazardBounds->SetGenerateOverlapEvents(true);
 	HazardBounds->SetCanEverAffectNavigation(false);
 	SetRootComponent(HazardBounds);
@@ -37,13 +39,22 @@ void AZoneHazardVolume::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (HazardBounds)
+	{
+		HazardBounds->SetCanEverAffectNavigation(bAffectNavigation);
+		if (bAffectNavigation)
+		{
+			HazardBounds->SetAreaClassOverride(UZoneHazardNavArea::StaticClass());
+		}
+	}
+
 	if (HasAuthority() && HazardBounds)
 	{
 		HazardBounds->OnComponentBeginOverlap.AddDynamic(this, &AZoneHazardVolume::HandleBeginOverlap);
 		HazardBounds->OnComponentEndOverlap.AddDynamic(this, &AZoneHazardVolume::HandleEndOverlap);
 		if (bHazardActive)
 		{
-			ApplyHazardToOverlappingActors();
+			OnHazardActivated();
 		}
 	}
 
@@ -59,7 +70,7 @@ void AZoneHazardVolume::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			HazardBounds->OnComponentBeginOverlap.RemoveDynamic(this, &AZoneHazardVolume::HandleBeginOverlap);
 			HazardBounds->OnComponentEndOverlap.RemoveDynamic(this, &AZoneHazardVolume::HandleEndOverlap);
 		}
-		RemoveAllActiveEffects();
+		OnHazardDeactivated();
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -75,11 +86,11 @@ void AZoneHazardVolume::SetHazardActive(bool bNewActive)
 	bHazardActive = bNewActive;
 	if (bHazardActive)
 	{
-		ApplyHazardToOverlappingActors();
+		OnHazardActivated();
 	}
 	else
 	{
-		RemoveAllActiveEffects();
+		OnHazardDeactivated();
 	}
 
 	OnHazardActiveChanged(bHazardActive);
@@ -96,7 +107,7 @@ void AZoneHazardVolume::HandleBeginOverlap(UPrimitiveComponent* OverlappedCompon
 {
 	if (HasAuthority() && bHazardActive)
 	{
-		ApplyHazardToActor(OtherActor);
+		HandleActorEnteredHazard(OtherActor);
 	}
 }
 
@@ -113,7 +124,27 @@ void AZoneHazardVolume::HandleEndOverlap(UPrimitiveComponent* OverlappedComponen
 		return;
 	}
 
-	RemoveHazardFromActor(OtherActor);
+	HandleActorExitedHazard(OtherActor);
+}
+
+void AZoneHazardVolume::OnHazardActivated()
+{
+	ApplyHazardToOverlappingActors();
+}
+
+void AZoneHazardVolume::OnHazardDeactivated()
+{
+	RemoveAllActiveEffects();
+}
+
+void AZoneHazardVolume::HandleActorEnteredHazard(AActor* Actor)
+{
+	ApplyHazardToActor(Actor);
+}
+
+void AZoneHazardVolume::HandleActorExitedHazard(AActor* Actor)
+{
+	RemoveHazardFromActor(Actor);
 }
 
 void AZoneHazardVolume::ApplyHazardToOverlappingActors()

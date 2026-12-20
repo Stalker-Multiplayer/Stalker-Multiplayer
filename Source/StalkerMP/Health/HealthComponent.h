@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "ActiveGameplayEffectHandle.h"
 #include "Components/ActorComponent.h"
 #include "HealthComponent.generated.h"
 
@@ -9,6 +10,7 @@ class AController;
 class UAbilitySystemComponent;
 class UDamageType;
 class UZoneHealthSet;
+struct FOnAttributeChangeData;
 
 // Server entry points for a body. The attribute set is the only store of health.
 UCLASS()
@@ -29,16 +31,22 @@ public:
 	float TryApplyDamage(float Amount, AController* InstigatedBy = nullptr, AActor* DamageCauser = nullptr,
 		const UDamageType* DamageType = nullptr);
 	float TryHeal(float Amount, AActor* Source = nullptr);
+	float TryRemoveRadiation(float Amount, AActor* Source = nullptr);
 
 private:
 	enum class EChange { Damage, Healing };
 	float Apply(EChange Change, float Amount, AController* InstigatedBy, AActor* Source, const UDamageType* DamageType);
 	void HandleOutOfHealth(AController* InstigatedBy, AActor* DamageCauser);
+	void HandleRadiationChanged(const FOnAttributeChangeData& Data);
+	void UpdateRadiationSicknessEffect(float CurrentRadiation);
+	void RemoveRadiationSicknessEffect();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UZoneHealthSet> Attributes;
 
 	FDelegateHandle OutOfHealthHandle;
+	FDelegateHandle RadiationChangedHandle;
+	FActiveGameplayEffectHandle RadiationSicknessHandle;
 	TWeakObjectPtr<AController> PendingInstigator;
 	uint32 RequestId = 0;
 	bool bApplyingChange = false;

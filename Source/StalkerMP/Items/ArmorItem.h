@@ -6,6 +6,7 @@
 #include "BaseStaticMeshItem.h"
 #include "ArmorItem.generated.h"
 
+class UGameplayEffect;
 class USkeletalMesh;
 
 /**
@@ -55,6 +56,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		bool CanRun = true;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Armor", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+		float RadiationResistance = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Armor")
+		TSubclassOf<UGameplayEffect> PassiveEquipmentEffectClass;
+
 
 
 
@@ -76,6 +83,14 @@ public:
 
 	UFUNCTION(BlueprintPure)
 		bool GetCanRun() { return CanRun; }
+
+	UFUNCTION(BlueprintPure, Category = "Armor")
+		float GetRadiationResistance() const { return RadiationResistance; }
+
+	void SetRadiationResistance(float NewResistance) { RadiationResistance = FMath::Clamp(NewResistance, 0.0f, 1.0f); }
+
+	UFUNCTION(BlueprintPure, Category = "Armor")
+		TSubclassOf<UGameplayEffect> GetPassiveEquipmentEffectClass() const { return PassiveEquipmentEffectClass; }
 
 	
 	

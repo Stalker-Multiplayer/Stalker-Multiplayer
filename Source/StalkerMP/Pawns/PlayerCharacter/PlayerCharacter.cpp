@@ -11,6 +11,7 @@
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/GameModes/BasePlayerState.h"
 #include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
+#include "StalkerMP/Hazards/ZoneBoltActor.h"
 #include "StalkerMP/Health/HealthComponent.h"
 #include "StalkerMP/Health/ZoneHealthSet.h"
 #include "StalkerMP/Pawns/ZoomableCameraManager.h"
@@ -74,6 +75,7 @@ APlayerCharacter::APlayerCharacter(const FObjectInitializer& ObjectInitializer)
 	AbilitySystem->SetReplicationMode(EGameplayEffectReplicationMode::Mixed);
 	HealthSet = CreateDefaultSubobject<UZoneHealthSet>(TEXT("HealthSet"));
 	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
+	BoltActorClass = AZoneBoltActor::StaticClass();
 
 	GetMesh()->SetRelativeLocationAndRotation(FVector(0, 0, -90), FRotator(0, -90, 0));
 	GetMesh()->bCastHiddenShadow = true;
@@ -163,6 +165,7 @@ void APlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 
 	PlayerInputComponent->BindAction(StalkerInput::Action, IE_Pressed, this, &APlayerCharacter::DoAction);
 	PlayerInputComponent->BindAction(StalkerInput::ToggleFlashlight, IE_Pressed, this, &APlayerCharacter::ToggleFlashlight);
+	PlayerInputComponent->BindAction(StalkerInput::ThrowBolt, IE_Pressed, this, &APlayerCharacter::ThrowBolt);
 
 	PlayerInputComponent->BindAction(StalkerInput::FirePrimary, IE_Pressed, this, &APlayerCharacter::StartFiringPrimary);
 	PlayerInputComponent->BindAction(StalkerInput::FirePrimary, IE_Released, this, &APlayerCharacter::StopFiringPrimary);
@@ -243,6 +246,7 @@ void APlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 	if (HasAuthority())
 	{
+		RemoveArmorPassiveEffect();
 		OnTakeAnyDamage.RemoveDynamic(this, &APlayerCharacter::ReceiveDamage);
 		AfterLongAction.Unbind();
 		GetWorld()->GetTimerManager().ClearAllTimersForObject(this);
@@ -677,6 +681,7 @@ void APlayerCharacter::Die(class AController* InstigatedBy, AActor* DamageCauser
 	}
 
 	SetCanBeDamaged(false);
+	RemoveArmorPassiveEffect();
 	IsDead = true;
 	if (GetNetMode() != NM_DedicatedServer)
 	{
@@ -787,6 +792,16 @@ float APlayerCharacter::GetHealth()
 {
 	// The public death flag can arrive before the owner's final attribute update.
 	return IsDead ? 0.f : HealthSet->GetHealth();
+}
+
+float APlayerCharacter::GetRadiation() const
+{
+	return IsDead || !HealthSet ? 0.f : HealthSet->GetRadiation();
+}
+
+float APlayerCharacter::GetRadiationResistance() const
+{
+	return IsDead || !HealthSet ? 0.f : HealthSet->GetRadiationResistance();
 }
 
 void APlayerCharacter::Heal(int HealAmount)
@@ -919,6 +934,48 @@ void APlayerCharacter::OnRep_FlashlightOn()
 	PlayerFlashlight::SetVisible(*Flashlight, *this, bFlashlightOn && !IsDead);
 }
 
+void APlayerCharacter::ThrowBolt()
+{
+	if (!IsDead)
+	{
+		Server_ThrowBolt();
+	}
+}
+
+void APlayerCharacter::Server_ThrowBolt_Implementation()
+{
+	SpawnBoltFromView();
+}
+
+AZoneBoltActor* APlayerCharacter::SpawnBoltFromView()
+{
+	if (!HasAuthority() || IsDead || !BoltActorClass || !GetWorld())
+	{
+		return nullptr;
+	}
+
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now - LastBoltThrowTime < BoltThrowCooldown)
+	{
+		return nullptr;
+	}
+	LastBoltThrowTime = Now;
+
+	const FRotator ViewRotation = Controller ? GetControlRotation() : LookRotator;
+	const FRotator ThrowRotation(FMath::Clamp(ViewRotation.Pitch + 6.f, -80.f, 80.f), ViewRotation.Yaw, 0.f);
+	const FVector ViewOrigin = PlayerCamera
+		? PlayerCamera->GetComponentLocation()
+		: GetActorLocation() + FVector(0.f, 0.f, BaseEyeHeight);
+	const FVector SpawnLocation = ViewOrigin + ThrowRotation.Vector() * 45.f;
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.Instigator = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	return GetWorld()->SpawnActor<AZoneBoltActor>(BoltActorClass, SpawnLocation, ThrowRotation, SpawnParams);
+}
+
 
 // ------------------------------------------------------------------------- HUD --------------------------------------------------------------------------
 
@@ -997,7 +1054,12 @@ void APlayerCharacter::SetArmorItem(AArmorItem* TheArmorItem)
 		return;
 	}
 
+	RemoveArmorPassiveEffect();
 	ArmorItem = TheArmorItem;
+	if (!IsDead)
+	{
+		ApplyArmorPassiveEffect();
+	}
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 		OnRep_ArmorItem();
@@ -1006,6 +1068,42 @@ void APlayerCharacter::SetArmorItem(AArmorItem* TheArmorItem)
 	{
 		UpdateMovingMode();
 	}
+}
+
+void APlayerCharacter::ApplyArmorPassiveEffect()
+{
+	if (!HasAuthority() || !IsValid(ArmorItem) || !IsValid(AbilitySystem))
+	{
+		return;
+	}
+
+	const TSubclassOf<UGameplayEffect> EffectClass = ArmorItem->GetPassiveEquipmentEffectClass();
+	if (!EffectClass)
+	{
+		return;
+	}
+
+	FGameplayEffectContextHandle Context = AbilitySystem->MakeEffectContext();
+	Context.AddSourceObject(ArmorItem);
+	Context.AddInstigator(this, ArmorItem);
+
+	const FGameplayEffectSpecHandle Spec = AbilitySystem->MakeOutgoingSpec(EffectClass, 1.f, Context);
+	if (!Spec.IsValid())
+	{
+		return;
+	}
+
+	Spec.Data->SetSetByCallerMagnitude(ZoneGameplayTags::Data_RadiationResistance, ArmorItem->GetRadiationResistance());
+	ArmorEffectHandle = AbilitySystem->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+}
+
+void APlayerCharacter::RemoveArmorPassiveEffect()
+{
+	if (ArmorEffectHandle.IsValid() && IsValid(AbilitySystem))
+	{
+		AbilitySystem->RemoveActiveGameplayEffect(ArmorEffectHandle);
+	}
+	ArmorEffectHandle.Invalidate();
 }
 
 void APlayerCharacter::OnRep_ArmorItem()

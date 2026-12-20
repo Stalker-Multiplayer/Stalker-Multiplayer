@@ -12,6 +12,8 @@ void UZoneHealthSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 
 	DOREPLIFETIME_CONDITION_NOTIFY(UZoneHealthSet, Health, COND_OwnerOnly, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UZoneHealthSet, MaxHealth, COND_OwnerOnly, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UZoneHealthSet, Radiation, COND_OwnerOnly, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UZoneHealthSet, RadiationResistance, COND_OwnerOnly, REPNOTIFY_Always);
 }
 
 void UZoneHealthSet::OnRep_Health(const FGameplayAttributeData& OldHealth)
@@ -22,6 +24,16 @@ void UZoneHealthSet::OnRep_Health(const FGameplayAttributeData& OldHealth)
 void UZoneHealthSet::OnRep_MaxHealth(const FGameplayAttributeData& OldMaxHealth)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(UZoneHealthSet, MaxHealth, OldMaxHealth);
+}
+
+void UZoneHealthSet::OnRep_Radiation(const FGameplayAttributeData& OldRadiation)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(UZoneHealthSet, Radiation, OldRadiation);
+}
+
+void UZoneHealthSet::OnRep_RadiationResistance(const FGameplayAttributeData& OldRadiationResistance)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(UZoneHealthSet, RadiationResistance, OldRadiationResistance);
 }
 
 void UZoneHealthSet::PreAttributeBaseChange(const FGameplayAttribute& Attribute, float& NewValue) const
@@ -51,6 +63,14 @@ void UZoneHealthSet::ClampAttribute(const FGameplayAttribute& Attribute, float& 
 			Value = FMath::Min(Value, GetMaxHealth());
 		}
 	}
+	else if (Attribute == GetRadiationAttribute())
+	{
+		Value = FMath::Clamp(FMath::IsFinite(Value) ? Value : GetRadiation(), 0.f, MaxRadiation);
+	}
+	else if (Attribute == GetRadiationResistanceAttribute())
+	{
+		Value = FMath::Clamp(FMath::IsFinite(Value) ? Value : GetRadiationResistance(), 0.f, 1.f);
+	}
 }
 
 bool UZoneHealthSet::PreGameplayEffectExecute(FGameplayEffectModCallbackData& Data)
@@ -58,13 +78,23 @@ bool UZoneHealthSet::PreGameplayEffectExecute(FGameplayEffectModCallbackData& Da
 	const FGameplayModifierEvaluatedData& Mod = Data.EvaluatedData;
 	if (!Super::PreGameplayEffectExecute(Data)
 		|| !Data.Target.IsOwnerActorAuthoritative() || GetHealth() <= 0.f
-		|| (Mod.Attribute != GetDamageAttribute() && Mod.Attribute != GetHealingAttribute())
 		|| Mod.ModifierOp != EGameplayModOp::AddBase
-		|| !FMath::IsFinite(Mod.Magnitude) || Mod.Magnitude <= 0.f)
+		|| !FMath::IsFinite(Mod.Magnitude))
 	{
 		return false;
 	}
-	return true;
+
+	if (Mod.Attribute == GetRadiationAttribute())
+	{
+		return !FMath::IsNearlyZero(Mod.Magnitude);
+	}
+
+	if ((Mod.Attribute == GetDamageAttribute() || Mod.Attribute == GetHealingAttribute()) && Mod.Magnitude > 0.f)
+	{
+		return true;
+	}
+
+	return false;
 }
 
 void UZoneHealthSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
@@ -72,6 +102,13 @@ void UZoneHealthSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackD
 	Super::PostGameplayEffectExecute(Data);
 
 	const FGameplayAttribute& Input = Data.EvaluatedData.Attribute;
+	if (Input == GetRadiationAttribute())
+	{
+		const float Clamped = FMath::Clamp(GetRadiation(), 0.f, MaxRadiation);
+		Data.Target.SetNumericAttributeBase(GetRadiationAttribute(), Clamped);
+		return;
+	}
+
 	const bool bDamage = Input == GetDamageAttribute();
 	const float Amount = bDamage ? Damage.GetCurrentValue() : Healing.GetCurrentValue();
 	Data.Target.SetNumericAttributeBase(Input, 0.f);

@@ -4,11 +4,17 @@
 #include "AbilitySystemComponent.h"
 #include "Components/ActorTestSpawner.h"
 #include "Components/BoxComponent.h"
+#include "Components/StateTreeAIComponent.h"
+#include "Perception/AIPerceptionComponent.h"
+#include "StalkerMP/GameModes/BaseGameState.h"
 #include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
+#include "StalkerMP/Hazards/ZoneHazardNavigation.h"
 #include "StalkerMP/Hazards/ZoneHazardVolume.h"
 #include "StalkerMP/Health/HealthComponent.h"
 #include "StalkerMP/NPC/ZoneNPCCharacter.h"
+#include "StalkerMP/NPC/ZoneNPCController.h"
 #include "StalkerMP/NPC/ZoneShelterActor.h"
+#include "StalkerMP/WorldEvents/ZoneBlowoutComponent.h"
 
 TEST_CLASS_WITH_FLAGS(ZoneNPCTests, "StalkerMP.NPC", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 {
@@ -85,10 +91,62 @@ TEST_CLASS_WITH_FLAGS(ZoneNPCTests, "StalkerMP.NPC", EAutomationTestFlags::Edito
 		TickWorld();
 
 		ASSERT_THAT(IsTrue(NormalASC->HasMatchingGameplayTag(ZoneGameplayTags::State_Hazard_Radiation)));
-		ASSERT_THAT(IsNear(95.f, NormalNPC.GetHealth(), Tolerance));
+		ASSERT_THAT(IsNear(5.f, NormalNPC.GetRadiation(), Tolerance));
 
 		ASSERT_THAT(IsFalse(ImmuneASC->HasMatchingGameplayTag(ZoneGameplayTags::State_Hazard_Radiation)));
+		ASSERT_THAT(IsNear(0.f, ImmuneNPC.GetRadiation(), Tolerance));
 		ASSERT_THAT(IsNear(100.f, ImmuneNPC.GetHealth(), Tolerance));
+
+		++GFrameCounter;
+		Spawner.GetWorld().GetTimerManager().Tick(1.05f);
+		ASSERT_THAT(IsTrue(NormalNPC.GetHealth() < 100.f));
+		ASSERT_THAT(IsNear(100.f, ImmuneNPC.GetHealth(), Tolerance));
+	}
+
+	TEST_METHOD(PerceptionStateTreeAndHazardNavFilterAreConfigured)
+	{
+		AZoneNPCCharacter& NPC = Spawner.SpawnActorAt<AZoneNPCCharacter>(OutsideLocation, FRotator::ZeroRotator);
+		Spawner.GetWorld().GetWorldSettings()->NotifyBeginPlay();
+
+		AZoneNPCController* Controller = Cast<AZoneNPCController>(NPC.GetController());
+		ASSERT_THAT(IsNotNull(Controller));
+		ASSERT_THAT(IsNotNull(Controller->GetPerceptionComponent()));
+		ASSERT_THAT(IsNotNull(Controller->GetStateTreeComponent()));
+		ASSERT_THAT(AreEqual(UZoneHazardNavFilter::StaticClass(), Controller->GetDefaultNavigationFilterClass().Get()));
+
+		const UZoneHazardNavArea* NavArea = GetDefault<UZoneHazardNavArea>();
+		ASSERT_THAT(IsNotNull(NavArea));
+		ASSERT_THAT(IsTrue(NavArea->DefaultCost > 1.f));
+	}
+
+	TEST_METHOD(ThreatTriggersReactionAndBlowoutOverridesToShelter)
+	{
+		ABaseGameState& GameState = Spawner.SpawnActorAt<ABaseGameState>(FVector::ZeroVector, FRotator::ZeroRotator);
+		Spawner.GetWorld().SetGameState(&GameState);
+		UZoneBlowoutComponent* Blowout = GameState.GetBlowoutComponent();
+		ASSERT_THAT(IsNotNull(Blowout));
+
+		AZoneShelterActor& Shelter = Spawner.SpawnActorAt<AZoneShelterActor>(FVector::ZeroVector, FRotator::ZeroRotator);
+		AZoneNPCCharacter& NPC = Spawner.SpawnActorAt<AZoneNPCCharacter>(FVector(500.f, 0.f, 0.f), FRotator::ZeroRotator);
+		Spawner.GetWorld().GetWorldSettings()->NotifyBeginPlay();
+
+		AZoneNPCController* Controller = Cast<AZoneNPCController>(NPC.GetController());
+		ASSERT_THAT(IsNotNull(Controller));
+		ASSERT_THAT(AreEqual(EZoneNPCState::Roaming, Controller->GetNPCState()));
+		ASSERT_THAT(IsFalse(Controller->HasActiveThreat()));
+
+		// Hearing a gunshot or seeing a threat switches NPC into ReactingToThreat.
+		Controller->ReportThreatStimulus(nullptr, FVector(900.f, 0.f, 0.f));
+		ASSERT_THAT(IsTrue(Controller->HasActiveThreat()));
+		ASSERT_THAT(AreEqual(EZoneNPCState::ReactingToThreat, Controller->GetNPCState()));
+
+		// Blowout Warning has higher priority than threat and reserves a shelter slot.
+		Blowout->TriggerBlowoutNow();
+		ASSERT_THAT(IsTrue(Controller->IsBlowoutThreatActive()));
+		ASSERT_THAT(AreEqual(&Shelter, Controller->GetReservedShelter()));
+		ASSERT_THAT(IsTrue(
+			Controller->GetNPCState() == EZoneNPCState::SeekingShelter
+			|| Controller->GetNPCState() == EZoneNPCState::InShelter));
 	}
 };
 

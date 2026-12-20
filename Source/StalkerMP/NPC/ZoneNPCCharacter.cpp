@@ -7,6 +7,7 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/DamageType.h"
 #include "Net/UnrealNetwork.h"
+#include "Perception/AISense_Damage.h"
 #include "StalkerMP/Health/HealthComponent.h"
 #include "StalkerMP/Health/ZoneHealthSet.h"
 #include "StalkerMP/NPC/ZoneNPCController.h"
@@ -81,12 +82,36 @@ float AZoneNPCCharacter::GetHealth() const
 	return HealthSet->GetHealth();
 }
 
+float AZoneNPCCharacter::GetRadiation() const
+{
+	return bIsDead || !HealthSet ? 0.f : HealthSet->GetRadiation();
+}
+
+float AZoneNPCCharacter::GetRadiationResistance() const
+{
+	return bIsDead || !HealthSet ? 0.f : HealthSet->GetRadiationResistance();
+}
+
 void AZoneNPCCharacter::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
 	AController* InstigatedBy, AActor* DamageCauser)
 {
 	if (HasAuthority() && !bIsDead && HealthComponent)
 	{
-		HealthComponent->TryApplyDamage(Damage, InstigatedBy, DamageCauser, DamageType);
+		if (HealthComponent->TryApplyDamage(Damage, InstigatedBy, DamageCauser, DamageType) > 0.f && !bIsDead)
+		{
+			AActor* InstigatorActor = InstigatedBy ? static_cast<AActor*>(InstigatedBy->GetPawn()) : nullptr;
+			if (!InstigatorActor)
+			{
+				InstigatorActor = DamageCauser;
+			}
+			UAISense_Damage::ReportDamageEvent(
+				GetWorld(),
+				this,
+				InstigatorActor,
+				Damage,
+				InstigatorActor ? InstigatorActor->GetActorLocation() : GetActorLocation(),
+				GetActorLocation());
+		}
 	}
 }
 

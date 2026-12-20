@@ -32,6 +32,12 @@ protected:
 	float GetHealth();
 
 	UFUNCTION(BlueprintPure, Category = "Status")
+	float GetRadiation();
+
+	UFUNCTION(BlueprintPure, Category = "Status")
+	float GetRadiationPercent();
+
+	UFUNCTION(BlueprintPure, Category = "Status")
 	float GetPainStrength();
 
 	UFUNCTION(BlueprintPure, Category = "Status")

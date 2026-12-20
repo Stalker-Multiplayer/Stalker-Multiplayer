@@ -28,6 +28,7 @@ const TArray<FControlBinding>& FControlBinding::All()
 		{ EPlayerAction::UseAction, StalkerInput::Action, EKeys::F },
 		{ EPlayerAction::ToggleMap, StalkerInput::ToggleMap, EKeys::M },
 		{ EPlayerAction::ToggleFlashlight, StalkerInput::ToggleFlashlight, EKeys::L },
+		{ EPlayerAction::ThrowBolt, StalkerInput::ThrowBolt, EKeys::Six },
 	};
 	return Bindings;
 }

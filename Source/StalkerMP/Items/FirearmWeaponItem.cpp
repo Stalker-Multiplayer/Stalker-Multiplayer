@@ -3,6 +3,8 @@
 
 #include "FirearmWeaponItem.h"
 
+#include "Perception/AISense_Hearing.h"
+
 #include "GameFramework/PlayerController.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerHandsAnimation.h"
@@ -443,6 +445,11 @@ void AFirearmWeaponItem::Server_OnAttack_Implementation(const TArray<FTransform>
 	if (RegisterAttack(attackIds, SingleShotBulletAmount))
 	{
 		Ammo--;
+		if (UWorld* World = GetWorld(); World && SpawnTransforms.Num() > 0)
+		{
+			const float NoiseRange = HasSilencer ? 600.f : 2500.f;
+			UAISense_Hearing::ReportNoiseEvent(World, SpawnTransforms[0].GetLocation(), 1.0f, PlayerCharacter, NoiseRange, TEXT("Gunshot"));
+		}
 		Multicast_OnAttack(SpawnTransforms);
 	}
 }

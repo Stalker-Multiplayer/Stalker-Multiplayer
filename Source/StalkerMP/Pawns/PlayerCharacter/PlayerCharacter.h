@@ -7,11 +7,13 @@
 #include "StalkerMP/DataClasses/GlobalEnums.h"
 
 #include "AbilitySystemInterface.h"
+#include "ActiveGameplayEffectHandle.h"
 #include "GameFramework/Character.h"
 #include "TimerManager.h"
 #include "PlayerCharacter.generated.h"
 
 class AArmorItem;
+class AZoneBoltActor;
 class ABasePlayerController;
 class ABaseItem;
 class ABaseStackableItem;
@@ -113,7 +115,11 @@ private:
 	friend class UStalkerCharacterMovementComponent;
 	TWeakObjectPtr<ABasePlayerController> PresentationController;
 	FDelegateHandle RadiationTagEventHandle;
+	FActiveGameplayEffectHandle ArmorEffectHandle;
 	bool bReadyForPresentation = false;
+
+	void ApplyArmorPassiveEffect();
+	void RemoveArmorPassiveEffect();
 
 	// Movement
 
@@ -310,6 +316,12 @@ protected:
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_ArmorItem, Category = "Items")
 		AArmorItem* ArmorItem;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items")
+		TSubclassOf<AZoneBoltActor> BoltActorClass;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items", meta = (ClampMin = "0.1"))
+		float BoltThrowCooldown = 0.75f;
+
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_WeaponItem, Category = "Items")
 		ABaseWeaponItem* WeaponItem;
 
@@ -447,6 +459,8 @@ private:
 		void Multicast_PlayDeathSound();
 
 
+	double LastBoltThrowTime = -100.0;
+
 	// Flashlight
 
 	void ToggleFlashlight();
@@ -457,6 +471,14 @@ private:
 
 	UFUNCTION()
 		void OnRep_FlashlightOn();
+
+	// Bolt
+	void ThrowBolt();
+
+	UFUNCTION(Server, Reliable)
+		void Server_ThrowBolt();
+
+	AZoneBoltActor* SpawnBoltFromView();
 
 
 	// HUD
@@ -561,6 +583,12 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Status")
 		float GetHealth();
+
+	UFUNCTION(BlueprintPure, Category = "Status")
+		float GetRadiation() const;
+
+	UFUNCTION(BlueprintPure, Category = "Status")
+		float GetRadiationResistance() const;
 
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 

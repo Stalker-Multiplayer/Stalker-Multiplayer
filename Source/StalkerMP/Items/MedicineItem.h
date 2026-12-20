@@ -42,7 +42,14 @@ public:
 protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		float HealAmount;
+		float HealAmount = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = "0.0"))
+		float RadiationRemoval = 0.0f;
+
+public:
+	void SetHealAmount(float NewAmount) { HealAmount = FMath::Max(0.0f, NewAmount); }
+	void SetRadiationRemoval(float NewAmount) { RadiationRemoval = FMath::Max(0.0f, NewAmount); }
 
 private:
 	bool bCompletingUse = false;

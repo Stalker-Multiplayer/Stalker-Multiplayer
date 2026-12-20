@@ -33,6 +33,7 @@ namespace StalkerInput
 	inline const FName Action(TEXT("Action"));
 	inline const FName ToggleMap(TEXT("ToggleMap"));
 	inline const FName ToggleFlashlight(TEXT("ToggleFlashlight"));
+	inline const FName ThrowBolt(TEXT("ThrowBolt"));
 	inline const FName Menu(TEXT("Menu"));
 	inline const FName MouseWheelUp(TEXT("MouseWheelUp"));
 	inline const FName MouseWheelDown(TEXT("MouseWheelDown"));

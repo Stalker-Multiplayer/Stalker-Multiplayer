@@ -50,6 +50,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard", meta = (ClampMin = "0.05"))
 	float TickPeriod = 1.f;
 
+	// Opt-in NavArea cost for known hazard zones so AI avoids them when a safer path exists.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Navigation")
+	bool bAffectNavigation = false;
+
 	UFUNCTION()
 	void OnRep_HazardActive();
 
@@ -60,6 +64,11 @@ protected:
 	UFUNCTION()
 	void HandleEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+
+	virtual void OnHazardActivated();
+	virtual void OnHazardDeactivated();
+	virtual void HandleActorEnteredHazard(AActor* Actor);
+	virtual void HandleActorExitedHazard(AActor* Actor);
 
 private:
 	void ApplyHazardToOverlappingActors();

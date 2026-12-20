@@ -3,12 +3,14 @@
 #include "ArmorItem.h"
 
 #include "StalkerMP/DataClasses/GlobalEnums.h"
+#include "StalkerMP/Hazards/ZoneHazardEffects.h"
 #include "StalkerMP/Items/InventoryComponent.h"
 
 
 AArmorItem::AArmorItem()
 {
 	CanBeUsed = true;
+	PassiveEquipmentEffectClass = UZoneArmorResistanceEffect::StaticClass();
 }
 
 void AArmorItem::AddItemDetailArguments(FFormatNamedArguments& Args) const
@@ -18,6 +20,7 @@ void AArmorItem::AddItemDetailArguments(FFormatNamedArguments& Args) const
 	Args.Add("BulletDamageReduction", BulletDamageReduction * 100);
 	Args.Add("IncludesHelmet", IncludesHelmet ? FText::FromString("Has helmet") : FText::FromString("Doesn't have helmet"));
 	Args.Add("FallVelocityReduction", FallVelocityReduction);
+	Args.Add("RadiationResistance", FMath::RoundToInt(RadiationResistance * 100.f));
 }
 
 float AArmorItem::GetBulletDamageReduction(EBodyPart BodyPart) {

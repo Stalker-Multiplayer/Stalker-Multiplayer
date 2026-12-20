@@ -121,6 +121,7 @@ enum class EPlayerAction : uint8
 	// Keep existing Blueprint values stable when appending actions.
 	None						UMETA(DisplayName = "None"),
 	ToggleFlashlight			UMETA(DisplayName = "ToggleFlashlight"),
+	ThrowBolt					UMETA(DisplayName = "ThrowBolt"),
 };
 
 /**
