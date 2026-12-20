@@ -208,6 +208,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 		USkeletalMeshComponent* FirstPersonMesh;
 
+	/** 1st person held bolt visual (slot 5; seen only by self until OMF hand anims are imported) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Items")
+		TObjectPtr<UStaticMeshComponent> BoltHandMesh;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 		USphereComponent* ActionSphere;
 
@@ -323,8 +327,51 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items")
 		TSubclassOf<AZoneBoltActor> BoltActorClass;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items", meta = (ClampMin = "0.1"))
-		float BoltThrowCooldown = 0.75f;
+	// Canonical timings from CoP dev_hand_bolt_hud_animation.omf (30 fps) and w_bolt.ltx
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt", meta = (ClampMin = "0.05"))
+		float BoltDrawTime = 1.033f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt", meta = (ClampMin = "0.05"))
+		float BoltHolsterTime = 0.533f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt", meta = (ClampMin = "0.05"))
+		float BoltThrowBeginTime = 0.433f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt", meta = (ClampMin = "0.1"))
+		float BoltThrowRecoveryTime = 0.633f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt", meta = (ClampMin = "100.0"))
+		float BoltThrowSpeedMin = 1000.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt", meta = (ClampMin = "100.0"))
+		float BoltThrowSpeedMax = 1650.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt")
+		TObjectPtr<UAnimSequenceBase> BoltDrawAnim;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt")
+		TObjectPtr<UAnimSequenceBase> BoltHolsterAnim;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt")
+		TObjectPtr<UAnimSequenceBase> BoltIdleAnim;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt")
+		TObjectPtr<UAnimSequenceBase> BoltMoveAnim;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt")
+		TObjectPtr<UAnimSequenceBase> BoltSprintAnim;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt")
+		TObjectPtr<UAnimSequenceBase> BoltThrowStartAnim;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt")
+		TObjectPtr<UAnimSequenceBase> BoltThrowIdleAnim;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items|Bolt")
+		TObjectPtr<UAnimSequenceBase> BoltThrowEndAnim;
+
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_BoltEquipped, Category = "Items")
+		bool bBoltEquipped = false;
 
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_WeaponItem, Category = "Items")
 		ABaseWeaponItem* WeaponItem;
@@ -464,6 +511,10 @@ private:
 
 
 	double LastBoltThrowTime = -100.0;
+	double BoltRecoveryEndTime = -100.0;
+	double BoltWindupStartTime = 0.0;
+	bool bBoltWindupActive = false;
+	TWeakObjectPtr<UAnimSequenceBase> CurrentBoltAnim;
 
 	// Flashlight
 
@@ -476,13 +527,24 @@ private:
 	UFUNCTION()
 		void OnRep_FlashlightOn();
 
-	// Bolt
+	// Bolt (Slot 5)
 	void ThrowBolt();
+	void ExecuteLocalBoltThrow(float ThrowStrength);
+	void UpdateBoltHandVisual(float DeltaSeconds);
+	void PlayBoltHandsAnim(UAnimSequenceBase* Anim, bool bLooping, bool bForceRestart = false);
+
+	UFUNCTION()
+		void OnRep_BoltEquipped();
 
 	UFUNCTION(Server, Reliable)
-		void Server_ThrowBolt();
+		void Server_EquipBolt();
 
-	AZoneBoltActor* SpawnBoltFromView();
+	void FinishEquipBolt();
+
+	UFUNCTION(Server, Reliable)
+		void Server_ThrowBolt(float ThrowStrength);
+
+	AZoneBoltActor* SpawnBoltFromView(float ThrowStrength = 0.5f);
 
 
 	// HUD

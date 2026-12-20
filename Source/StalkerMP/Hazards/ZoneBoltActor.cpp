@@ -13,6 +13,8 @@ AZoneBoltActor::AZoneBoltActor()
 	PrimaryActorTick.bCanEverTick = false;
 	bReplicates = true;
 	SetReplicateMovement(true);
+	NetPriority = 3.0f;
+	SetNetUpdateFrequency(100.f);
 	InitialLifeSpan = 10.f;
 
 	CollisionSphere = CreateDefaultSubobject<USphereComponent>(TEXT("CollisionSphere"));
@@ -41,6 +43,18 @@ AZoneBoltActor::AZoneBoltActor()
 	ProjectileMovement->Friction = 0.6f;
 	ProjectileMovement->ProjectileGravityScale = 1.0f;
 	ProjectileMovement->OnProjectileBounce.AddDynamic(this, &AZoneBoltActor::HandleBounce);
+}
+
+void AZoneBoltActor::SetThrowSpeed(float Speed)
+{
+	if (!ProjectileMovement)
+	{
+		return;
+	}
+	const float ClampedSpeed = FMath::Max(100.f, Speed);
+	ProjectileMovement->InitialSpeed = ClampedSpeed;
+	ProjectileMovement->MaxSpeed = FMath::Max(ProjectileMovement->MaxSpeed, ClampedSpeed + 200.f);
+	ProjectileMovement->Velocity = GetActorForwardVector() * ClampedSpeed;
 }
 
 void AZoneBoltActor::BeginPlay()

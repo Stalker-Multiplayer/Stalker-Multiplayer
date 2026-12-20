@@ -106,6 +106,17 @@ APlayerCharacter::APlayerCharacter(const FObjectInitializer& ObjectInitializer)
 	FirstPersonMesh->SetRelativeLocation(FVector(0, 0, -20));
 	FirstPersonMesh->SetupAttachment(PlayerCamera);
 
+	BoltHandMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BoltHandMesh"));
+	BoltHandMesh->SetupAttachment(FirstPersonMesh, TEXT("lead_gun"));
+	BoltHandMesh->SetOnlyOwnerSee(true);
+	BoltHandMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BoltHandMesh->SetCanEverAffectNavigation(false);
+	BoltHandMesh->bCastDynamicShadow = false;
+	BoltHandMesh->SetRelativeLocation(FVector::ZeroVector);
+	BoltHandMesh->SetRelativeRotation(FRotator::ZeroRotator);
+	BoltHandMesh->SetRelativeScale3D(FVector(1.0f));
+	BoltHandMesh->SetVisibility(false);
+
 	ActionSphere = CreateDefaultSubobject<USphereComponent>(TEXT("PickupSphere"));
 	ActionSphere->PrimaryComponentTick.bCanEverTick = false;
 	ActionSphere->PrimaryComponentTick.bStartWithTickEnabled = false;
@@ -198,6 +209,7 @@ void APlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(APlayerCharacter, LongAction);
 	DOREPLIFETIME(APlayerCharacter, IsDead);
 	DOREPLIFETIME(APlayerCharacter, bFlashlightOn);
+	DOREPLIFETIME(APlayerCharacter, bBoltEquipped);
 }
 
 UAbilitySystemComponent* APlayerCharacter::GetAbilitySystemComponent() const
@@ -287,6 +299,8 @@ void APlayerCharacter::Tick(float DeltaSeconds)
 
 	if (IsLocallyControlled())
 	{
+		UpdateBoltHandVisual(DeltaSeconds);
+
 		if (!IsDead && IsValid(FirearmWeaponItem) && FirearmWeaponItem == WeaponItem)
 		{
 			FirearmWeaponItem->UpdateLocalEquipment(DeltaSeconds, *this);
@@ -763,6 +777,13 @@ void APlayerCharacter::ApplyDeathState()
 		}
 	}
 	SetFlashlightOn(false);
+	bBoltEquipped = false;
+	bBoltWindupActive = false;
+	CurrentBoltAnim = nullptr;
+	if (BoltHandMesh)
+	{
+		BoltHandMesh->SetVisibility(false);
+	}
 	SetActorTickEnabled(false);
 	GetWorldTimerManager().ClearTimer(EquipmentTimer);
 	EndLongAction();
@@ -938,18 +959,198 @@ void APlayerCharacter::OnRep_FlashlightOn()
 
 void APlayerCharacter::ThrowBolt()
 {
-	if (!IsDead)
+	if (IsDead || !IsLocallyControlled())
 	{
-		Server_ThrowBolt();
+		return;
+	}
+
+	if (!bBoltEquipped)
+	{
+		Server_EquipBolt();
 	}
 }
 
-void APlayerCharacter::Server_ThrowBolt_Implementation()
+void APlayerCharacter::Server_EquipBolt_Implementation()
 {
-	SpawnBoltFromView();
+	if (IsDead || !HasAuthority())
+	{
+		return;
+	}
+
+	EndLongAction();
+	if (bBoltEquipped)
+	{
+		if (WeaponHoldState == EWeaponHoldState::Hiding)
+		{
+			DrawEquippedItem();
+		}
+		return;
+	}
+
+	HolsterForAction(FTimerDelegate::CreateUObject(this, &APlayerCharacter::FinishEquipBolt));
 }
 
-AZoneBoltActor* APlayerCharacter::SpawnBoltFromView()
+void APlayerCharacter::FinishEquipBolt()
+{
+	if (!HasAuthority() || IsDead)
+	{
+		return;
+	}
+
+	if (IsValid(WeaponItem) && InventoryComponent)
+	{
+		InventoryComponent->SelectWeapon(nullptr);
+	}
+
+	bBoltEquipped = true;
+	DrawEquippedItem();
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnRep_BoltEquipped();
+	}
+	ForceNetUpdate();
+}
+
+void APlayerCharacter::OnRep_BoltEquipped()
+{
+	if (!bBoltEquipped)
+	{
+		bBoltWindupActive = false;
+		CurrentBoltAnim = nullptr;
+		if (IsLocallyControlled() && FirstPersonMesh && !WeaponItem)
+		{
+			FirstPersonMesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+			FirstPersonMesh->SetAnimInstanceClass(nullptr);
+		}
+	}
+	if (BoltHandMesh)
+	{
+		const bool bShow = bBoltEquipped && !IsDead && IsLocallyControlled();
+		BoltHandMesh->SetVisibility(bShow);
+	}
+}
+
+void APlayerCharacter::PlayBoltHandsAnim(UAnimSequenceBase* Anim, bool bLooping, bool bForceRestart)
+{
+	if (!IsLocallyControlled() || !FirstPersonMesh || !Anim)
+	{
+		return;
+	}
+	if (!bForceRestart && CurrentBoltAnim.Get() == Anim && FirstPersonMesh->GetAnimationMode() == EAnimationMode::AnimationSingleNode)
+	{
+		return;
+	}
+	CurrentBoltAnim = Anim;
+	FirstPersonMesh->PlayAnimation(Anim, bLooping);
+}
+
+void APlayerCharacter::ExecuteLocalBoltThrow(float ThrowStrength)
+{
+	if (IsDead || !bBoltEquipped || WeaponHoldState != EWeaponHoldState::Ready || !GetWorld())
+	{
+		return;
+	}
+
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < BoltRecoveryEndTime)
+	{
+		return;
+	}
+
+	bBoltWindupActive = false;
+	BoltRecoveryEndTime = Now + BoltThrowRecoveryTime;
+	if (BoltHandMesh)
+	{
+		BoltHandMesh->SetVisibility(false);
+	}
+	PlayBoltHandsAnim(BoltThrowEndAnim, false, true);
+
+	Server_ThrowBolt(FMath::Clamp(ThrowStrength, 0.f, 1.f));
+}
+
+void APlayerCharacter::UpdateBoltHandVisual(float DeltaSeconds)
+{
+	if (!BoltHandMesh || !GetWorld())
+	{
+		return;
+	}
+
+	if (!bBoltEquipped || IsDead)
+	{
+		if (BoltHandMesh->IsVisible())
+		{
+			BoltHandMesh->SetVisibility(false);
+		}
+		return;
+	}
+
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (WeaponHoldState == EWeaponHoldState::Showing)
+	{
+		BoltHandMesh->SetVisibility(true);
+		PlayBoltHandsAnim(BoltDrawAnim, false);
+		return;
+	}
+	if (WeaponHoldState == EWeaponHoldState::Hiding)
+	{
+		BoltHandMesh->SetVisibility(true);
+		PlayBoltHandsAnim(BoltHolsterAnim, false);
+		return;
+	}
+
+	if (Now < BoltRecoveryEndTime)
+	{
+		if (BoltHandMesh->IsVisible())
+		{
+			BoltHandMesh->SetVisibility(false);
+		}
+		return;
+	}
+
+	if (!BoltHandMesh->IsVisible())
+	{
+		BoltHandMesh->SetVisibility(true);
+	}
+
+	if (bBoltWindupActive)
+	{
+		if (Now - BoltWindupStartTime < BoltThrowBeginTime)
+		{
+			PlayBoltHandsAnim(BoltThrowStartAnim, false);
+		}
+		else
+		{
+			PlayBoltHandsAnim(BoltThrowIdleAnim, true);
+		}
+		return;
+	}
+
+	// Idle / Moving / Sprint hand animations
+	const EMovingMode Mode = GetMovingMode();
+	if (Mode == EMovingMode::Sprinting && BoltSprintAnim)
+	{
+		PlayBoltHandsAnim(BoltSprintAnim, true);
+	}
+	else if (GetVelocity().SizeSquared2D() > 100.f && BoltMoveAnim)
+	{
+		PlayBoltHandsAnim(BoltMoveAnim, true);
+	}
+	else
+	{
+		PlayBoltHandsAnim(BoltIdleAnim, true);
+	}
+}
+
+void APlayerCharacter::Server_ThrowBolt_Implementation(float ThrowStrength)
+{
+	if (!bBoltEquipped || WeaponHoldState != EWeaponHoldState::Ready)
+	{
+		return;
+	}
+	SpawnBoltFromView(ThrowStrength);
+}
+
+AZoneBoltActor* APlayerCharacter::SpawnBoltFromView(float ThrowStrength)
 {
 	if (!HasAuthority() || IsDead || !BoltActorClass || !GetWorld())
 	{
@@ -957,25 +1158,40 @@ AZoneBoltActor* APlayerCharacter::SpawnBoltFromView()
 	}
 
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (Now - LastBoltThrowTime < BoltThrowCooldown)
+	if (Now - LastBoltThrowTime < BoltThrowRecoveryTime * 0.9f)
 	{
 		return nullptr;
 	}
 	LastBoltThrowTime = Now;
 
 	const FRotator ViewRotation = Controller ? GetControlRotation() : LookRotator;
-	const FRotator ThrowRotation(FMath::Clamp(ViewRotation.Pitch + 6.f, -80.f, 80.f), ViewRotation.Yaw, 0.f);
+	const FRotationMatrix ViewMatrix(ViewRotation);
+	const FVector Forward = ViewMatrix.GetUnitAxis(EAxis::X);
+	const FVector Right = ViewMatrix.GetUnitAxis(EAxis::Y);
+	const FVector Up = ViewMatrix.GetUnitAxis(EAxis::Z);
+
 	const FVector ViewOrigin = PlayerCamera
 		? PlayerCamera->GetComponentLocation()
 		: GetActorLocation() + FVector(0.f, 0.f, BaseEyeHeight);
-	const FVector SpawnLocation = ViewOrigin + ThrowRotation.Vector() * 45.f;
+
+	// Spawn from right-hand position (matches BoltHandMesh offset) and aim toward crosshair convergence point
+	const FVector SpawnLocation = ViewOrigin + Forward * 40.f + Right * 14.f - Up * 10.f;
+	const FVector AimTarget = ViewOrigin + Forward * 1200.f + Up * 80.f;
+	const FRotator ThrowRotation = (AimTarget - SpawnLocation).Rotation();
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = this;
 	SpawnParams.Instigator = this;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	return GetWorld()->SpawnActor<AZoneBoltActor>(BoltActorClass, SpawnLocation, ThrowRotation, SpawnParams);
+	AZoneBoltActor* Bolt = GetWorld()->SpawnActor<AZoneBoltActor>(BoltActorClass, SpawnLocation, ThrowRotation, SpawnParams);
+	if (Bolt)
+	{
+		const float Speed = FMath::Lerp(BoltThrowSpeedMin, BoltThrowSpeedMax, FMath::Clamp(ThrowStrength, 0.f, 1.f));
+		Bolt->SetThrowSpeed(Speed);
+		Bolt->ForceNetUpdate();
+	}
+	return Bolt;
 }
 
 
@@ -1162,6 +1378,14 @@ void APlayerCharacter::SetWeaponItem(ABaseWeaponItem* TheWeaponItem)
 	FirearmWeaponItem = Cast<AFirearmWeaponItem>(WeaponItem);
 	if (IsValid(WeaponItem))
 	{
+		if (bBoltEquipped)
+		{
+			bBoltEquipped = false;
+			if (GetNetMode() != NM_DedicatedServer)
+			{
+				OnRep_BoltEquipped();
+			}
+		}
 		// UE replicates the world attachment with the item, including for late observers.
 		WeaponItem->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetIncludingScale, WeaponSocketName);
 		WeaponItem->SetActorHiddenInGame(false);
@@ -1180,9 +1404,17 @@ void APlayerCharacter::DrawEquippedItem()
 {
 	GetWorldTimerManager().ClearTimer(EquipmentTimer);
 	WeaponHoldState = EWeaponHoldState::Ready;
-	if (IsValid(WeaponItem) && !IsDead)
+	if (!IsDead)
 	{
-		const float Duration = WeaponItem->GetDrawTime();
+		float Duration = 0.f;
+		if (IsValid(WeaponItem))
+		{
+			Duration = WeaponItem->GetDrawTime();
+		}
+		else if (bBoltEquipped)
+		{
+			Duration = BoltDrawTime;
+		}
 		if (FMath::IsFinite(Duration) && Duration > 0.f)
 		{
 			WeaponHoldState = EWeaponHoldState::Showing;
@@ -1252,6 +1484,7 @@ void APlayerCharacter::OnRep_WeaponItem()
 
 	if (IsLocallyControlled())
 	{
+		FirstPersonMesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 		FirstPersonMesh->SetAnimInstanceClass(WeaponItem ? WeaponItem->HandsAnimationClass.Get() : nullptr);
 		if (WeaponItem)
 		{
@@ -1343,6 +1576,21 @@ void APlayerCharacter::StartFiringPrimary()
 		return;
 	}
 
+	if (bBoltEquipped)
+	{
+		if (WeaponHoldState == EWeaponHoldState::Ready && GetWorld() && GetWorld()->GetTimeSeconds() >= BoltRecoveryEndTime)
+		{
+			if (GetMovingMode() == EMovingMode::Sprinting)
+			{
+				StopSprinting();
+			}
+			bBoltWindupActive = true;
+			BoltWindupStartTime = GetWorld()->GetTimeSeconds();
+			PlayBoltHandsAnim(BoltThrowStartAnim, false, true);
+		}
+		return;
+	}
+
 	if (WeaponItem)
 	{
 		if (WeaponHoldState == EWeaponHoldState::Ready)
@@ -1359,6 +1607,17 @@ void APlayerCharacter::StartFiringPrimary()
 
 void APlayerCharacter::StopFiringPrimary()
 {
+	if (bBoltEquipped)
+	{
+		if (bBoltWindupActive && GetWorld())
+		{
+			const float Held = static_cast<float>(GetWorld()->GetTimeSeconds() - BoltWindupStartTime);
+			const float Strength = FMath::Clamp(Held / FMath::Max(0.05f, BoltThrowBeginTime), 0.f, 1.f);
+			ExecuteLocalBoltThrow(Strength);
+		}
+		return;
+	}
+
 	if (WeaponItem)
 	{
 		WeaponItem->StopFiring();
@@ -1369,6 +1628,19 @@ void APlayerCharacter::StartFiringSecondary()
 {
 	if (IsDead)
 	{
+		return;
+	}
+
+	if (bBoltEquipped)
+	{
+		if (WeaponHoldState == EWeaponHoldState::Ready)
+		{
+			if (GetMovingMode() == EMovingMode::Sprinting)
+			{
+				StopSprinting();
+			}
+			ExecuteLocalBoltThrow(1.0f);
+		}
 		return;
 	}
 
@@ -1481,6 +1753,14 @@ void APlayerCharacter::FinishSelection(TWeakObjectPtr<ABaseWeaponItem> Selection
 {
 	if (HasAuthority() && !IsDead && InventoryComponent->CanSelectWeapon(Selection.Get()))
 	{
+		if (bBoltEquipped)
+		{
+			bBoltEquipped = false;
+			if (GetNetMode() != NM_DedicatedServer)
+			{
+				OnRep_BoltEquipped();
+			}
+		}
 		InventoryComponent->SelectWeapon(Selection.Get());
 	}
 	else
@@ -1511,6 +1791,17 @@ void APlayerCharacter::HolsterForAction(const FTimerDelegate& Completion)
 			FirearmWeaponItem->CancelReload();
 		}
 		const float Duration = WeaponItem->GetHolsterTime();
+		if (FMath::IsFinite(Duration) && Duration > 0.f)
+		{
+			WeaponHoldState = EWeaponHoldState::Hiding;
+			GetWorldTimerManager().SetTimer(EquipmentTimer, Completion, Duration, false);
+			ForceNetUpdate();
+			return;
+		}
+	}
+	else if (bBoltEquipped)
+	{
+		const float Duration = BoltHolsterTime;
 		if (FMath::IsFinite(Duration) && Duration > 0.f)
 		{
 			WeaponHoldState = EWeaponHoldState::Hiding;

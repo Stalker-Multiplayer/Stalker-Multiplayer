@@ -20,6 +20,8 @@ public:
 	USphereComponent* GetCollisionSphere() const { return CollisionSphere; }
 	UProjectileMovementComponent* GetProjectileMovement() const { return ProjectileMovement; }
 
+	void SetThrowSpeed(float Speed);
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bolt")
 	TObjectPtr<USphereComponent> CollisionSphere;
