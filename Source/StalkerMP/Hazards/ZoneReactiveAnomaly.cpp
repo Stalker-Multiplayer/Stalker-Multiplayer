@@ -2,12 +2,15 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "Perception/AISense_Hearing.h"
+#include "Sound/SoundBase.h"
 #include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
 #include "StalkerMP/Hazards/ZoneHazardEffects.h"
 
@@ -15,6 +18,21 @@ AZoneReactiveAnomaly::AZoneReactiveAnomaly()
 {
 	HazardEffectClass = UZoneElectroDischargeEffect::StaticClass();
 	DamagePerTick = 35.f;
+
+	AmbientAudioComponent = CreateDefaultSubobject<UAudioComponent>(TEXT("AmbientAudio"));
+	AmbientAudioComponent->SetupAttachment(RootComponent);
+	AmbientAudioComponent->bAutoActivate = false;
+}
+
+void AZoneReactiveAnomaly::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (!IsRunningDedicatedServer() && AmbientAudioComponent && AmbientSound)
+	{
+		AmbientAudioComponent->SetSound(AmbientSound);
+		UpdateAmbientAudio();
+	}
 }
 
 void AZoneReactiveAnomaly::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -27,6 +45,7 @@ void AZoneReactiveAnomaly::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 void AZoneReactiveAnomaly::OnHazardActivated()
 {
 	SetAnomalyState(EZoneAnomalyState::Ready);
+	UpdateAmbientAudio();
 	TryTriggerFromOverlappingActors();
 }
 
@@ -34,6 +53,7 @@ void AZoneReactiveAnomaly::OnHazardDeactivated()
 {
 	ClearTimers();
 	SetAnomalyState(EZoneAnomalyState::Ready);
+	UpdateAmbientAudio();
 }
 
 void AZoneReactiveAnomaly::HandleActorEnteredHazard(AActor* Actor)
@@ -56,11 +76,16 @@ void AZoneReactiveAnomaly::HandleActorExitedHazard(AActor* Actor)
 
 void AZoneReactiveAnomaly::OnRep_AnomalyState()
 {
+	UpdateAmbientAudio();
 	OnAnomalyStateChanged(AnomalyState);
 }
 
 void AZoneReactiveAnomaly::Multicast_OnAnomalyDischarged_Implementation()
 {
+	if (!IsRunningDedicatedServer() && DischargeSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, DischargeSound, GetActorLocation());
+	}
 	OnAnomalyDischarged();
 }
 
@@ -241,8 +266,30 @@ void AZoneReactiveAnomaly::SetAnomalyState(EZoneAnomalyState NewState)
 	}
 
 	AnomalyState = NewState;
+	UpdateAmbientAudio();
 	OnAnomalyStateChanged(AnomalyState);
 	ForceNetUpdate();
+}
+
+void AZoneReactiveAnomaly::UpdateAmbientAudio()
+{
+	if (IsRunningDedicatedServer() || !AmbientAudioComponent || !AmbientSound)
+	{
+		return;
+	}
+
+	const bool bShouldPlay = bHazardActive && AnomalyState == EZoneAnomalyState::Ready;
+	if (bShouldPlay)
+	{
+		if (!AmbientAudioComponent->IsPlaying())
+		{
+			AmbientAudioComponent->Play();
+		}
+	}
+	else if (AmbientAudioComponent->IsPlaying())
+	{
+		AmbientAudioComponent->Stop();
+	}
 }
 
 void AZoneReactiveAnomaly::ClearTimers()

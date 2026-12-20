@@ -5,6 +5,9 @@
 #include "TimerManager.h"
 #include "ZoneReactiveAnomaly.generated.h"
 
+class UAudioComponent;
+class USoundBase;
+
 UENUM(BlueprintType)
 enum class EZoneAnomalyState : uint8
 {
@@ -48,6 +51,16 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Anomaly", meta = (ClampMin = "0.0"))
 	float ImpulseStrength = 600.f;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hazard|Audio")
+	TObjectPtr<UAudioComponent> AmbientAudioComponent;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Audio")
+	TObjectPtr<USoundBase> AmbientSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Audio")
+	TObjectPtr<USoundBase> DischargeSound;
+
+	virtual void BeginPlay() override;
 	virtual void OnHazardActivated() override;
 	virtual void OnHazardDeactivated() override;
 	virtual void HandleActorEnteredHazard(AActor* Actor) override;
@@ -66,6 +79,7 @@ private:
 	void Discharge();
 	void ResetToReady();
 	void SetAnomalyState(EZoneAnomalyState NewState);
+	void UpdateAmbientAudio();
 	void ClearTimers();
 
 	FTimerHandle TriggerTimerHandle;

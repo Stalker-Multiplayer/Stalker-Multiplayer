@@ -5,6 +5,7 @@
 #include "ZoneBoltActor.generated.h"
 
 class UProjectileMovementComponent;
+class USoundBase;
 class USphereComponent;
 class UStaticMeshComponent;
 
@@ -28,4 +29,18 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bolt")
 	TObjectPtr<UProjectileMovementComponent> ProjectileMovement;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bolt|Audio")
+	TObjectPtr<USoundBase> ThrowSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bolt|Audio")
+	TObjectPtr<USoundBase> ImpactSound;
+
+	virtual void BeginPlay() override;
+
+	UFUNCTION()
+	void HandleBounce(const FHitResult& ImpactResult, const FVector& ImpactVelocity);
+
+private:
+	double LastImpactSoundTime = -10.0;
 };

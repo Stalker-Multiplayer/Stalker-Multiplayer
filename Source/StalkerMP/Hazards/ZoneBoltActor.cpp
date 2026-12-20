@@ -2,7 +2,11 @@
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Perception/AISense_Hearing.h"
+#include "Sound/SoundBase.h"
 
 AZoneBoltActor::AZoneBoltActor()
 {
@@ -36,4 +40,43 @@ AZoneBoltActor::AZoneBoltActor()
 	ProjectileMovement->Bounciness = 0.35f;
 	ProjectileMovement->Friction = 0.6f;
 	ProjectileMovement->ProjectileGravityScale = 1.0f;
+	ProjectileMovement->OnProjectileBounce.AddDynamic(this, &AZoneBoltActor::HandleBounce);
+}
+
+void AZoneBoltActor::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (!IsRunningDedicatedServer() && ThrowSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, ThrowSound, GetActorLocation());
+	}
+}
+
+void AZoneBoltActor::HandleBounce(const FHitResult& ImpactResult, const FVector& ImpactVelocity)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	const double Now = World->GetTimeSeconds();
+	if (Now - LastImpactSoundTime < 0.15)
+	{
+		return;
+	}
+	LastImpactSoundTime = Now;
+
+	const FVector Location = ImpactResult.ImpactPoint.IsNearlyZero() ? GetActorLocation() : FVector(ImpactResult.ImpactPoint);
+
+	if (!IsRunningDedicatedServer() && ImpactSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, Location);
+	}
+
+	if (HasAuthority())
+	{
+		UAISense_Hearing::ReportNoiseEvent(World, Location, 0.5f, this, 450.f, TEXT("BoltImpact"));
+	}
 }
