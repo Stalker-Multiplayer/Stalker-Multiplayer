@@ -11,6 +11,9 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "GameFramework/GameStateBase.h"
@@ -21,6 +24,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Net/UnrealNetwork.h"
 
 
@@ -45,12 +49,15 @@ AWeatherActor::AWeatherActor()
 	SkyMesh->SetMobility(EComponentMobility::Static);
 	SkyMesh->SetCollisionProfileName(TEXT("NoCollision"));
 	SkyMesh->SetCastShadow(false);
+	SkyMesh->SetVisibility(false);
+	SkyMesh->SetHiddenInGame(true);
 	SkyMesh->SetupAttachment(RootComponent);
 
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
 	SkyLight->SetMobility(EComponentMobility::Movable);
 	SkyLight->SourceType = ESkyLightSourceType::SLS_CapturedScene;
-	SkyLight->CastShadows = false;
+	SkyLight->CastShadows = true;
+	SkyLight->bRealTimeCapture = true;
 	SkyLight->SetupAttachment(RootComponent);
 
 	SunLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("SunLight"));
@@ -61,11 +68,51 @@ AWeatherActor::AWeatherActor()
 	SunLight->BloomMaxBrightness = 10;
 	SunLight->bUseRayTracedDistanceFieldShadows = true;
 	SunLight->DistanceFieldShadowDistance = 200000;
+	SunLight->SetAtmosphereSunLight(true);
+	SunLight->SetAtmosphereSunLightIndex(0);
+	SunLight->bCastCloudShadows = true;
 	SunLight->SetupAttachment(RootComponent);
+
+	VolumetricCloud = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("VolumetricCloud"));
+	VolumetricCloud->SetMobility(EComponentMobility::Movable);
+	VolumetricCloud->SetupAttachment(RootComponent);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CloudMaterialFinder(
+		TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst"));
+	if (CloudMaterialFinder.Succeeded())
+	{
+		VolumetricCloudMaterial = CloudMaterialFinder.Object;
+		VolumetricCloud->SetMaterial(VolumetricCloudMaterial);
+	}
+
+	AtmospherePostProcess = CreateDefaultSubobject<UPostProcessComponent>(TEXT("AtmospherePostProcess"));
+	AtmospherePostProcess->SetMobility(EComponentMobility::Movable);
+	AtmospherePostProcess->bUnbound = true;
+	AtmospherePostProcess->BlendWeight = 1.0f;
+	AtmospherePostProcess->Settings.bOverride_AutoExposureMethod = true;
+	AtmospherePostProcess->Settings.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
+	AtmospherePostProcess->Settings.bOverride_AutoExposureMinBrightness = true;
+	AtmospherePostProcess->Settings.AutoExposureMinBrightness = -2.0f;
+	AtmospherePostProcess->Settings.bOverride_AutoExposureMaxBrightness = true;
+	AtmospherePostProcess->Settings.AutoExposureMaxBrightness = 3.0f;
+	AtmospherePostProcess->Settings.bOverride_AutoExposureBias = true;
+	AtmospherePostProcess->Settings.AutoExposureBias = 0.0f;
+	AtmospherePostProcess->Settings.bOverride_LumenSkylightLeaking = true;
+	AtmospherePostProcess->Settings.LumenSkylightLeaking = 0.08f;
+	AtmospherePostProcess->Settings.bOverride_LumenFullSkylightLeakingDistance = true;
+	AtmospherePostProcess->Settings.LumenFullSkylightLeakingDistance = 600.0f;
+	AtmospherePostProcess->Settings.bOverride_LumenDiffuseColorBoost = true;
+	AtmospherePostProcess->Settings.LumenDiffuseColorBoost = 1.25f;
+	AtmospherePostProcess->Settings.bOverride_BloomIntensity = true;
+	AtmospherePostProcess->Settings.BloomIntensity = 0.35f;
+	AtmospherePostProcess->Settings.bOverride_ColorSaturation = true;
+	AtmospherePostProcess->Settings.ColorSaturation = FVector4(0.9f, 0.9f, 0.9f, 1.0f);
+	AtmospherePostProcess->bEnabled = true;
+	AtmospherePostProcess->SetupAttachment(RootComponent);
 
 	ExponentialHeightFog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("ExponentialHeightFog"));
 	ExponentialHeightFog->SetMobility(EComponentMobility::Static);
 	ExponentialHeightFog->SetAbsolute(false, false, true);
+	ExponentialHeightFog->bEnableVolumetricFog = true;
 	ExponentialHeightFog->SetupAttachment(RootComponent);
 
 	RainParticleSystem = CreateDefaultSubobject<UParticleSystemComponent>(TEXT("RainParticleSystem"));
@@ -141,15 +188,50 @@ void AWeatherActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 void AWeatherActor::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!bUseLegacySkyMesh && GetNetMode() != NM_DedicatedServer)
+	{
+		SkyAtmosphere = NewObject<USkyAtmosphereComponent>(this, TEXT("SkyAtmosphere"));
+		SkyAtmosphere->SetupAttachment(RootComponent);
+		SkyAtmosphere->RegisterComponent();
+
+		// WeatherActorBP was authored in UE4 and can overwrite these component
+		// properties while it is deserialized. Restore the UE5 atmosphere links
+		// after the Blueprint components have loaded.
+		SunLight->SetAtmosphereSunLight(true);
+		SunLight->SetAtmosphereSunLightIndex(0);
+		SunLight->bCastCloudShadows = true;
+		SunLight->MarkRenderStateDirty();
+		SkyAtmosphere->SetGroundAlbedo(FColor(95, 100, 88));
+	}
+	SkyLight->SetRealTimeCapture(true);
+	SkyLight->SetCastShadows(true);
+	SkyLight->MinOcclusion = 0.2f;
+	SkyLight->bLowerHemisphereIsBlack = false;
+	SkyLight->LowerHemisphereColor = FLinearColor(0.08f, 0.09f, 0.08f, 1.0f);
+	SkyLight->MarkRenderStateDirty();
+	if (!bUseLegacySkyMesh)
+	{
+		SkyMesh->SetVisibility(false);
+		SkyMesh->SetHiddenInGame(true);
+	}
 
 	if (GetNetMode() == NM_DedicatedServer)
 	{
 		RainParticleSystem->Deactivate();
 		RainDepthCaptureComponent2D->Deactivate();
+		VolumetricCloud->SetVisibility(false);
+		VolumetricCloud->SetHiddenInGame(true);
 	}
 	else if (GetWorld()->IsGameWorld())
 	{
 		bAdjustDaylight = UGameplayStatics::GetCurrentLevelName(this, true) == TEXT("Zaton");
+		AtmospherePostProcess->bEnabled = true;
+		VolumetricCloud->SetVisibility(true);
+		VolumetricCloud->SetHiddenInGame(false);
+		if (VolumetricCloudMaterial)
+		{
+			VolumetricCloud->SetMaterial(VolumetricCloudMaterial);
+		}
 	}
 
 	if (HasAuthority())
@@ -327,22 +409,30 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 
 	FQuat CurrentSunRotation = SunAltitudeRotation.Quaternion() * SunRotation.Quaternion();
 
-	if (!SkyMaterialDynamic)
+	if (!bUseLegacySkyMesh)
+	{
+		SkyMesh->SetVisibility(false);
+		SkyMesh->SetHiddenInGame(true);
+	}
+	else if (!SkyMaterialDynamic)
 	{
 		SkyMaterialDynamic = UKismetMaterialLibrary::CreateDynamicMaterialInstance(GetWorld(), SkyMaterial);
 		SkyMesh->SetMaterial(0, SkyMaterialDynamic);
 	}
-	if (WeatherData.SkyCubemap)
+	if (bUseLegacySkyMesh && SkyMaterialDynamic)
 	{
-		SkyMaterialDynamic->SetTextureParameterValue(CurrentSkyTextureParameterName, (UTexture*)WeatherData.SkyCubemap);
-	}
-	if (NextWeatherData.SkyCubemap)
-	{
-		SkyMaterialDynamic->SetTextureParameterValue(NextSkyTextureParameterName, (UTexture*)NextWeatherData.SkyCubemap);
+		if (WeatherData.SkyCubemap)
+		{
+			SkyMaterialDynamic->SetTextureParameterValue(CurrentSkyTextureParameterName, (UTexture*)WeatherData.SkyCubemap);
+		}
+		if (NextWeatherData.SkyCubemap)
+		{
+			SkyMaterialDynamic->SetTextureParameterValue(NextSkyTextureParameterName, (UTexture*)NextWeatherData.SkyCubemap);
+		}
 		SkyMaterialDynamic->SetScalarParameterValue(LerpParameterName, WeatherLerpValue);
+		SkyMaterialDynamic->SetVectorParameterValue(SunLightColorParameterName, LerpedWeather.SunLightColor);
+		SkyMaterialDynamic->SetVectorParameterValue(SkyColorParameterName, LerpedWeather.SkyColor);
 	}
-	SkyMaterialDynamic->SetVectorParameterValue(SunLightColorParameterName, LerpedWeather.SunLightColor);
-	SkyMaterialDynamic->SetVectorParameterValue(SkyColorParameterName, LerpedWeather.SkyColor);
 
 	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WetnessParameterName, LerpedWeather.Wetness);
 	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WindIntensityParameterName, LerpedWeather.WindIntensity);
@@ -351,15 +441,54 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, SunLightIntensityParameterName, LerpedWeather.SunLightIntensity);
 
 	SunLight->SetWorldRotation(CurrentSunRotation);
-	SunLight->SetIntensity(LerpedWeather.SunLightIntensity);
+	// Weather tables retain their legacy UE4 values. Keep them as the source of
+	// truth while mapping direct light into UE5's physical-ish scale.
+	const float SunIntensity = FMath::Clamp(LerpedWeather.SunLightIntensity * 6.0f, 0.0f, 10.0f);
+	SunLight->SetIntensity(SunIntensity);
 	SunLight->SetLightColor(LerpedWeather.SunLightColor);
 
-	SkyLight->SetIntensity(LerpedWeather.SkyLightIntensity);
-	SkyLight->SetLightColor(LerpedWeather.SkyLightColor);
+	const float SkyIntensity = !bUseLegacySkyMesh
+		? FMath::Clamp(LerpedWeather.SkyLightIntensity / 35.0f, 0.4f, 1.1f)
+		: FMath::Clamp(LerpedWeather.SkyLightIntensity / 35.0f, 0.25f, 1.15f);
+	SkyLight->SetIntensity(SkyIntensity);
+	SkyLight->SetLightColor(!bUseLegacySkyMesh ? FLinearColor::White : LerpedWeather.SkyLightColor);
 
-	ExponentialHeightFog->SetFogDensity(LerpedWeather.FogDensity);
+	const float FogDensity = !bUseLegacySkyMesh
+		? FMath::Clamp(LerpedWeather.FogDensity * 0.4f, 0.0005f, 0.04f)
+		: LerpedWeather.FogDensity;
+	ExponentialHeightFog->SetFogDensity(FogDensity);
 	ExponentialHeightFog->SetFogHeightFalloff(LerpedWeather.FogHeightFalloff);
-	ExponentialHeightFog->SetFogInscatteringColor(LerpedWeather.FogColor);
+	ExponentialHeightFog->SetFogInscatteringColor(!bUseLegacySkyMesh
+		? LerpedWeather.FogColor * 0.45f
+		: LerpedWeather.FogColor);
+	ExponentialHeightFog->bEnableVolumetricFog = true;
+
+	const float BlowoutWeight = FMath::Lerp(
+		GetCurrentWeatherType().StartsWith(TEXT("blowout")) ? 1.0f : 0.0f,
+		GetNextWeatherType().StartsWith(TEXT("blowout")) ? 1.0f : 0.0f,
+		FMath::Clamp(WeatherLerpValue, 0.0f, 1.0f));
+	if (SkyAtmosphere)
+	{
+		const FLinearColor NaturalRayleigh(0.175287f, 0.409607f, 1.0f, 1.0f);
+		const FLinearColor BlowoutRayleigh(1.0f, 0.18f, 0.05f, 1.0f);
+		const FLinearColor NaturalMie(1.0f, 1.0f, 1.0f, 1.0f);
+		const FLinearColor BlowoutMie(1.0f, 0.25f, 0.08f, 1.0f);
+		SkyAtmosphere->SetRayleighScattering(FMath::Lerp(NaturalRayleigh, BlowoutRayleigh, BlowoutWeight));
+		SkyAtmosphere->SetRayleighScatteringScale(FMath::Lerp(0.0331f, 0.055f, BlowoutWeight));
+		SkyAtmosphere->SetMieScattering(FMath::Lerp(NaturalMie, BlowoutMie, BlowoutWeight));
+		SkyAtmosphere->SetMieScatteringScale(FMath::Lerp(0.003996f, 0.015f, BlowoutWeight));
+	}
+
+	if (VolumetricCloud)
+	{
+		const bool bDedicatedServer = GetNetMode() == NM_DedicatedServer;
+		VolumetricCloud->SetVisibility(!bDedicatedServer);
+		VolumetricCloud->SetHiddenInGame(bDedicatedServer);
+		if (VolumetricCloudMaterial)
+		{
+			VolumetricCloud->SetMaterial(VolumetricCloudMaterial);
+		}
+	}
 
 	RainParticleSystem->SetColorParameter(RainColorParameterName, LerpedWeather.RainColor);
 	RainParticleSystem->SetFloatParameter(RainIntensityParameterName, LerpedWeather.RainIntensity);

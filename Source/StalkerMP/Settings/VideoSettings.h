@@ -27,7 +27,7 @@ namespace StalkerVideo
 	constexpr FVideoIntSetting FieldOfView{ TEXT("FieldOfView"), 90, nullptr, 60, 120 };
 	constexpr FVideoIntSetting ScreenPercentage{ TEXT("ScreenPercentage"), 100, TEXT("r.ScreenPercentage"), 50, 100 };
 
-	constexpr FVideoIntSetting AntialiasingMethod{ TEXT("AntialiasingMethod"), 1, TEXT("r.AntiAliasingMethod"), 0, 2 };
+	constexpr FVideoIntSetting AntialiasingMethod{ TEXT("AntialiasingMethod"), 2, TEXT("r.AntiAliasingMethod"), 0, 2 };
 	constexpr FVideoIntSetting AntialiasingQuality{ TEXT("AntialiasingQuality"), 2, TEXT("sg.AntiAliasingQuality"), 1, 4 };
 	constexpr FVideoIntSetting EffectsQuality{ TEXT("EffectsQuality"), 2, TEXT("sg.EffectsQuality"), 0, 4 };
 	constexpr FVideoIntSetting PostProcessQuality{ TEXT("PostProcessQuality"), 2, TEXT("sg.PostProcessQuality"), 0, 4 };

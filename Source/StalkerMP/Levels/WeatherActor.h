@@ -12,6 +12,9 @@ class UStaticMeshComponent;
 class USkyLightComponent;
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
+class USkyAtmosphereComponent;
+class UVolumetricCloudComponent;
+class UPostProcessComponent;
 class USceneCaptureComponent2D;
 class UParticleSystemComponent;
 class UMaterialParameterCollection;
@@ -66,6 +69,15 @@ protected:
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
 		UExponentialHeightFogComponent* ExponentialHeightFog;
 
+	UPROPERTY(Transient, BlueprintReadOnly)
+		TObjectPtr<USkyAtmosphereComponent> SkyAtmosphere;
+
+	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
+		UVolumetricCloudComponent* VolumetricCloud;
+
+	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
+		UPostProcessComponent* AtmospherePostProcess;
+
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
 		UParticleSystemComponent* RainParticleSystem;
 
@@ -74,6 +86,12 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		UMaterialInterface* SkyMaterial;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Atmosphere")
+		UMaterialInterface* VolumetricCloudMaterial;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Atmosphere")
+		bool bUseLegacySkyMesh = false;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		UMaterialParameterCollection* MaterialParameterCollection;

@@ -72,7 +72,7 @@ def analyze(directory):
     if re.search(r": Error:|Ensure condition failed|missing usage flag|Failed to compile Material", log, re.I):
         raise ValueError(f"{directory}: check run.log for engine or material errors")
     for key, value in {"r.ScreenPercentage": 100, "r.VSync": 0, "t.MaxFPS": 0,
-                       "r.AntiAliasingMethod": 1, "r.DefaultFeature.AutoExposure": 0,
+                       "r.AntiAliasingMethod": 4, "r.DefaultFeature.AutoExposure": 1,
                        "r.Nanite": 0}.items():
         matches = re.findall(re.escape(key) + r' = "([^"]+)"', log)
         if not matches or float(matches[-1]) != value:

@@ -336,7 +336,8 @@ void ABasePlayerController::OnIntSettingUpdated(FString Key, int Value)
 	{
 		if (Setting.ConsoleVariable && Key.Equals(Setting.Key))
 		{
-			ConsoleCommand(FString::Printf(TEXT("%s %d"), Setting.ConsoleVariable, Value));
+			const int ConsoleValue = (Key.Equals(StalkerVideo::AntialiasingMethod.Key) && Value == 2) ? 4 : Value;
+			ConsoleCommand(FString::Printf(TEXT("%s %d"), Setting.ConsoleVariable, ConsoleValue));
 			return;
 		}
 	}
