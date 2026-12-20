@@ -1,9 +1,12 @@
 #include "StalkerMP/WorldEvents/ZoneBlowoutComponent.h"
 
+#include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Sound/SoundBase.h"
 #include "StalkerMP/Levels/WeatherActor.h"
 #include "StalkerMP/SMPFunctions.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
@@ -57,6 +60,10 @@ UZoneBlowoutComponent::UZoneBlowoutComponent()
 {
 	SetIsReplicatedByDefault(true);
 	PrimaryComponentTick.bCanEverTick = false;
+
+	WarningPhaseSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Audio/Zone/Anomalies/emi_idle.emi_idle")));
+	ActivePhaseSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Audio/Zone/Anomalies/blowout.blowout")));
+	AftermathPhaseSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Audio/Zone/Anomalies/emi_blowout.emi_blowout")));
 }
 
 void UZoneBlowoutComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -69,6 +76,7 @@ void UZoneBlowoutComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 void UZoneBlowoutComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ClearPhaseTimer();
+	StopPhaseAudio(0.f);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -128,6 +136,7 @@ void UZoneBlowoutComponent::TriggerBlowoutNow()
 	ScheduleNextPhase(WarningDuration);
 	ApplyBlowoutWeatherOverride(GetWorld(), WarningDuration, ActiveDuration, AftermathDuration);
 
+	UpdatePhaseAudio();
 	OnPhaseChanged.Broadcast(BlowoutState);
 	Owner->ForceNetUpdate();
 }
@@ -172,13 +181,68 @@ void UZoneBlowoutComponent::AdvancePhaseNow()
 		ApplyBlowoutWeatherOverride(GetWorld(), WarningDuration, ActiveDuration, AftermathDuration);
 	}
 
+	UpdatePhaseAudio();
 	OnPhaseChanged.Broadcast(BlowoutState);
 	Owner->ForceNetUpdate();
 }
 
 void UZoneBlowoutComponent::OnRep_BlowoutState()
 {
+	UpdatePhaseAudio();
 	OnPhaseChanged.Broadcast(BlowoutState);
+}
+
+void UZoneBlowoutComponent::UpdatePhaseAudio()
+{
+	if (IsRunningDedicatedServer() || BlowoutState.Phase == LastAudioPhase)
+	{
+		return;
+	}
+
+	LastAudioPhase = BlowoutState.Phase;
+	StopPhaseAudio(1.0f);
+
+	TSoftObjectPtr<USoundBase> SoundToPlay;
+	switch (BlowoutState.Phase)
+	{
+	case EZoneBlowoutPhase::Warning:
+		SoundToPlay = WarningPhaseSound;
+		break;
+	case EZoneBlowoutPhase::Active:
+		SoundToPlay = ActivePhaseSound;
+		break;
+	case EZoneBlowoutPhase::Aftermath:
+		SoundToPlay = AftermathPhaseSound;
+		break;
+	default:
+		return;
+	}
+
+	if (SoundToPlay.IsNull())
+	{
+		return;
+	}
+
+	if (USoundBase* LoadedSound = SoundToPlay.LoadSynchronous())
+	{
+		ActiveAudioComponent = UGameplayStatics::SpawnSound2D(this, LoadedSound, 0.75f);
+	}
+}
+
+void UZoneBlowoutComponent::StopPhaseAudio(float FadeOutDuration)
+{
+	if (UAudioComponent* Audio = ActiveAudioComponent.Get())
+	{
+		if (FadeOutDuration > 0.f)
+		{
+			Audio->FadeOut(FadeOutDuration, 0.f);
+		}
+		else
+		{
+			Audio->Stop();
+		}
+	}
+	ActiveAudioComponent.Reset();
 }
 
 float UZoneBlowoutComponent::GetServerWorldTime() const

@@ -5,6 +5,9 @@
 #include "StalkerMP/WorldEvents/ZoneBlowoutTypes.h"
 #include "ZoneBlowoutComponent.generated.h"
 
+class UAudioComponent;
+class USoundBase;
+
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnBlowoutPhaseChanged, const FZoneBlowoutState&);
 
 UCLASS(ClassGroup=(Zone), meta=(BlueprintSpawnableComponent))
@@ -34,6 +37,15 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Blowout")
 	bool bAutoCycleEnabled = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blowout|Audio")
+	TSoftObjectPtr<USoundBase> WarningPhaseSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blowout|Audio")
+	TSoftObjectPtr<USoundBase> ActivePhaseSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blowout|Audio")
+	TSoftObjectPtr<USoundBase> AftermathPhaseSound;
 
 	const FZoneBlowoutState& GetBlowoutState() const { return BlowoutState; }
 
@@ -70,6 +82,10 @@ private:
 	float GetPhaseDuration(EZoneBlowoutPhase Phase) const;
 	void ScheduleNextPhase(float Duration);
 	void ClearPhaseTimer();
+	void UpdatePhaseAudio();
+	void StopPhaseAudio(float FadeOutDuration = 1.0f);
 
 	FTimerHandle PhaseTimerHandle;
+	TWeakObjectPtr<UAudioComponent> ActiveAudioComponent;
+	EZoneBlowoutPhase LastAudioPhase = EZoneBlowoutPhase::Calm;
 };
