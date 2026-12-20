@@ -17,6 +17,8 @@ class UVolumetricCloudComponent;
 class UPostProcessComponent;
 class USceneCaptureComponent2D;
 class UParticleSystemComponent;
+class UNiagaraComponent;
+class UNiagaraSystem;
 class UMaterialParameterCollection;
 
 UCLASS()
@@ -48,6 +50,13 @@ private:
 	TArray<FString> AllowedWeathers;
 	FTimerHandle DayCycleTimer;
 	int32 QuarterDayDuration = 0;
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> RainNiagaraComponent;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraSystem> RainNiagaraSystem;
+
+	FName RainSpawnRateParameterName = FName(TEXT("RainSpawnRate"));
 
 	UPROPERTY()
 	TWeakObjectPtr<APlayerCameraManager> AttachedCamera;
@@ -140,6 +149,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		TMap<FString, FSpecialWeatherTypeData> SpecialWeathers;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> VolumetricCloudMaterialDynamic;
 
 private:
 	UFUNCTION()

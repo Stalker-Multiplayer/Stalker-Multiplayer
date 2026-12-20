@@ -1,6 +1,8 @@
 #Requires -Version 5.1
 param(
     [switch]$BuildGame,
+    [switch]$VisualShot,
+    [string]$Weather = "",
     [ValidateRange(60, 600)][int]$TimeoutSeconds = 180
 )
 
@@ -35,6 +37,8 @@ $options = '/Game/Levels/StalkerLevels/Level_Zaton/Zaton -PreviewMap -ZatonBench
     '-NoSteam -NoSound -NoSplash -NoCrashDialog -unattended -dx12 -windowed -ResX=1920 -ResY=1080 ' +
     '-ForceRes -RenderOffScreen -ForceLogFlush -ExecCmds="r.Nanite 0" ' +
     ('-UserDir="{0}" -SettingsDir="{0}" -abslog="{0}\run.log"' -f $dir)
+if ($VisualShot) { $options += ' -VisualShot' }
+if ($Weather.Trim()) { $options += (' -BenchmarkWeather={0}' -f $Weather.Trim()) }
 
 $timer = [Diagnostics.Stopwatch]::StartNew()
 $game = Start-Process -FilePath $stagedExe -ArgumentList $options -WorkingDirectory (Split-Path $stagedExe) -PassThru -WindowStyle Hidden

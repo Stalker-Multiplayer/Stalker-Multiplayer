@@ -20,6 +20,11 @@ namespace ZatonBenchmark
 			&& World->GetPackage()->GetName() == TEXT("/Game/Levels/StalkerLevels/Level_Zaton/Zaton");
 	}
 
+	bool IsVisualShot()
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("VisualShot"));
+	}
+
 	// v2: settle before sampling each fixed view. Save PNGs outside all capture windows.
 	constexpr int32 WarmUp = 5;
 	constexpr int32 Soak = 5;
@@ -33,13 +38,23 @@ namespace ZatonBenchmark
 	constexpr int32 InteriorEnd = InteriorStart + Soak;
 	constexpr int32 Finish = InteriorEnd + 3;
 
-	static void PositionCamera(APlayerController& Player, double Elapsed)
+	static void PositionCamera(APlayerController& Player, double Elapsed, bool bVisualShot)
 	{
 		const FVector Panorama(0, 0, 9000);
 		const FVector End(42000, 11250, 4400);
 		const FVector Interior(11193, -18150, 10);
+		const FVector SkadovskExterior(9000, -22500, 1200);
+		const FVector SkadovskHall(12200, -18300, -600);
 		const float Alpha = FMath::Clamp(float((Elapsed - FlightStart) / FlightDuration), 0.f, 1.f);
 		const bool bInside = Elapsed >= InteriorCut;
+		if (bVisualShot)
+		{
+			const bool bExterior = Elapsed >= FlightStart && Elapsed < InteriorCut;
+			Player.GetPawn()->SetActorLocation(bInside ? SkadovskHall : (bExterior ? SkadovskExterior : Panorama));
+			Player.SetControlRotation(bInside ? FRotator(-2, 0, 0)
+				: (bExterior ? FRotator(-10, 49, 0) : FRotator(-14, 15, 0)));
+			return;
+		}
 		Player.GetPawn()->SetActorLocation(bInside ? Interior : Panorama + (End - Panorama) * Alpha);
 		Player.SetControlRotation(bInside ? FRotator(-6, -85, 0) : FRotator(-14, 15, 0));
 	}
@@ -52,8 +67,9 @@ namespace ZatonBenchmark
 		}
 
 		UE_LOG(LogTemp, Display, TEXT("ZatonBenchmark v2 started"));
+		const bool bVisualShot = IsVisualShot();
 		FWorldDelegates::OnWorldPreActorTick.AddWeakLambda(&Player,
-			[&Player, Sky = TWeakObjectPtr<AWeatherActor>(Weather), Elapsed = 0., Last = -1]
+			[&Player, Sky = TWeakObjectPtr<AWeatherActor>(Weather), bVisualShot, Elapsed = 0., Last = -1]
 			(UWorld* World, ELevelTick, float DeltaSeconds) mutable
 		{
 			if (World != Player.GetWorld() || !Player.GetPawn() || Last >= Finish)
@@ -61,7 +77,7 @@ namespace ZatonBenchmark
 				return;
 			}
 			Elapsed += DeltaSeconds;
-			PositionCamera(Player, Elapsed);
+			PositionCamera(Player, Elapsed, bVisualShot);
 			const int32 Second = int32(Elapsed);
 			if (Second == Last)
 			{
