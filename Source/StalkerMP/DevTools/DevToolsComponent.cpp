@@ -1,6 +1,6 @@
 #include "DevToolsComponent.h"
 
-#include "TestMenuUI.h"
+#include "DevToolsPanel.h"
 #include "StalkerMP/GameModes/BaseGameMode.h"
 #include "StalkerMP/GameModes/BaseGameState.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
@@ -12,6 +12,9 @@
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
 
 bool UDevToolsComponent::CanUse(APlayerController* Player)
 {
@@ -58,22 +61,25 @@ void UDevToolsComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (Menu)
 	{
-		Menu->RemoveFromParent();
-		Menu = nullptr;
+		if (GEngine && GEngine->GameViewport)
+		{
+			GEngine->GameViewport->RemoveViewportWidgetContent(Menu.ToSharedRef());
+		}
+		Menu.Reset();
 	}
 	Super::EndPlay(Reason);
 }
 
 bool UDevToolsComponent::IsMenuVisible() const
 {
-	return Menu && Menu->GetVisibility() == ESlateVisibility::Visible;
+	return Menu.IsValid() && Menu->GetVisibility() == EVisibility::Visible;
 }
 
 void UDevToolsComponent::HideMenu()
 {
 	if (IsMenuVisible())
 	{
-		Menu->SetVisibility(ESlateVisibility::Collapsed);
+		Menu->SetVisibility(EVisibility::Collapsed);
 		CastChecked<ABasePlayerController>(GetOwner())->UpdateMouseControl();
 	}
 }
@@ -89,20 +95,13 @@ void UDevToolsComponent::ToggleMenu()
 	ABasePlayerController* PC = CastChecked<ABasePlayerController>(GetOwner());
 	if (!Menu)
 	{
-		UClass* Class = LoadClass<UTestMenuUI>(nullptr, TEXT("/Game/GameModes/Test/UI/TestMenuUIBP.TestMenuUIBP_C"));
-		Menu = Class ? CreateWidget<UTestMenuUI>(PC, Class) : nullptr;
-		if (!Menu) { return; }
-		Menu->SetTools(this);
-		Menu->AddToViewport(25);
-		for (TActorIterator<AWeatherActor> It(GetWorld()); It; ++It)
-		{
-			Menu->SetNormalWeatherTypes(It->GetNormalWeatherTypes());
-			Menu->SetSpecialWeatherTypes(It->GetSpecialWeathersTypes());
-			break;
-		}
+		Menu = SNew(SDevToolsPanel).Tools(this);
+		if (!Menu.IsValid() || !GEngine || !GEngine->GameViewport) { Menu.Reset(); return; }
+		GEngine->GameViewport->AddViewportWidgetContent(Menu.ToSharedRef(), 25);
 	}
-	Menu->SetVisibility(ESlateVisibility::Visible);
-	PC->UpdateMouseControl();
+	Menu->SetVisibility(EVisibility::Visible);
+	PC->SetMouseVisible(true);
+	FSlateApplication::Get().SetKeyboardFocus(Menu.ToSharedRef(), EFocusCause::SetDirectly);
 	UE_LOG(LogStalkerPlayer, Log, TEXT("DevTools menu opened"));
 }
 

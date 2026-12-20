@@ -4,7 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "DevToolsComponent.generated.h"
 
-class UTestMenuUI;
+class SDevToolsPanel;
 
 // Created by the server on the owning controller only for local development sessions.
 UCLASS()
@@ -49,8 +49,7 @@ private:
 	static bool CanUse(APlayerController* Player);
 	class AWeatherActor* GetAuthorizedWeather() const;
 
-	UPROPERTY(Transient)
-	UTestMenuUI* Menu;
+	TSharedPtr<SDevToolsPanel> Menu;
 
 	TWeakObjectPtr<UInputComponent> BoundInput;
 };
