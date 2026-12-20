@@ -67,6 +67,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 - **Импорт в UE.** `Scripts/unreal_import_textures_and_materials.py` использует Python редактора Unreal. Аргументы по порядку — каталог с CFG и PNG, путь назначения текстур и путь назначения материалов. К двум последним скрипт сам добавляет `/Game/`. Перед массовым импортом проверь на одном материале выбор родителя. Скрипт проверяет родительские материалы в `/Game/BaseMaterials/StalkerMaterials/Instances/` до начала импорта.
 - **Погода.** В `Weather/` лежат наборы неба и текстовые параметры. См. `Weather/Convert rules.txt` и `Scripts/gimp_stalker_cubemap_plugin.py` для кубических карт. Скрипт `Scripts/python_parse_and_convert_stalker_weather.py` принимает файл и префикс, печатает результат со ссылками на `/Game/Levels/Weather/SkyTextures/`. Эти ресурсы находятся в основном проекте.
 - **Другие ресурсы.** Звуки находятся в `Audio/`, графика интерфейса — в `UI/` и `Backgrounds/`.
+- **Сопоставление ресурсов из копии ЗП (`CoP_EE/`).** Не подбирай `.ogf`, `.dds`, `.ogg`, `.omf` и тайминги по именам файлов. Сначала проверяй точный граф ссылок `LTX -> XML -> OGF -> DDS/OMF -> OGG` через `Scripts/index_cop_ee_catalog.py` (`--section` / `--search`) по инструкции `Scripts/COP_EE_DISCOVERY.md`. При импорте звуков в UE всегда назначай `SoundClassObject = /Game/Audio/GameSoundClass`, соответствующий `AttenuationSettings` для 3D и headroom при конвертации `.ogg -> .wav`.
 
 ## Сборка и запуск
 
