@@ -19,7 +19,10 @@ void PlayerFlashlight::Configure(USpotLightComponent& Beam, UMaterialBillboardCo
 	Beam.AttenuationRadius = 2800.f;
 	Beam.InnerConeAngle = 8.f;
 	Beam.OuterConeAngle = 24.f;
-	Beam.CastShadows = true;
+	// The beam is attached to the character's head. Casting shadows makes the
+	// player's own body intermittently appear in the flashlight cone while moving.
+	// FPS flashlights commonly disable shadow casting to avoid this self-shadowing.
+	Beam.CastShadows = false;
 	Beam.MaxDrawDistance = 10000.f;
 	Beam.MaxDistanceFadeRange = 2000.f;
 	Beam.SetVisibility(false);
