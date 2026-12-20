@@ -10,6 +10,7 @@ class AController;
 class UAbilitySystemComponent;
 class UDamageType;
 class UHealthComponent;
+class USoundBase;
 class UZoneHealthSet;
 
 UCLASS(Blueprintable)
@@ -63,6 +64,15 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_IsDead, BlueprintReadOnly, Category = "NPC")
 	bool bIsDead = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Audio")
+	TObjectPtr<USoundBase> HurtSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Audio")
+	TObjectPtr<USoundBase> DeathSound;
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void Multicast_PlayHurtSound();
 
 private:
 	UFUNCTION()

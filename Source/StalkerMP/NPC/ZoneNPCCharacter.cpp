@@ -6,8 +6,10 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/DamageType.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "Perception/AISense_Damage.h"
+#include "Sound/SoundBase.h"
 #include "StalkerMP/Health/HealthComponent.h"
 #include "StalkerMP/Health/ZoneHealthSet.h"
 #include "StalkerMP/NPC/ZoneNPCController.h"
@@ -111,7 +113,16 @@ void AZoneNPCCharacter::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, 
 				Damage,
 				InstigatorActor ? InstigatorActor->GetActorLocation() : GetActorLocation(),
 				GetActorLocation());
+			Multicast_PlayHurtSound();
 		}
+	}
+}
+
+void AZoneNPCCharacter::Multicast_PlayHurtSound_Implementation()
+{
+	if (!IsRunningDedicatedServer() && HurtSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, HurtSound, GetActorLocation());
 	}
 }
 
@@ -139,6 +150,10 @@ void AZoneNPCCharacter::OnRep_IsDead()
 
 void AZoneNPCCharacter::ApplyDeathState()
 {
+	if (!IsRunningDedicatedServer() && DeathSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, DeathSound, GetActorLocation());
+	}
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
 		Movement->DisableMovement();

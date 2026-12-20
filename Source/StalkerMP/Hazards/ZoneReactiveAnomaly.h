@@ -6,6 +6,7 @@
 #include "ZoneReactiveAnomaly.generated.h"
 
 class UAudioComponent;
+class UPointLightComponent;
 class USoundBase;
 
 UENUM(BlueprintType)
@@ -60,6 +61,18 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Audio")
 	TObjectPtr<USoundBase> DischargeSound;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hazard|Visual")
+	TObjectPtr<UPointLightComponent> AnomalyLight;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Visual", meta = (ClampMin = "0.0"))
+	float IdleLightIntensity = 1200.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Visual", meta = (ClampMin = "0.0"))
+	float DischargeLightIntensity = 45000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Visual", meta = (ClampMin = "0.05"))
+	float DischargeFlashDuration = 0.28f;
+
 	virtual void BeginPlay() override;
 	virtual void OnHazardActivated() override;
 	virtual void OnHazardDeactivated() override;
@@ -80,8 +93,11 @@ private:
 	void ResetToReady();
 	void SetAnomalyState(EZoneAnomalyState NewState);
 	void UpdateAmbientAudio();
+	void UpdateVisualState();
+	void EndDischargeFlash();
 	void ClearTimers();
 
 	FTimerHandle TriggerTimerHandle;
 	FTimerHandle CooldownTimerHandle;
+	FTimerHandle FlashTimerHandle;
 };

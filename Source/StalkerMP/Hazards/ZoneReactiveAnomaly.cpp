@@ -4,6 +4,7 @@
 #include "AbilitySystemGlobals.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -22,16 +23,27 @@ AZoneReactiveAnomaly::AZoneReactiveAnomaly()
 	AmbientAudioComponent = CreateDefaultSubobject<UAudioComponent>(TEXT("AmbientAudio"));
 	AmbientAudioComponent->SetupAttachment(RootComponent);
 	AmbientAudioComponent->bAutoActivate = false;
+
+	AnomalyLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("AnomalyLight"));
+	AnomalyLight->SetupAttachment(RootComponent);
+	AnomalyLight->SetLightColor(FLinearColor(0.35f, 0.78f, 1.0f));
+	AnomalyLight->SetAttenuationRadius(450.f);
+	AnomalyLight->SetIntensity(IdleLightIntensity);
+	AnomalyLight->SetCastShadows(false);
 }
 
 void AZoneReactiveAnomaly::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (!IsRunningDedicatedServer() && AmbientAudioComponent && AmbientSound)
+	if (!IsRunningDedicatedServer())
 	{
-		AmbientAudioComponent->SetSound(AmbientSound);
+		if (AmbientAudioComponent && AmbientSound)
+		{
+			AmbientAudioComponent->SetSound(AmbientSound);
+		}
 		UpdateAmbientAudio();
+		UpdateVisualState();
 	}
 }
 
@@ -46,6 +58,7 @@ void AZoneReactiveAnomaly::OnHazardActivated()
 {
 	SetAnomalyState(EZoneAnomalyState::Ready);
 	UpdateAmbientAudio();
+	UpdateVisualState();
 	TryTriggerFromOverlappingActors();
 }
 
@@ -54,6 +67,7 @@ void AZoneReactiveAnomaly::OnHazardDeactivated()
 	ClearTimers();
 	SetAnomalyState(EZoneAnomalyState::Ready);
 	UpdateAmbientAudio();
+	UpdateVisualState();
 }
 
 void AZoneReactiveAnomaly::HandleActorEnteredHazard(AActor* Actor)
@@ -77,14 +91,32 @@ void AZoneReactiveAnomaly::HandleActorExitedHazard(AActor* Actor)
 void AZoneReactiveAnomaly::OnRep_AnomalyState()
 {
 	UpdateAmbientAudio();
+	UpdateVisualState();
 	OnAnomalyStateChanged(AnomalyState);
 }
 
 void AZoneReactiveAnomaly::Multicast_OnAnomalyDischarged_Implementation()
 {
-	if (!IsRunningDedicatedServer() && DischargeSound)
+	if (!IsRunningDedicatedServer())
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, DischargeSound, GetActorLocation());
+		if (DischargeSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, DischargeSound, GetActorLocation());
+		}
+		if (AnomalyLight)
+		{
+			AnomalyLight->SetVisibility(true);
+			AnomalyLight->SetIntensity(DischargeLightIntensity);
+			if (UWorld* World = GetWorld())
+			{
+				World->GetTimerManager().SetTimer(
+					FlashTimerHandle,
+					this,
+					&AZoneReactiveAnomaly::EndDischargeFlash,
+					DischargeFlashDuration,
+					false);
+			}
+		}
 	}
 	OnAnomalyDischarged();
 }
@@ -267,8 +299,45 @@ void AZoneReactiveAnomaly::SetAnomalyState(EZoneAnomalyState NewState)
 
 	AnomalyState = NewState;
 	UpdateAmbientAudio();
+	UpdateVisualState();
 	OnAnomalyStateChanged(AnomalyState);
 	ForceNetUpdate();
+}
+
+void AZoneReactiveAnomaly::UpdateVisualState()
+{
+	if (IsRunningDedicatedServer() || !AnomalyLight)
+	{
+		return;
+	}
+	if (UWorld* World = GetWorld(); World && World->GetTimerManager().IsTimerActive(FlashTimerHandle))
+	{
+		return;
+	}
+
+	if (!bHazardActive || AnomalyState == EZoneAnomalyState::Cooldown)
+	{
+		AnomalyLight->SetVisibility(false);
+	}
+	else if (AnomalyState == EZoneAnomalyState::Triggered)
+	{
+		AnomalyLight->SetVisibility(true);
+		AnomalyLight->SetIntensity(IdleLightIntensity * 4.0f);
+	}
+	else
+	{
+		AnomalyLight->SetVisibility(true);
+		AnomalyLight->SetIntensity(IdleLightIntensity);
+	}
+}
+
+void AZoneReactiveAnomaly::EndDischargeFlash()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(FlashTimerHandle);
+	}
+	UpdateVisualState();
 }
 
 void AZoneReactiveAnomaly::UpdateAmbientAudio()
@@ -298,5 +367,6 @@ void AZoneReactiveAnomaly::ClearTimers()
 	{
 		World->GetTimerManager().ClearTimer(TriggerTimerHandle);
 		World->GetTimerManager().ClearTimer(CooldownTimerHandle);
+		World->GetTimerManager().ClearTimer(FlashTimerHandle);
 	}
 }
