@@ -14,6 +14,7 @@
 
 class AArmorItem;
 class AZoneBoltActor;
+class UZoneGeigerComponent;
 class ABasePlayerController;
 class ABaseItem;
 class ABaseStackableItem;
@@ -109,6 +110,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Status")
 	TObjectPtr<UHealthComponent> HealthComponent;
+
+	UPROPERTY(VisibleAnywhere, Category = "Status")
+	TObjectPtr<UZoneGeigerComponent> GeigerComponent;
 
 	friend class ABasePlayerController;
 	friend class UInventoryComponent;

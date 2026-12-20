@@ -12,6 +12,7 @@
 #include "StalkerMP/GameModes/BasePlayerState.h"
 #include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
 #include "StalkerMP/Hazards/ZoneBoltActor.h"
+#include "StalkerMP/Hazards/ZoneGeigerComponent.h"
 #include "StalkerMP/Health/HealthComponent.h"
 #include "StalkerMP/Health/ZoneHealthSet.h"
 #include "StalkerMP/Pawns/ZoomableCameraManager.h"
@@ -75,6 +76,7 @@ APlayerCharacter::APlayerCharacter(const FObjectInitializer& ObjectInitializer)
 	AbilitySystem->SetReplicationMode(EGameplayEffectReplicationMode::Mixed);
 	HealthSet = CreateDefaultSubobject<UZoneHealthSet>(TEXT("HealthSet"));
 	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
+	GeigerComponent = CreateDefaultSubobject<UZoneGeigerComponent>(TEXT("GeigerComponent"));
 	BoltActorClass = AZoneBoltActor::StaticClass();
 
 	GetMesh()->SetRelativeLocationAndRotation(FVector(0, 0, -90), FRotator(0, -90, 0));

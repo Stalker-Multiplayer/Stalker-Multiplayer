@@ -36,6 +36,9 @@ public:
 	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "DevTools")
 	void Server_AdvanceBlowoutPhase();
 
+	UFUNCTION(Server, Reliable, BlueprintCallable, Category = "DevTools")
+	void Server_SpawnTestActor(const FString& BlueprintAssetPath, float ForwardDistance = 250.f);
+
 	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "DevTools")
 	FString GetWorldEventStatusText() const;
 

@@ -11,6 +11,7 @@
 #include "Components/InputComponent.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/PackageName.h"
 
 bool UDevToolsComponent::CanUse(APlayerController* Player)
 {
@@ -178,6 +179,45 @@ void UDevToolsComponent::Server_AdvanceBlowoutPhase_Implementation()
 			Blowout->AdvancePhaseNow();
 		}
 	}
+}
+
+void UDevToolsComponent::Server_SpawnTestActor_Implementation(const FString& BlueprintAssetPath, float ForwardDistance)
+{
+	APlayerController* PC = Cast<APlayerController>(GetOwner());
+	if (!CanUse(PC)) { return; }
+
+	const bool bAllowedPrefix =
+		BlueprintAssetPath.StartsWith(TEXT("/Game/Hazards/")) ||
+		BlueprintAssetPath.StartsWith(TEXT("/Game/Items/")) ||
+		BlueprintAssetPath.StartsWith(TEXT("/Game/NPC/"));
+	if (!bAllowedPrefix)
+	{
+		UE_LOG(LogStalkerPlayer, Warning, TEXT("DevTools rejected spawn path: %s"), *BlueprintAssetPath);
+		return;
+	}
+
+	const FString ClassPath = BlueprintAssetPath.EndsWith(TEXT("_C"))
+		? BlueprintAssetPath
+		: (BlueprintAssetPath + TEXT(".") + FPackageName::GetShortName(BlueprintAssetPath) + TEXT("_C"));
+
+	UClass* SpawnClass = LoadClass<AActor>(nullptr, *ClassPath);
+	if (!SpawnClass)
+	{
+		UE_LOG(LogStalkerPlayer, Warning, TEXT("DevTools failed to load class: %s"), *ClassPath);
+		return;
+	}
+
+	APawn* Pawn = PC->GetPawn();
+	if (!IsValid(Pawn)) { return; }
+
+	const float ClampedDist = FMath::Clamp(ForwardDistance, 50.f, 2000.f);
+	const FVector SpawnLoc = Pawn->GetActorLocation() + Pawn->GetActorForwardVector() * ClampedDist + FVector(0.f, 0.f, 30.f);
+	const FRotator SpawnRot = Pawn->GetActorRotation();
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	AActor* Spawned = GetWorld()->SpawnActor<AActor>(SpawnClass, SpawnLoc, SpawnRot, Params);
+	UE_LOG(LogStalkerPlayer, Log, TEXT("DevTools spawned %s -> %s"), *ClassPath, Spawned ? *Spawned->GetName() : TEXT("FAILED"));
 }
 
 FString UDevToolsComponent::GetWorldEventStatusText() const
