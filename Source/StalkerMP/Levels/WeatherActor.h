@@ -31,6 +31,7 @@ class STALKERMP_API AWeatherActor : public AActor
 
 public:
 	AWeatherActor();
+	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -156,6 +157,7 @@ protected:
 private:
 	UFUNCTION()
 	void OnRep_Forecast();
+	void EnsureUE5Atmosphere();
 
 	void RefreshWeather(double ServerTime);
 	void AdvanceDayCycle();

@@ -229,30 +229,60 @@ void AWeatherActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AWeatherActor, Forecast);
 }
 
-void AWeatherActor::BeginPlay()
+void AWeatherActor::OnConstruction(const FTransform& Transform)
 {
-	Super::BeginPlay();
+	Super::OnConstruction(Transform);
+	EnsureUE5Atmosphere();
+}
+
+
+void AWeatherActor::EnsureUE5Atmosphere()
+
+{
+	if (IsTemplate() || !GetWorld())
+	{
+		return;
+	}
+
 	if (!bUseLegacySkyMesh && GetNetMode() != NM_DedicatedServer)
 	{
-		SkyAtmosphere = NewObject<USkyAtmosphereComponent>(this, TEXT("SkyAtmosphere"));
-		SkyAtmosphere->SetupAttachment(RootComponent);
-		SkyAtmosphere->RegisterComponent();
-
-		// WeatherActorBP was authored in UE4 and can overwrite these component
-		// properties while it is deserialized. Restore the UE5 atmosphere links
-		// after the Blueprint components have loaded.
+		if (!IsValid(SkyAtmosphere))
+		{
+			SkyAtmosphere = FindComponentByClass<USkyAtmosphereComponent>();
+			if (!IsValid(SkyAtmosphere))
+			{
+				SkyAtmosphere = NewObject<USkyAtmosphereComponent>(this, TEXT("SkyAtmosphere"));
+				SkyAtmosphere->SetMobility(EComponentMobility::Movable);
+				SkyAtmosphere->SetGroundAlbedo(FColor(95, 100, 88));
+				SkyAtmosphere->SetupAttachment(RootComponent);
+				SkyAtmosphere->RegisterComponent();
+			}
+		}
 		SunLight->SetAtmosphereSunLight(true);
 		SunLight->SetAtmosphereSunLightIndex(0);
 		SunLight->bCastCloudShadows = true;
 		SunLight->MarkRenderStateDirty();
-		SkyAtmosphere->SetGroundAlbedo(FColor(95, 100, 88));
+		SkyMesh->SetVisibility(false);
+		SkyMesh->SetHiddenInGame(true);
 	}
+	else if (IsValid(SkyAtmosphere))
+	{
+		SkyAtmosphere->SetVisibility(false);
+		SkyAtmosphere->SetHiddenInGame(true);
+	}
+
 	SkyLight->SetRealTimeCapture(true);
 	SkyLight->SetCastShadows(true);
 	SkyLight->MinOcclusion = 0.2f;
 	SkyLight->bLowerHemisphereIsBlack = false;
 	SkyLight->LowerHemisphereColor = FLinearColor(0.08f, 0.09f, 0.08f, 1.0f);
 	SkyLight->MarkRenderStateDirty();
+}
+
+void AWeatherActor::BeginPlay()
+{
+	Super::BeginPlay();
+	EnsureUE5Atmosphere();
 	if (!bUseLegacySkyMesh)
 	{
 		SkyMesh->SetVisibility(false);

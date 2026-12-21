@@ -54,9 +54,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 
 В [статье автора исходного проекта на Хабре](https://habr.com/ru/articles/598699/) описаны оптимизации Затона в UE4 и эксперимент с UE5 и Nanite. Автор замерял FPS в собранной игре. Для сравнения изменений используй собранный клиент, одинаковые настройки графики, положение и направление камеры, погоду и время суток.
 
-- Существующие подуровни и 115 HLOD сохранены. В `Config/DefaultEngine.ini` задано `r.DistanceCullToSphereEdge=0`. При изменении дальности отсечения проверь переходы между секторами и проходы внутри «Скадовска». World Partition отложен до отдельной проверки.
-- Если после правок геометрии Затона объекты вдали выглядят иначе или пропадают, проверь переходы между исходными мешами и их упрощёнными представлениями (HLOD). Ресурсы HLOD лежат в `Content/Levels/StalkerLevels/Level_Zaton/HLOD/`.
-- При сравнении освещения учитывай, что в `Config/DefaultEngine.ini` автоэкспозиция по умолчанию отключена (`r.DefaultFeature.AutoExposure=False`).
+- Существующие 9 секторных подуровней Затона сохранены; 115 устаревших UE4 `ALODActor` удалены с подуровней, в `Config/DefaultEngine.ini` заданы `r.DistanceCullToSphereEdge=0`, `r.HLOD.MaximumLevel=0` и `r.AllowStaticLighting=False`. Неиспользуемые 25 `.uasset` в `Content/Levels/StalkerLevels/Level_Zaton/HLOD/` пока сохранены на диске. При изменении дальности отсечения проверь переходы между секторами и проходы внутри «Скадовска». World Partition отложен до отдельной проверки.
+- При сравнении освещения учитывай, что в `Config/DefaultEngine.ini` включены нативный UE 5.9 рендер (TSR, Lumen GI/Reflections) и автоэкспозиция (`r.DefaultFeature.AutoExposure=True`). Подробности и бэклог профилирования — в [Docs/UE5_Visual_Overhaul_Plan.md](Docs/UE5_Visual_Overhaul_Plan.md).
 
 ## Исходники и импорт из Assets
 
