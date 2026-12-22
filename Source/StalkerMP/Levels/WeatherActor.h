@@ -8,15 +8,12 @@
 class APlayerCameraManager;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
-class UStaticMeshComponent;
 class USkyLightComponent;
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class USkyAtmosphereComponent;
 class UVolumetricCloudComponent;
 class UPostProcessComponent;
-class USceneCaptureComponent2D;
-class UParticleSystemComponent;
 class UNiagaraComponent;
 class UNiagaraSystem;
 class UMaterialParameterCollection;
@@ -36,9 +33,6 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
-	UPROPERTY()
-	TObjectPtr<UMaterialInstanceDynamic> SkyMaterialDynamic;
-
 	UPROPERTY(ReplicatedUsing = OnRep_Forecast)
 	FWeatherForecast Forecast;
 
@@ -62,13 +56,23 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<APlayerCameraManager> AttachedCamera;
 
+	// Cached render state so Update() does not dirty SkyAtmosphere/Lights/Fog every tick.
+	bool bHasAppliedRenderState = false;
+	FQuat LastSunRotation = FQuat::Identity;
+	float LastSunIntensity = -1.f;
+	FLinearColor LastSunColor = FLinearColor(-1.f, -1.f, -1.f, -1.f);
+	float LastSkyIntensity = -1.f;
+	FLinearColor LastSkyColor = FLinearColor(-1.f, -1.f, -1.f, -1.f);
+	float LastFogDensity = -1.f;
+	float LastFogHeightFalloff = -1.f;
+	FLinearColor LastFogColor = FLinearColor(-1.f, -1.f, -1.f, -1.f);
+	float LastOvercastWeight = -1.f;
+	float LastBlowoutWeight = -1.f;
+
 protected:
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
 		USceneComponent* DefaultComponent;
-
-	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		UStaticMeshComponent* SkyMesh;
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
 		USkyLightComponent* SkyLight;
@@ -88,41 +92,17 @@ protected:
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
 		UPostProcessComponent* AtmospherePostProcess;
 
-	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		UParticleSystemComponent* RainParticleSystem;
-
-	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		USceneCaptureComponent2D* RainDepthCaptureComponent2D;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		UMaterialInterface* SkyMaterial;
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Atmosphere")
 		UMaterialInterface* VolumetricCloudMaterial;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Atmosphere")
-		bool bUseLegacySkyMesh = false;
-
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		UMaterialParameterCollection* MaterialParameterCollection;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		FName CurrentSkyTextureParameterName = FName(TEXT("SkyCurrent"));
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		FName NextSkyTextureParameterName = FName(TEXT("SkyNext"));
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		FName SkyColorParameterName = FName(TEXT("SkyColor"));
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		FName SunLightColorParameterName = FName(TEXT("SunLightColor"));
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		FName SunLightIntensityParameterName = FName(TEXT("SunLightIntensity"));
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		FName LerpParameterName = FName(TEXT("SkyLerp"));
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		FName SunLightVectorParameterName = FName(TEXT("SunLightVector"));
@@ -141,9 +121,6 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		FName RainVelocityParameterName = FName(TEXT("RainVelocity"));
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		FName RainEmitterLocationParameterName = FName(TEXT("RainEmitterLocation"));
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		TMap<FString, FNormalWeatherTypeData> Weathers;

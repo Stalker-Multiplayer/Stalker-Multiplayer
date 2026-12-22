@@ -27,18 +27,22 @@
   - 115 устаревших UE4 `ALODActor` удалены с 9 секторных подуровней (`0 unbuilt`), благодаря чему дальние лужи перестали подменяться чёрными прокси и рендерятся через `Single Layer Water`.
 - **DevTools:** C++ Slate-панель на `P` (`DevToolsPanel`, `DevToolsComponent`) с управлением временем, погодой, выбросом и респавном.
 
-## Замеры и приёмка (`20261222-001617-12332`, RX 7900 XTX, 1080p)
+## Замеры и приёмка (`20261223-002749-13396`, RX 7900 XTX, 1080p)
 
 - `CompileAllBlueprints -IgnoreFolder=/Engine`: `0 errors, 0 warnings, 0 failed loads`.
-- Automation `StalkerMP`: `39/39 passed`.
-- Gauntlet `TestMultiplayer.ps1`: `Zaton`, `Develop`, `Develop -EarlyJoin` — все `Passed`.
-- Официальный 3-прогонный `Tools/ZatonBenchmark/Run.ps1` vs UE4 baseline (`20261215-011805-15120`):
+- Официальный 3-прогонный `Tools/ZatonBenchmark/Run.ps1` (до оптимизации `20261222-001617-12332` → после `20261223-002749-13396` vs UE4 baseline `20261215-011805-15120`):
 
-| Сцена | Baseline FPS | UE 5.9 FPS | Baseline p95 (ms) | UE 5.9 p95 (ms) | Render / GPU (ms) | RAM (MiB) | Worst (ms) |
+| Сцена | Baseline FPS | UE 5.9 (до) | UE 5.9 (после) | p95 (ms) | Render / GPU (ms) | RAM (MiB) | Worst (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **panorama** | 368.3 | **151.7** | 3.240 | **7.128** | 6.554 / 5.725 | 2464 | 19.396 |
-| **flight** | 420.8 | **151.8** | 2.988 | **7.185** | 6.562 / 5.728 | 2469 | 19.506 |
-| **interior** | 369.6 | **156.7** | 3.316 | **6.963** | 6.322 / 5.615 | 2474 | 9.557 |
+| **panorama** | 368.3 | 151.7 | **220.3** (+45%) | **5.121** | 3.473 / 3.384 | 2234 | 9.223 |
+| **flight** | 420.8 | 151.8 | **234.7** (+55%) | **4.991** | 3.131 / 3.304 | 2242 | 9.515 |
+| **interior** | 369.6 | 156.7 | **241.5** (+54%) | **4.684** | 2.922 / 3.393 | 2246 | 7.740 |
+
+- Выполненные оптимизации (по трассам Unreal Insights и стандартам UE 5.9):
+  - `Config/DefaultScalability.ini` очищен от устаревшего UE4-копипаста (работают штатные пресеты UE 5.9 `BaseScalability.ini`; `r.VolumetricCloud.ShadowMap=0` на High `@2`, `Lumen GI` и облака отключены на Medium `@1`).
+  - `Config/DefaultEngine.ini` / `Config/DefaultGame.ini`: включены `r.HZBOcclusion=1`, `r.PSOPrecache.ProxyCreationStrategy=1`, `bShareMaterialShaderCode=True`, `bSharedMaterialNativeLibraries=True`.
+  - `BasePlayerController.cpp`: `sg.GlobalIlluminationQuality` и `sg.ReflectionQuality` синхронизируются с `EffectsQuality` (не зависают на Epic `3`).
+  - `AWeatherActor` / `WeatherActorBP`: кэширование обновлений атмосферы/света/тумана, оптимизация параметров `VolumetricCloud`, полностью выпилены устаревшие UE4 `SkyMesh`, `SkyCubemap` (`SkyTextures/`, 142 ассета), `BaseSkyMaterial`, `RainParticleSystem` (Cascade) и `RainDepthCaptureComponent2D` / `RainDepthTexture`.
 
 ## Рабочий процесс в UE 5.9 (`unreal-mcp`)
 
@@ -49,14 +53,7 @@
 
 ## Бэклог / задачи на будущее
 
-1. **Профилирование производительности и фризов (приоритет):**
-   - Прогнать реальную сессию на Затоне под **Unreal Insights** (`-trace=cpu,gpu,frame,bookmark,loadtime`) + `profilegpu` / `stat scenerendering` и разобрать:
-     - почему на панораме мы упираемся в **`RenderThread` (`6.55 ms`)** сильнее, чем в `GPU` (`5.73 ms`);
-     - источник единичных спайков `worst_ms ~19.4–19.5 ms` (`panorama`/`flight`) и пролагиваний при живом запуске;
-     - влияние DX12 PSO-компиляции (проверить предпрогрев PSO-кэша для материалов, `Single Layer Water` и Niagara);
-     - частоту обновлений в `AWeatherActor::Tick()` (`SkyLight->bRealTimeCapture`, `MarkRenderStateDirty()`, обновления `LumenScene` / `VolumetricCloud`);
-     - рост `DrawCalls` (`1945 -> 2533` после удаления 115 UE4 HLOD) и стриминг 9 подуровней Затона;
-     - при необходимости — подбор более лёгкого баланса Lumen / Volumetric Clouds / Volumetric Fog / теней от облаков.
+1. **Профилирование производительности и фризов:** ✅ базовый разбор и оптимизация выполнены (`151–157 → 220–242 FPS`, 0 кадров > 16.67 мс); при дальнейших правках проверять live-мультиплеер и редизайн экрана настроек графики (отдельные опции для GI / Reflections / Clouds / Scaling).
 2. **Точечная замена 5–8 базовых деревьев и кустов 2009 года:**
    - Заменить самые заметные кроны-карточки (берёза, сосна, тополь, сухостой, куст) на объёмные UE5-меши после импорта подходящего 3D-пака (Fab/Quixel или собственный экспорт).
 3. **Уборка и мелкая полировка:**

@@ -7,15 +7,12 @@
 #include "StalkerMP/SMPFunctions.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
-#include "Components/StaticMeshComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Components/PostProcessComponent.h"
-#include "Components/SceneCaptureComponent2D.h"
-#include "Particles/ParticleSystemComponent.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
 #include "GameFramework/GameStateBase.h"
@@ -89,14 +86,6 @@ AWeatherActor::AWeatherActor()
 	DefaultComponent->SetMobility(EComponentMobility::Static);
 	RootComponent = DefaultComponent;
 
-	SkyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SkyMesh"));
-	SkyMesh->SetMobility(EComponentMobility::Static);
-	SkyMesh->SetCollisionProfileName(TEXT("NoCollision"));
-	SkyMesh->SetCastShadow(false);
-	SkyMesh->SetVisibility(false);
-	SkyMesh->SetHiddenInGame(true);
-	SkyMesh->SetupAttachment(RootComponent);
-
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
 	SkyLight->SetMobility(EComponentMobility::Movable);
 	SkyLight->SourceType = ESkyLightSourceType::SLS_CapturedScene;
@@ -119,6 +108,13 @@ AWeatherActor::AWeatherActor()
 
 	VolumetricCloud = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("VolumetricCloud"));
 	VolumetricCloud->SetMobility(EComponentMobility::Movable);
+	VolumetricCloud->TracingMaxDistance = 30.0f;
+	VolumetricCloud->ViewSampleCountScale = 0.5f;
+	VolumetricCloud->ReflectionViewSampleCountScaleValue = 0.35f;
+	VolumetricCloud->ShadowViewSampleCountScale = 0.5f;
+	VolumetricCloud->ShadowReflectionViewSampleCountScaleValue = 0.35f;
+	VolumetricCloud->StopTracingTransmittanceThreshold = 0.05f;
+	VolumetricCloud->bUsePerSampleAtmosphericLightTransmittance = false;
 	VolumetricCloud->SetupAttachment(RootComponent);
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CloudMaterialFinder(
 		TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst"));
@@ -158,68 +154,6 @@ AWeatherActor::AWeatherActor()
 	ExponentialHeightFog->SetAbsolute(false, false, true);
 	ExponentialHeightFog->bEnableVolumetricFog = true;
 	ExponentialHeightFog->SetupAttachment(RootComponent);
-
-	RainParticleSystem = CreateDefaultSubobject<UParticleSystemComponent>(TEXT("RainParticleSystem"));
-	RainParticleSystem->SetMobility(EComponentMobility::Movable);
-	RainParticleSystem->SetAbsolute(false, false, true);
-	RainParticleSystem->SetupAttachment(RootComponent);
-
-	RainDepthCaptureComponent2D = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("RainDepthCaptureComponent2D"));
-	RainDepthCaptureComponent2D->SetMobility(EComponentMobility::Movable);
-	RainDepthCaptureComponent2D->SetAbsolute(false, false, true);
-	RainDepthCaptureComponent2D->SetRelativeRotation(FRotator(-90, 0, 0).Quaternion());
-	RainDepthCaptureComponent2D->SetRelativeLocation(FVector(0, 0, 2560));
-	RainDepthCaptureComponent2D->ProjectionType = ECameraProjectionMode::Orthographic;
-	RainDepthCaptureComponent2D->OrthoWidth = 4096;
-	RainDepthCaptureComponent2D->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_RenderScenePrimitives;
-	RainDepthCaptureComponent2D->CaptureSource = ESceneCaptureSource::SCS_SceneDepth;
-	RainDepthCaptureComponent2D->bCaptureEveryFrame = true;
-	RainDepthCaptureComponent2D->bCaptureOnMovement = false;
-	RainDepthCaptureComponent2D->MaxViewDistanceOverride = 2560;
-	RainDepthCaptureComponent2D->PostProcessSettings.BloomIntensity = 0;
-	RainDepthCaptureComponent2D->PostProcessSettings.LensFlareIntensity = 0;
-	RainDepthCaptureComponent2D->PostProcessSettings.VignetteIntensity = 0;
-	RainDepthCaptureComponent2D->PostProcessSettings.AmbientCubemapIntensity = 0;
-	RainDepthCaptureComponent2D->PostProcessSettings.AmbientOcclusionIntensity = 0;
-	RainDepthCaptureComponent2D->PostProcessSettings.RayTracingAO = false;
-	RainDepthCaptureComponent2D->PostProcessSettings.IndirectLightingIntensity = 0;
-	RainDepthCaptureComponent2D->PostProcessSettings.MotionBlurAmount = 0;
-	RainDepthCaptureComponent2D->PostProcessSettings.ScreenSpaceReflectionIntensity = 0;
-	RainDepthCaptureComponent2D->ShowFlags.AntiAliasing = false;
-	RainDepthCaptureComponent2D->ShowFlags.Atmosphere = false;
-	RainDepthCaptureComponent2D->ShowFlags.BSP = true;
-	RainDepthCaptureComponent2D->ShowFlags.Decals = false;
-	RainDepthCaptureComponent2D->ShowFlags.Fog = false;
-	RainDepthCaptureComponent2D->ShowFlags.Landscape = true;
-	RainDepthCaptureComponent2D->ShowFlags.Particles = false;
-	RainDepthCaptureComponent2D->ShowFlags.SkeletalMeshes = true;
-	RainDepthCaptureComponent2D->ShowFlags.StaticMeshes = true;
-	RainDepthCaptureComponent2D->ShowFlags.Translucency = true;
-	RainDepthCaptureComponent2D->ShowFlags.DeferredLighting = false;
-	RainDepthCaptureComponent2D->ShowFlags.InstancedFoliage = false;
-	RainDepthCaptureComponent2D->ShowFlags.InstancedGrass = false;
-	RainDepthCaptureComponent2D->ShowFlags.InstancedStaticMeshes = true;
-	RainDepthCaptureComponent2D->ShowFlags.Paper2DSprites = false;
-	RainDepthCaptureComponent2D->ShowFlags.TextRender = false;
-	RainDepthCaptureComponent2D->ShowFlags.TemporalAA = false;
-	RainDepthCaptureComponent2D->ShowFlags.Bloom = false;
-	RainDepthCaptureComponent2D->ShowFlags.EyeAdaptation = false;
-	RainDepthCaptureComponent2D->ShowFlags.MotionBlur = false;
-	RainDepthCaptureComponent2D->ShowFlags.SkyLighting = false;
-	RainDepthCaptureComponent2D->ShowFlags.AmbientOcclusion = false;
-	RainDepthCaptureComponent2D->ShowFlags.DynamicShadows = false;
-	RainDepthCaptureComponent2D->ShowFlags.AmbientCubemap = false;
-	RainDepthCaptureComponent2D->ShowFlags.DistanceFieldAO = false;
-	RainDepthCaptureComponent2D->ShowFlags.LightFunctions = false;
-	RainDepthCaptureComponent2D->ShowFlags.LightShafts = false;
-	RainDepthCaptureComponent2D->ShowFlags.ReflectionEnvironment = false;
-	RainDepthCaptureComponent2D->ShowFlags.ScreenSpaceReflections = false;
-	RainDepthCaptureComponent2D->ShowFlags.TexturedLightProfiles = false;
-	RainDepthCaptureComponent2D->ShowFlags.VolumetricFog = false;
-	RainDepthCaptureComponent2D->ShowFlags.Game = false;
-	RainDepthCaptureComponent2D->ShowFlags.Lighting = false;
-	RainDepthCaptureComponent2D->ShowFlags.PostProcessing = false;
-	RainDepthCaptureComponent2D->SetupAttachment(RainParticleSystem);
 }
 
 void AWeatherActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -244,7 +178,7 @@ void AWeatherActor::EnsureUE5Atmosphere()
 		return;
 	}
 
-	if (!bUseLegacySkyMesh && GetNetMode() != NM_DedicatedServer)
+	if (GetNetMode() != NM_DedicatedServer)
 	{
 		if (!IsValid(SkyAtmosphere))
 		{
@@ -262,13 +196,6 @@ void AWeatherActor::EnsureUE5Atmosphere()
 		SunLight->SetAtmosphereSunLightIndex(0);
 		SunLight->bCastCloudShadows = true;
 		SunLight->MarkRenderStateDirty();
-		SkyMesh->SetVisibility(false);
-		SkyMesh->SetHiddenInGame(true);
-	}
-	else if (IsValid(SkyAtmosphere))
-	{
-		SkyAtmosphere->SetVisibility(false);
-		SkyAtmosphere->SetHiddenInGame(true);
 	}
 
 	SkyLight->SetRealTimeCapture(true);
@@ -283,11 +210,6 @@ void AWeatherActor::BeginPlay()
 {
 	Super::BeginPlay();
 	EnsureUE5Atmosphere();
-	if (!bUseLegacySkyMesh)
-	{
-		SkyMesh->SetVisibility(false);
-		SkyMesh->SetHiddenInGame(true);
-	}
 	if (GetNetMode() != NM_DedicatedServer && !RainNiagaraComponent)
 	{
 		RainNiagaraComponent = NewObject<UNiagaraComponent>(this, TEXT("RainNiagaraComponent"));
@@ -306,12 +228,10 @@ void AWeatherActor::BeginPlay()
 
 	if (GetNetMode() == NM_DedicatedServer)
 	{
-		RainParticleSystem->Deactivate();
 		if (RainNiagaraComponent)
 		{
 			RainNiagaraComponent->Deactivate();
 		}
-		RainDepthCaptureComponent2D->Deactivate();
 		VolumetricCloud->SetVisibility(false);
 		VolumetricCloud->SetHiddenInGame(true);
 	}
@@ -408,14 +328,11 @@ void AWeatherActor::Tick(float DeltaSeconds)
 	}
 	if (APlayerCameraManager* Camera = AttachedCamera.Get())
 	{
-		const FVector RainLocation = Camera->GetCameraLocation() + Camera->GetVelocity();
-		RainParticleSystem->SetWorldLocation(RainLocation);
 		if (RainNiagaraComponent)
 		{
+			const FVector RainLocation = Camera->GetCameraLocation() + Camera->GetVelocity();
 			RainNiagaraComponent->SetWorldLocation(RainLocation);
 		}
-		UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection,
-			RainEmitterLocationParameterName, FLinearColor(RainDepthCaptureComponent2D->GetComponentLocation()));
 	}
 }
 
@@ -532,47 +449,19 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 	// The UE4 weather tables contain black sun values for cloudy conditions. A
 	// physical UE5 atmosphere treats those values literally, so provide a cool
 	// daylight fallback before applying the light components.
-	if (!bUseLegacySkyMesh)
+	const float LegacySunBrightness = FMath::Max3(LerpedWeather.SunLightColor.R,
+		LerpedWeather.SunLightColor.G, LerpedWeather.SunLightColor.B);
+	if (DayFactor > 0.0f && LegacySunBrightness < 0.15f)
 	{
-		const float LegacySunBrightness = FMath::Max3(LerpedWeather.SunLightColor.R,
-			LerpedWeather.SunLightColor.G, LerpedWeather.SunLightColor.B);
-		if (DayFactor > 0.0f && LegacySunBrightness < 0.15f)
-		{
-			const FLinearColor OvercastDaylightTint(0.76f, 0.82f, 0.90f, 1.0f);
-			const float TintBlend = FMath::Clamp(LegacySunBrightness / 0.15f, 0.0f, 1.0f);
-			LerpedWeather.SunLightColor = FMath::Lerp(OvercastDaylightTint,
-				LerpedWeather.SunLightColor, TintBlend);
-		}
-		else if (DayFactor <= 0.0f)
-		{
-			LerpedWeather.SunLightColor = FMath::Lerp(
-				FLinearColor(0.30f, 0.38f, 0.52f, 1.0f), LerpedWeather.SunLightColor, 0.25f);
-		}
+		const FLinearColor OvercastDaylightTint(0.76f, 0.82f, 0.90f, 1.0f);
+		const float TintBlend = FMath::Clamp(LegacySunBrightness / 0.15f, 0.0f, 1.0f);
+		LerpedWeather.SunLightColor = FMath::Lerp(OvercastDaylightTint,
+			LerpedWeather.SunLightColor, TintBlend);
 	}
-
-	if (!bUseLegacySkyMesh)
+	else if (DayFactor <= 0.0f)
 	{
-		SkyMesh->SetVisibility(false);
-		SkyMesh->SetHiddenInGame(true);
-	}
-	else if (!SkyMaterialDynamic)
-	{
-		SkyMaterialDynamic = UKismetMaterialLibrary::CreateDynamicMaterialInstance(GetWorld(), SkyMaterial);
-		SkyMesh->SetMaterial(0, SkyMaterialDynamic);
-	}
-	if (bUseLegacySkyMesh && SkyMaterialDynamic)
-	{
-		if (WeatherData.SkyCubemap)
-		{
-			SkyMaterialDynamic->SetTextureParameterValue(CurrentSkyTextureParameterName, (UTexture*)WeatherData.SkyCubemap);
-		}
-		if (NextWeatherData.SkyCubemap)
-		{
-			SkyMaterialDynamic->SetTextureParameterValue(NextSkyTextureParameterName, (UTexture*)NextWeatherData.SkyCubemap);
-		}
-		SkyMaterialDynamic->SetScalarParameterValue(LerpParameterName, WeatherLerpValue);
-		SkyMaterialDynamic->SetVectorParameterValue(SunLightColorParameterName, LerpedWeather.SunLightColor);
-		SkyMaterialDynamic->SetVectorParameterValue(SkyColorParameterName, LerpedWeather.SkyColor);
+		LerpedWeather.SunLightColor = FMath::Lerp(
+			FLinearColor(0.30f, 0.38f, 0.52f, 1.0f), LerpedWeather.SunLightColor, 0.25f);
 	}
 
 	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WetnessParameterName, LerpedWeather.Wetness);
@@ -581,132 +470,154 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 	UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightColorParameterName, LerpedWeather.SunLightColor);
 	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, SunLightIntensityParameterName, LerpedWeather.SunLightIntensity);
 
-	SunLight->SetWorldRotation(CurrentSunRotation);
+	const bool bForceApply = !bHasAppliedRenderState;
+	constexpr float ColorTolerance = 0.002f;
+	constexpr float ScalarTolerance = 0.002f;
+
+	if (bForceApply || !LastSunRotation.Equals(CurrentSunRotation, 0.0005f))
+	{
+		SunLight->SetWorldRotation(CurrentSunRotation);
+		LastSunRotation = CurrentSunRotation;
+	}
 	// Weather tables retain their legacy UE4 values, while the UE5 atmosphere
 	// needs a non-zero direct-light floor during the day.
 	const float OvercastFloor = FMath::Lerp(6.0f, 2.2f, OvercastWeight) * DayFactor;
-	const float SunIntensity = !bUseLegacySkyMesh
-		? (DayFactor > 0.0f
-			? FMath::Clamp(FMath::Max(LerpedWeather.SunLightIntensity * 6.0f, OvercastFloor), 0.15f, 10.0f)
-			: FMath::Clamp(FMath::Max(LerpedWeather.SunLightIntensity * 6.0f, 0.15f), 0.15f, 0.45f))
-		: FMath::Clamp(LerpedWeather.SunLightIntensity * 6.0f, 0.0f, 10.0f);
-	SunLight->SetIntensity(SunIntensity);
-	SunLight->SetLightColor(LerpedWeather.SunLightColor);
+	const float SunIntensity = DayFactor > 0.0f
+		? FMath::Clamp(FMath::Max(LerpedWeather.SunLightIntensity * 6.0f, OvercastFloor), 0.15f, 10.0f)
+		: FMath::Clamp(FMath::Max(LerpedWeather.SunLightIntensity * 6.0f, 0.15f), 0.15f, 0.45f);
+	if (bForceApply || !FMath::IsNearlyEqual(LastSunIntensity, SunIntensity, ScalarTolerance))
+	{
+		SunLight->SetIntensity(SunIntensity);
+		LastSunIntensity = SunIntensity;
+	}
+	if (bForceApply || !LastSunColor.Equals(LerpedWeather.SunLightColor, ColorTolerance))
+	{
+		SunLight->SetLightColor(LerpedWeather.SunLightColor);
+		LastSunColor = LerpedWeather.SunLightColor;
+	}
 
-	const float SkyIntensity = !bUseLegacySkyMesh
-		? FMath::Clamp(LerpedWeather.SkyLightIntensity / 35.0f, 0.75f, 1.10f)
-		: FMath::Clamp(LerpedWeather.SkyLightIntensity / 35.0f, 0.25f, 1.15f);
-	SkyLight->SetIntensity(SkyIntensity);
-	SkyLight->SetLightColor(!bUseLegacySkyMesh ? FLinearColor::White : LerpedWeather.SkyLightColor);
+	const float SkyIntensity = FMath::Clamp(LerpedWeather.SkyLightIntensity / 35.0f, 0.75f, 1.10f);
+	const FLinearColor TargetSkyColor = FLinearColor::White;
+	if (bForceApply || !FMath::IsNearlyEqual(LastSkyIntensity, SkyIntensity, ScalarTolerance))
+	{
+		SkyLight->SetIntensity(SkyIntensity);
+		LastSkyIntensity = SkyIntensity;
+	}
+	if (bForceApply || !LastSkyColor.Equals(TargetSkyColor, ColorTolerance))
+	{
+		SkyLight->SetLightColor(TargetSkyColor);
+		LastSkyColor = TargetSkyColor;
+	}
 
 	const float FogDensityTarget = FMath::Lerp(GetFogDensityTarget(CurrentWeatherType),
 		GetFogDensityTarget(NextWeatherType), WeatherBlend);
-	const float FogDensity = !bUseLegacySkyMesh
-		? FMath::Clamp(FogDensityTarget, 0.0015f, 0.025f)
-		: LerpedWeather.FogDensity;
-	ExponentialHeightFog->SetFogDensity(FogDensity);
-	ExponentialHeightFog->SetFogHeightFalloff(LerpedWeather.FogHeightFalloff);
-	const FLinearColor FogMoodColor = !bUseLegacySkyMesh
-		? FMath::Lerp(LerpedWeather.FogColor * 0.45f,
-			FLinearColor(0.80f, 0.20f, 0.06f, 1.0f), BlowoutWeight)
-		: LerpedWeather.FogColor;
-	ExponentialHeightFog->SetFogInscatteringColor(FogMoodColor);
+	const float FogDensity = FMath::Clamp(FogDensityTarget, 0.0015f, 0.025f);
+	const FLinearColor FogMoodColor = FMath::Lerp(LerpedWeather.FogColor * 0.45f,
+		FLinearColor(0.80f, 0.20f, 0.06f, 1.0f), BlowoutWeight);
+	if (bForceApply || !FMath::IsNearlyEqual(LastFogDensity, FogDensity, 0.0001f))
+	{
+		ExponentialHeightFog->SetFogDensity(FogDensity);
+		LastFogDensity = FogDensity;
+	}
+	if (bForceApply || !FMath::IsNearlyEqual(LastFogHeightFalloff, LerpedWeather.FogHeightFalloff, ScalarTolerance))
+	{
+		ExponentialHeightFog->SetFogHeightFalloff(LerpedWeather.FogHeightFalloff);
+		LastFogHeightFalloff = LerpedWeather.FogHeightFalloff;
+	}
+	if (bForceApply || !LastFogColor.Equals(FogMoodColor, ColorTolerance))
+	{
+		ExponentialHeightFog->SetFogInscatteringColor(FogMoodColor);
+		LastFogColor = FogMoodColor;
+	}
 	ExponentialHeightFog->bEnableVolumetricFog = true;
 
-	if (SkyAtmosphere)
+	const bool bAtmosphereChanged = bForceApply
+		|| !FMath::IsNearlyEqual(LastOvercastWeight, OvercastWeight, ScalarTolerance)
+		|| !FMath::IsNearlyEqual(LastBlowoutWeight, BlowoutWeight, ScalarTolerance);
+	if (bAtmosphereChanged)
 	{
-		const FLinearColor NaturalRayleigh(0.175287f, 0.409607f, 1.0f, 1.0f);
-		const FLinearColor OvercastRayleigh(0.28f, 0.36f, 0.46f, 1.0f);
-		const FLinearColor BlowoutRayleigh(1.0f, 0.18f, 0.05f, 1.0f);
-		const FLinearColor NaturalMie(1.0f, 1.0f, 1.0f, 1.0f);
-		const FLinearColor BlowoutMie(1.0f, 0.25f, 0.08f, 1.0f);
-		const FLinearColor WeatherRayleigh = FMath::Lerp(NaturalRayleigh, OvercastRayleigh,
-			FMath::Clamp(OvercastWeight * 0.55f, 0.0f, 1.0f));
-		SkyAtmosphere->SetRayleighScattering(FMath::Lerp(WeatherRayleigh, BlowoutRayleigh, BlowoutWeight));
-		SkyAtmosphere->SetRayleighScatteringScale(FMath::Lerp(0.0331f, 0.055f, BlowoutWeight));
-		SkyAtmosphere->SetMieScattering(FMath::Lerp(NaturalMie, BlowoutMie, BlowoutWeight));
-		SkyAtmosphere->SetMieScatteringScale(FMath::Clamp(0.003996f + OvercastWeight * 0.0025f
-			+ BlowoutWeight * 0.0085f, 0.003996f, 0.015f));
-	}
-
-	if (VolumetricCloud)
-	{
-		const bool bDedicatedServer = GetNetMode() == NM_DedicatedServer;
-		VolumetricCloud->SetVisibility(!bDedicatedServer);
-		VolumetricCloud->SetHiddenInGame(bDedicatedServer);
-		if (VolumetricCloudMaterial)
+		LastOvercastWeight = OvercastWeight;
+		LastBlowoutWeight = BlowoutWeight;
+		if (SkyAtmosphere)
 		{
-			if (!VolumetricCloudMaterialDynamic)
+			const FLinearColor NaturalRayleigh(0.175287f, 0.409607f, 1.0f, 1.0f);
+			const FLinearColor OvercastRayleigh(0.28f, 0.36f, 0.46f, 1.0f);
+			const FLinearColor BlowoutRayleigh(1.0f, 0.18f, 0.05f, 1.0f);
+			const FLinearColor NaturalMie(1.0f, 1.0f, 1.0f, 1.0f);
+			const FLinearColor BlowoutMie(1.0f, 0.25f, 0.08f, 1.0f);
+			const FLinearColor WeatherRayleigh = FMath::Lerp(NaturalRayleigh, OvercastRayleigh,
+				FMath::Clamp(OvercastWeight * 0.55f, 0.0f, 1.0f));
+			SkyAtmosphere->SetRayleighScattering(FMath::Lerp(WeatherRayleigh, BlowoutRayleigh, BlowoutWeight));
+			SkyAtmosphere->SetRayleighScatteringScale(FMath::Lerp(0.0331f, 0.055f, BlowoutWeight));
+			SkyAtmosphere->SetMieScattering(FMath::Lerp(NaturalMie, BlowoutMie, BlowoutWeight));
+			SkyAtmosphere->SetMieScatteringScale(FMath::Clamp(0.003996f + OvercastWeight * 0.0025f
+				+ BlowoutWeight * 0.0085f, 0.003996f, 0.015f));
+		}
+
+		if (VolumetricCloud)
+		{
+			const bool bDedicatedServer = GetNetMode() == NM_DedicatedServer;
+			if (VolumetricCloud->IsVisible() == bDedicatedServer)
 			{
-				VolumetricCloudMaterialDynamic = UMaterialInstanceDynamic::Create(VolumetricCloudMaterial, this);
+				VolumetricCloud->SetVisibility(!bDedicatedServer);
 			}
-			VolumetricCloud->SetMaterial(VolumetricCloudMaterialDynamic);
-			const FMaterialParameterInfo CoverageInfo(TEXT("CloudCoverage"));
-			const FMaterialParameterInfo DensityInfo(TEXT("CloudDensity"));
-			const FMaterialParameterInfo TintInfo(TEXT("CloudColor"));
-			float ParameterValue = 0.0f;
-			FLinearColor ParameterColor = FLinearColor::White;
-			if (GetCloudScalarDefault(VolumetricCloudMaterial, CoverageInfo.Name, ParameterValue))
+			if (VolumetricCloud->bHiddenInGame != bDedicatedServer)
 			{
-				VolumetricCloudMaterialDynamic->SetScalarParameterValue(CoverageInfo.Name,
-					FMath::Lerp(ParameterValue, FMath::Max(ParameterValue, OvercastWeight), OvercastWeight));
+				VolumetricCloud->SetHiddenInGame(bDedicatedServer);
 			}
-			if (GetCloudScalarDefault(VolumetricCloudMaterial, DensityInfo.Name, ParameterValue))
+			if (VolumetricCloudMaterial)
 			{
-				VolumetricCloudMaterialDynamic->SetScalarParameterValue(DensityInfo.Name,
-					FMath::Lerp(ParameterValue, FMath::Max(ParameterValue, OvercastWeight), OvercastWeight));
-			}
-			if (GetCloudVectorDefault(VolumetricCloudMaterial, TintInfo.Name, ParameterColor))
-			{
-				const FLinearColor CloudTint = FMath::Lerp(
-					FMath::Lerp(FLinearColor::White, FLinearColor(0.42f, 0.48f, 0.56f, 1.0f), OvercastWeight),
-					FLinearColor(0.90f, 0.22f, 0.08f, 1.0f), BlowoutWeight);
-				VolumetricCloudMaterialDynamic->SetVectorParameterValue(TintInfo.Name,
-					FMath::Lerp(ParameterColor, CloudTint, OvercastWeight));
+				if (!VolumetricCloudMaterialDynamic)
+				{
+					VolumetricCloudMaterialDynamic = UMaterialInstanceDynamic::Create(VolumetricCloudMaterial, this);
+					VolumetricCloud->SetMaterial(VolumetricCloudMaterialDynamic);
+				}
+				const FMaterialParameterInfo CoverageInfo(TEXT("CloudCoverage"));
+				const FMaterialParameterInfo DensityInfo(TEXT("CloudDensity"));
+				const FMaterialParameterInfo TintInfo(TEXT("CloudColor"));
+				float ParameterValue = 0.0f;
+				FLinearColor ParameterColor = FLinearColor::White;
+				if (GetCloudScalarDefault(VolumetricCloudMaterial, CoverageInfo.Name, ParameterValue))
+				{
+					VolumetricCloudMaterialDynamic->SetScalarParameterValue(CoverageInfo.Name,
+						FMath::Lerp(ParameterValue, FMath::Max(ParameterValue, OvercastWeight), OvercastWeight));
+				}
+				if (GetCloudScalarDefault(VolumetricCloudMaterial, DensityInfo.Name, ParameterValue))
+				{
+					VolumetricCloudMaterialDynamic->SetScalarParameterValue(DensityInfo.Name,
+						FMath::Lerp(ParameterValue, FMath::Max(ParameterValue, OvercastWeight), OvercastWeight));
+				}
+				if (GetCloudVectorDefault(VolumetricCloudMaterial, TintInfo.Name, ParameterColor))
+				{
+					const FLinearColor CloudTint = FMath::Lerp(
+						FMath::Lerp(FLinearColor::White, FLinearColor(0.42f, 0.48f, 0.56f, 1.0f), OvercastWeight),
+						FLinearColor(0.90f, 0.22f, 0.08f, 1.0f), BlowoutWeight);
+					VolumetricCloudMaterialDynamic->SetVectorParameterValue(TintInfo.Name,
+						FMath::Lerp(ParameterColor, CloudTint, OvercastWeight));
+				}
 			}
 		}
 	}
+	bHasAppliedRenderState = true;
 
 	const bool bRainActive = LerpedWeather.RainIntensity > 0.0f;
-	const bool bUseNiagaraRain = RainNiagaraComponent && RainNiagaraComponent->GetAsset();
-	if (bUseNiagaraRain)
+	if (RainNiagaraComponent && RainNiagaraComponent->GetAsset())
 	{
-		RainNiagaraComponent->SetVariableLinearColor(RainColorParameterName, LerpedWeather.RainColor);
-		RainNiagaraComponent->SetVariableFloat(RainIntensityParameterName, LerpedWeather.RainIntensity);
-		RainNiagaraComponent->SetVariableFloat(RainSpawnRateParameterName, LerpedWeather.RainIntensity);
-		RainNiagaraComponent->SetVariableVec3(RainVelocityParameterName, LerpedWeather.RainVelocity);
 		if (bRainActive && GetNetMode() != NM_DedicatedServer)
 		{
-			RainNiagaraComponent->Activate(true);
+			RainNiagaraComponent->SetVariableLinearColor(RainColorParameterName, LerpedWeather.RainColor);
+			RainNiagaraComponent->SetVariableFloat(RainIntensityParameterName, LerpedWeather.RainIntensity);
+			RainNiagaraComponent->SetVariableFloat(RainSpawnRateParameterName, LerpedWeather.RainIntensity);
+			RainNiagaraComponent->SetVariableVec3(RainVelocityParameterName, LerpedWeather.RainVelocity);
+			if (!RainNiagaraComponent->IsActive())
+			{
+				RainNiagaraComponent->Activate(false);
+			}
 		}
-		else
+		else if (RainNiagaraComponent->IsActive())
 		{
 			RainNiagaraComponent->Deactivate();
 		}
-		RainParticleSystem->Deactivate();
-	}
-	else if (RainParticleSystem)
-	{
-		RainParticleSystem->SetColorParameter(RainColorParameterName, LerpedWeather.RainColor);
-		RainParticleSystem->SetFloatParameter(RainIntensityParameterName, LerpedWeather.RainIntensity);
-		RainParticleSystem->SetVectorParameter(RainVelocityParameterName, LerpedWeather.RainVelocity);
-		if (bRainActive && GetNetMode() != NM_DedicatedServer)
-		{
-			RainParticleSystem->Activate(false);
-		}
-		else
-		{
-			RainParticleSystem->Deactivate();
-		}
-	}
-
-	if (bRainActive || LerpedWeather.Wetness > 0)
-	{
-		RainDepthCaptureComponent2D->Activate();
-	}
-	else
-	{
-		RainDepthCaptureComponent2D->Deactivate();
 	}
 }
 
@@ -911,14 +822,6 @@ FWeatherTimeOfDayData AWeatherActor::LerpWeatherF(const FWeatherTimeOfDayData& W
 	ReturnWeather.SunLightColor = UKismetMathLibrary::LinearColorLerp(WeatherBefore.SunLightColor, WeatherAfter.SunLightColor, Alpha);
 	ReturnWeather.SunLightIntensity = UKismetMathLibrary::Lerp(WeatherBefore.SunLightIntensity, WeatherAfter.SunLightIntensity, Alpha);
 
-	if (Alpha < 0.5)
-	{
-		ReturnWeather.SkyCubemap = WeatherBefore.SkyCubemap;
-	}
-	else
-	{
-		ReturnWeather.SkyCubemap = WeatherAfter.SkyCubemap;
-	}
 	ReturnWeather.SkyColor = UKismetMathLibrary::LinearColorLerp(WeatherBefore.SkyColor, WeatherAfter.SkyColor, Alpha);
 	ReturnWeather.SkyLightColor = UKismetMathLibrary::LinearColorLerp(WeatherBefore.SkyLightColor, WeatherAfter.SkyLightColor, Alpha);
 	ReturnWeather.SkyLightIntensity = UKismetMathLibrary::Lerp(WeatherBefore.SkyLightIntensity, WeatherAfter.SkyLightIntensity, Alpha);

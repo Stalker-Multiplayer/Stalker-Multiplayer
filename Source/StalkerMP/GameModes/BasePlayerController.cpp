@@ -338,6 +338,12 @@ void ABasePlayerController::OnIntSettingUpdated(FString Key, int Value)
 		{
 			const int ConsoleValue = (Key.Equals(StalkerVideo::AntialiasingMethod.Key) && Value == 2) ? 4 : Value;
 			ConsoleCommand(FString::Printf(TEXT("%s %d"), Setting.ConsoleVariable, ConsoleValue));
+			if (Key.Equals(StalkerVideo::EffectsQuality.Key))
+			{
+				const int QualityLevel = FMath::Clamp(ConsoleValue, 0, 4);
+				ConsoleCommand(FString::Printf(TEXT("sg.GlobalIlluminationQuality %d"), QualityLevel));
+				ConsoleCommand(FString::Printf(TEXT("sg.ReflectionQuality %d"), QualityLevel));
+			}
 			return;
 		}
 	}

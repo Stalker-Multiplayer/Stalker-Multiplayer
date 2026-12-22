@@ -4,8 +4,6 @@
 #include "Misc/Timecode.h"
 #include "WeatherTypes.generated.h"
 
-class UTextureCube;
-
 USTRUCT(BlueprintType)
 struct FWeatherTimeOfDayData
 {
@@ -15,9 +13,6 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		FTimecode StartTime = FTimecode(-1, -1, -1, -1, false);
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-		UTextureCube* SkyCubemap = nullptr;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 		float SunLightIntensity = 2.0;
