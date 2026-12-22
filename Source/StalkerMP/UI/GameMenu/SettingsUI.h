@@ -1,83 +1,81 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #pragma once
 
 #include "CoreMinimal.h"
-
-#include "StalkerMP/UI/GameMenu/BaseMenuUI.h"
-
+#include "CommonActivatableWidget.h"
 #include "SettingsUI.generated.h"
 
-class UGeneralSettingsUI;
-class UVideoSettingsUI;
-class USoundSettingsUI;
+class ABasePlayerController;
+class UCommonActivatableWidgetSwitcher;
 class UControlsSettingsUI;
+class UGeneralSettingsUI;
+class USoundSettingsUI;
+class UStalkerSettingsButton;
+class UVideoSettingsUI;
 
-/**
- * 
- */
 UCLASS()
-class STALKERMP_API USettingsUI : public UBaseMenuUI
+class STALKERMP_API USettingsUI : public UCommonActivatableWidget
 {
 	GENERATED_BODY()
 
-
-
-
-
-// ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
-
 public:
+	virtual void NativeOnInitialized() override;
+	virtual void NativeConstruct() override;
+	virtual TOptional<FUIInputConfig> GetDesiredInputConfig() const override;
+	virtual bool NativeOnHandleBackAction() override;
+	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
-	void NativeConstruct();
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void SetPlayerController(ABasePlayerController* ThePlayerController);
 
-	virtual void SetPlayerController(ABasePlayerController* ThePlayerController) override;
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void ShowGeneralSettingsUI();
 
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void ShowVideoSettingsUI();
 
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void ShowSoundSettingsUI();
 
-// ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void ShowControlsSettingsUI();
 
-//private:
-
-	
-
-
-// ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
+	UFUNCTION(BlueprintCallable, Category = "Settings")
+	void CloseSettings();
 
 protected:
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UCommonActivatableWidgetSwitcher> Switcher_Tabs;
 
-	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UGeneralSettingsUI* GetGeneralSettingsUI();
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UStalkerSettingsButton> Button_General;
 
-	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UVideoSettingsUI* GetVideoSettingsUI();
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UStalkerSettingsButton> Button_Video;
 
-	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		USoundSettingsUI* GetSoundSettingsUI();
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UStalkerSettingsButton> Button_Sound;
 
-	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
-		UControlsSettingsUI* GetControlsSettingsUI();
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UStalkerSettingsButton> Button_Controls;
 
-	UFUNCTION(BlueprintCallable)
-		void CloseSettings();
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UStalkerSettingsButton> Button_Close;
 
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UGeneralSettingsUI> Panel_General;
 
-public:
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UVideoSettingsUI> Panel_Video;
 
-	UFUNCTION()
-		void HideSubSettings();
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<USoundSettingsUI> Panel_Sound;
 
-	UFUNCTION(BlueprintCallable)
-		void ShowGeneralSettingsUI();
+	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
+	TObjectPtr<UControlsSettingsUI> Panel_Controls;
 
-	UFUNCTION(BlueprintCallable)
-		void ShowVideoSettingsUI();
+	UPROPERTY()
+	TObjectPtr<ABasePlayerController> PlayerController;
 
-	UFUNCTION(BlueprintCallable)
-		void ShowSoundSettingsUI();
-
-	UFUNCTION(BlueprintCallable)
-		void ShowControlsSettingsUI();
-
-
+private:
+	void SelectTab(UCommonActivatableWidget* Panel, UStalkerSettingsButton* ActiveButton);
 };

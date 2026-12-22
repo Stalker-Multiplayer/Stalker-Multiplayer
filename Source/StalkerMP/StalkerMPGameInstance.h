@@ -69,6 +69,7 @@ protected:
 private:
 
 	TMap<FString, FString>* GetSettingsMap(ESettingsType SettingsType, FString* OutFileName = nullptr);
+	const TMap<FString, FString>* GetSettingsMap(ESettingsType SettingsType) const;
 
 	void LoadAllSettings();
 
@@ -78,7 +79,13 @@ private:
 
 	FString ParseLaunchOption(FString Key, FString Fallback);
 
+	bool bUsingCustomSettingsDir = false;
+
 public:
+
+	bool IsUsingCustomSettingsDir() const { return bUsingCustomSettingsDir; }
+	bool HasSetting(ESettingsType SettingsType, const FString& Key) const;
+	bool HasAnySettings(ESettingsType SettingsType) const;
 
 	UFUNCTION(BlueprintCallable)
 		void SaveSettings(ESettingsType SettingsType);

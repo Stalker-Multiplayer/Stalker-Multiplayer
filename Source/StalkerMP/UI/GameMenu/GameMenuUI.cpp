@@ -1,12 +1,67 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #include "GameMenuUI.h"
 
-#include "StalkerMP/StalkerMPGameInstance.h"
+#include "CommonTextBlock.h"
+#include "Input/CommonUIInputTypes.h"
+#include "InputCoreTypes.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
+#include "StalkerMP/StalkerMPGameInstance.h"
+#include "StalkerMP/UI/GameMenu/Settings/SettingRowWidgets.h"
 
+void UGameMenuUI::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
 
-// ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
+	bIsBackHandler = true;
+	SetIsFocusable(true);
+
+	if (Button_Resume)
+	{
+		Button_Resume->OnClicked().AddUObject(this, &UGameMenuUI::Resume);
+	}
+	if (Button_Settings)
+	{
+		Button_Settings->OnClicked().AddUObject(this, &UGameMenuUI::OpenSettings);
+	}
+	if (Button_ExitToMainMenu)
+	{
+		Button_ExitToMainMenu->OnClicked().AddUObject(this, &UGameMenuUI::ExitToMainMenu);
+	}
+	if (Button_QuitToDesktop)
+	{
+		Button_QuitToDesktop->OnClicked().AddUObject(this, &UGameMenuUI::QuitToDesktop);
+	}
+}
+
+void UGameMenuUI::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	if (Text_GameVersion)
+	{
+		Text_GameVersion->SetText(FText::FromString(GetGameVersion()));
+	}
+}
+
+TOptional<FUIInputConfig> UGameMenuUI::GetDesiredInputConfig() const
+{
+	return FUIInputConfig(ECommonInputMode::All, EMouseCaptureMode::NoCapture, false);
+}
+
+bool UGameMenuUI::NativeOnHandleBackAction()
+{
+	Resume();
+	return true;
+}
+
+FReply UGameMenuUI::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+{
+	if (InKeyEvent.GetKey() == EKeys::Escape)
+	{
+		Resume();
+		return FReply::Handled();
+	}
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
 
 FString UGameMenuUI::GetGameVersion()
 {

@@ -25,6 +25,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "CommonUI",
+			"Enabled": true
+		},
+		{
 			"Name": "SocketSubsystemSteamIP",
 			"Enabled": true
 		},

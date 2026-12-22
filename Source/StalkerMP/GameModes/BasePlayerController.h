@@ -21,6 +21,7 @@ class UMapWidget;
 class USoundClass;
 class USoundMix;
 class UMaterialParameterCollection;
+class UStalkerGameUserSettings;
 
 /**
  * 
@@ -162,6 +163,8 @@ protected:
 
 	UFUNCTION()
 		void OnIntSettingUpdated(FString Key, int Value);
+
+	void OnVideoSettingsApplied(const UStalkerGameUserSettings& VideoSettings);
 
 
 	// General

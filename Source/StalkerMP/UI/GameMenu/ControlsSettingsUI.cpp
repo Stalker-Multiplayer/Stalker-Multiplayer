@@ -1,128 +1,123 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #include "ControlsSettingsUI.h"
-#include "StalkerMP/Settings/PlayerSettings.h"
 
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/Input/ControlBinding.h"
+#include "StalkerMP/Settings/PlayerSettings.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
-#include "Blueprint/WidgetTree.h"
-#include "Components/HorizontalBox.h"
-#include "Components/InputKeySelector.h"
-#include "Components/ScrollBox.h"
-#include "Templates/UnrealTemplate.h"
+#define LOCTEXT_NAMESPACE "ControlsSettings"
 
-
-void UControlsSettingsUI::NativeConstruct()
+FText UControlsSettingsUI::GetActionDisplayName(EPlayerAction Action)
 {
-	TGuardValue<bool> Initializing(bIsInitializing, true);
-	TGuardValue<bool> SettingKeys(IsBusySettingKeys, true);
-	Super::NativeConstruct();
-
-	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-	if (!Settings)
+	switch (Action)
 	{
-		return;
+	case EPlayerAction::MoveForward:      return LOCTEXT("MoveForward", "Move Forward");
+	case EPlayerAction::MoveBackward:     return LOCTEXT("MoveBackward", "Move Backward");
+	case EPlayerAction::StrafeLeft:       return LOCTEXT("StrafeLeft", "Strafe Left");
+	case EPlayerAction::StrafeRight:      return LOCTEXT("StrafeRight", "Strafe Right");
+	case EPlayerAction::Jump:             return LOCTEXT("Jump", "Jump / Spectator Up");
+	case EPlayerAction::Crouch:           return LOCTEXT("Crouch", "Crouch / Spectator Down");
+	case EPlayerAction::Sprint:           return LOCTEXT("Sprint", "Sprint");
+	case EPlayerAction::Walk:             return LOCTEXT("Walk", "Walk");
+	case EPlayerAction::FirePrimary:      return LOCTEXT("FirePrimary", "Fire / Primary Action");
+	case EPlayerAction::FireSecondary:    return LOCTEXT("FireSecondary", "Aim / Secondary Action");
+	case EPlayerAction::Reload:           return LOCTEXT("Reload", "Reload");
+	case EPlayerAction::SwitchFireMode:   return LOCTEXT("SwitchFireMode", "Switch Fire Mode");
+	case EPlayerAction::ToggleInventory:  return LOCTEXT("ToggleInventory", "Toggle Inventory");
+	case EPlayerAction::PickWeapon1:      return LOCTEXT("PickWeapon1", "Weapon Slot 1");
+	case EPlayerAction::PickWeapon2:      return LOCTEXT("PickWeapon2", "Weapon Slot 2");
+	case EPlayerAction::PickWeapon3:      return LOCTEXT("PickWeapon3", "Weapon Slot 3");
+	case EPlayerAction::UseBandage:       return LOCTEXT("UseBandage", "Use Bandage");
+	case EPlayerAction::UseFirstAidKit:   return LOCTEXT("UseFirstAidKit", "Use First Aid Kit");
+	case EPlayerAction::UseAction:        return LOCTEXT("UseAction", "Interact / Use");
+	case EPlayerAction::ToggleMap:        return LOCTEXT("ToggleMap", "Toggle Map");
+	case EPlayerAction::ToggleFlashlight: return LOCTEXT("ToggleFlashlight", "Toggle Flashlight");
+	case EPlayerAction::ThrowBolt:        return LOCTEXT("ThrowBolt", "Throw Bolt");
+	default:                              return FText::FromString(TEXT("Unknown Action"));
 	}
+}
 
-	SetHorizontalSensitivity(StalkerSettings::HorizontalSensitivity.Read(*Settings));
-	SetVerticalSensitivity(StalkerSettings::VerticalSensitivity.Read(*Settings));
+void UControlsSettingsUI::BuildSettingItems()
+{
+	// Mouse Sensitivity
+	AddHeader(LOCTEXT("HeaderMouse", "Mouse Sensitivity"));
 
-	AddFlashlightRow();
+	AddScalar(
+		LOCTEXT("HorizontalSensitivity", "Horizontal Sensitivity"),
+		LOCTEXT("HorizontalSensitivityDesc", "Horizontal mouse look speed. Negative values invert the axis."),
+		-5.0f, 5.0f, 0.05f, false, FText::GetEmpty(),
+		[this]()
+		{
+			UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+			return Settings ? StalkerSettings::HorizontalSensitivity.Read(*Settings) : StalkerSettings::HorizontalSensitivity.DefaultValue;
+		},
+		[this](float Value)
+		{
+			ApplyFloatSetting(StalkerSettings::HorizontalSensitivity.Group, StalkerSettings::HorizontalSensitivity.Key,
+				StalkerSettings::HorizontalSensitivity.Normalize(Value));
+		});
+
+	AddScalar(
+		LOCTEXT("VerticalSensitivity", "Vertical Sensitivity"),
+		LOCTEXT("VerticalSensitivityDesc", "Vertical mouse look speed. Negative values invert the axis."),
+		-5.0f, 5.0f, 0.05f, false, FText::GetEmpty(),
+		[this]()
+		{
+			UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+			return Settings ? StalkerSettings::VerticalSensitivity.Read(*Settings) : StalkerSettings::VerticalSensitivity.DefaultValue;
+		},
+		[this](float Value)
+		{
+			ApplyFloatSetting(StalkerSettings::VerticalSensitivity.Group, StalkerSettings::VerticalSensitivity.Key,
+				StalkerSettings::VerticalSensitivity.Normalize(Value));
+		});
+
+	// Key Bindings
+	AddHeader(LOCTEXT("HeaderKeyBindings", "Key Bindings"));
+
+	const FText KeybindHint = LOCTEXT("KeybindHint", "Click a slot and press a key. Selecting the currently bound key clears the slot.");
 	for (const FControlBinding& Binding : FControlBinding::All())
 	{
-		const FInputChord Primary = Binding.ReadKey(*Settings, false);
-		const FInputChord Secondary = Binding.ReadKey(*Settings, true);
-		ShowKeyBinding(Binding.Action, Primary, Secondary);
+		const EPlayerAction Action = Binding.Action;
+		AddKeybind(
+			GetActionDisplayName(Action),
+			KeybindHint,
+			Action,
+			[this, Action](bool bSecondary)
+			{
+				UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
+				const FControlBinding* Found = FControlBinding::All().FindByPredicate(
+					[Action](const FControlBinding& Entry) { return Entry.Action == Action; });
+				return (Settings && Found) ? Found->ReadKey(*Settings, bSecondary) : FInputChord();
+			},
+			[this, Action](const FInputChord& Primary, const FInputChord& Secondary)
+			{
+				UpdateKeyBinding(Action, Primary, Secondary);
+			});
 	}
 }
 
-void UControlsSettingsUI::AddFlashlightRow()
+void UControlsSettingsUI::UpdateKeyBinding(EPlayerAction PlayerAction, FInputChord Primary, FInputChord Secondary)
 {
-	if (FlashlightPrimary || !ensure(ScrollBox_0))
-	{
-		return;
-	}
-
-	UHorizontalBox* Row = AddSettingsRow(ScrollBox_0, NSLOCTEXT("ControlsSettings", "ToggleFlashlight", "Toggle flashlight"), 0.3f);
-	FlashlightPrimary = WidgetTree->ConstructWidget<UInputKeySelector>(UInputKeySelector::StaticClass());
-	FlashlightSecondary = WidgetTree->ConstructWidget<UInputKeySelector>(UInputKeySelector::StaticClass());
-	for (UInputKeySelector* Selector : { FlashlightPrimary, FlashlightSecondary })
-	{
-		Selector->SetNoKeySpecifiedText(FText::GetEmpty());
-		AddSettingsColumn(Row, Selector, 0.35f, FMargin(16.f));
-	}
-	FlashlightPrimary->OnKeySelected.AddDynamic(this, &UControlsSettingsUI::OnFlashlightPrimarySelected);
-	FlashlightSecondary->OnKeySelected.AddDynamic(this, &UControlsSettingsUI::OnFlashlightSecondarySelected);
-}
-
-// As in the Blueprint's CalculateSelectedKeys, selecting the same chord clears it.
-void UControlsSettingsUI::OnFlashlightPrimarySelected(FInputChord SelectedKey)
-{
-	UpdateKeyBinding(EPlayerAction::ToggleFlashlight,
-		SelectedKey == FlashlightPrimaryKey ? FInputChord() : SelectedKey, FlashlightSecondaryKey);
-}
-
-void UControlsSettingsUI::OnFlashlightSecondarySelected(FInputChord SelectedKey)
-{
-	UpdateKeyBinding(EPlayerAction::ToggleFlashlight,
-		FlashlightPrimaryKey, SelectedKey == FlashlightSecondaryKey ? FInputChord() : SelectedKey);
-}
-
-void UControlsSettingsUI::SetHorizontalSensitivity(float Sensitivity)
-{
-	OnHorizontalSensitivityUpdated(Sensitivity);
-
-	ApplyFloatSetting(StalkerSettings::HorizontalSensitivity.Group, StalkerSettings::HorizontalSensitivity.Key, Sensitivity);
-}
-
-void UControlsSettingsUI::SetVerticalSensitivity(float Sensitivity)
-{
-	OnVerticalSensitivityUpdated(Sensitivity);
-
-	ApplyFloatSetting(StalkerSettings::VerticalSensitivity.Group, StalkerSettings::VerticalSensitivity.Key, Sensitivity);
-}
-
-void UControlsSettingsUI::ShowKeyBinding(EPlayerAction Action, const FInputChord& Primary, const FInputChord& Secondary)
-{
-	// The Blueprint only knows about the selectors it owns.
-	if (Action == EPlayerAction::ToggleFlashlight)
-	{
-		FlashlightPrimaryKey = Primary;
-		FlashlightSecondaryKey = Secondary;
-		if (FlashlightPrimary && FlashlightSecondary)
-		{
-			FlashlightPrimary->SetSelectedKey(Primary);
-			FlashlightSecondary->SetSelectedKey(Secondary);
-		}
-	}
-	else
-	{
-		OnKeySet(Action, Primary, Secondary);
-	}
-}
-
-void UControlsSettingsUI::UpdateKeyBinding(EPlayerAction PlayerAction, FInputChord InputChord_primary, FInputChord InputChord_secondary)
-{
-	if (bIsInitializing || IsBusySettingKeys || !IsValid(PlayerController))
-	{
-		return;
-	}
-
 	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
 	const FControlBinding* Binding = FControlBinding::All().FindByPredicate(
 		[PlayerAction](const FControlBinding& Entry) { return Entry.Action == PlayerAction; });
-	if (Settings && Binding)
+	if (!Settings || !Binding)
 	{
-		TGuardValue<bool> SettingKeys(IsBusySettingKeys, true);
-		if (InputChord_primary == InputChord_secondary)
-		{
-			InputChord_secondary = FInputChord();
-		}
-		Binding->StoreKeys(*Settings, InputChord_primary, InputChord_secondary);
-		PlayerController->ApplyControlBindings();
-		Settings->SaveSettings(ESettingsType::Controls);
-		ShowKeyBinding(PlayerAction, InputChord_primary, InputChord_secondary);
+		return;
 	}
+
+	if (Primary == Secondary)
+	{
+		Secondary = FInputChord();
+	}
+
+	Binding->StoreKeys(*Settings, Primary, Secondary);
+	if (IsValid(PlayerController))
+	{
+		PlayerController->ApplyControlBindings();
+	}
+	Settings->SaveSettings(ESettingsType::Controls);
 }
+
+#undef LOCTEXT_NAMESPACE

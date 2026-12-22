@@ -1,6 +1,7 @@
 #include "StalkerMPGameInstance.h"
 
 #include "StalkerMP.h"
+#include "Settings/StalkerGameUserSettings.h"
 #include "HAL/PlatformFileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
@@ -17,13 +18,27 @@ void UStalkerMPGameInstance::Init()
 {
 	Super::Init();
 	LoadAllSettings();
+
+	if (!IsDedicatedServerInstance())
+	{
+		if (UStalkerGameUserSettings* UserSettings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+		{
+			UserSettings->LoadSettings();
+			UserSettings->ImportLegacyVideoSettings(*this, bUsingCustomSettingsDir);
+		}
+	}
 }
 
 void UStalkerMPGameInstance::LoadAllSettings()
 {
 #if !UE_BUILD_SHIPPING
 	// Let local test processes use separate copies of the configuration.
-	SaveDirectory = ParseLaunchOption("SettingsDir", SaveDirectory);
+	const FString OverrideDir = ParseLaunchOption("SettingsDir", FString());
+	if (!OverrideDir.IsEmpty())
+	{
+		SaveDirectory = OverrideDir;
+		bUsingCustomSettingsDir = true;
+	}
 #endif
 	UE_LOG(LogStalkerSettings, Log, TEXT("Settings directory: %s"), *FPaths::ConvertRelativePathToFull(SaveDirectory));
 	LoadSettings(ESettingsType::General);
@@ -81,6 +96,31 @@ TMap<FString, FString>* UStalkerMPGameInstance::GetSettingsMap(ESettingsType Set
 	default:
 		return nullptr;
 	}
+}
+
+const TMap<FString, FString>* UStalkerMPGameInstance::GetSettingsMap(ESettingsType SettingsType) const
+{
+	switch (SettingsType)
+	{
+	case ESettingsType::General: return &Map_GeneralSettings;
+	case ESettingsType::Video: return &Map_VideoSettings;
+	case ESettingsType::Sound: return &Map_SoundSettings;
+	case ESettingsType::Controls: return &Map_ControlsSettings;
+	case ESettingsType::Server: return &Map_ServerSettings;
+	default: return nullptr;
+	}
+}
+
+bool UStalkerMPGameInstance::HasSetting(ESettingsType SettingsType, const FString& Key) const
+{
+	const TMap<FString, FString>* Settings = GetSettingsMap(SettingsType);
+	return Settings && Settings->Contains(Key);
+}
+
+bool UStalkerMPGameInstance::HasAnySettings(ESettingsType SettingsType) const
+{
+	const TMap<FString, FString>* Settings = GetSettingsMap(SettingsType);
+	return Settings && Settings->Num() > 0;
 }
 
 void UStalkerMPGameInstance::LoadSettings(ESettingsType SettingsType)

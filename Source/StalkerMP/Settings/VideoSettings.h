@@ -52,7 +52,6 @@ namespace StalkerVideo
 	extern const TArray<int> FPSLimitOptions;
 	float ReadBrightness(UStalkerMPGameInstance& Settings);
 	FIntPoint ReadResolution(UStalkerMPGameInstance& Settings);
-	void ApplyDisplayMode(UWorld* World, int WindowMode, FIntPoint Resolution, bool bSave);
 	int NormalizeFPSLimit(int Value);
 	int EffectiveFPSLimit(int Value, bool bMenuOrLobby);
 }

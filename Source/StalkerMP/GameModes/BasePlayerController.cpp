@@ -12,6 +12,7 @@
 #include "StalkerMP/Pawns/ZoomableCameraManager.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/Online/StalkerSessionSubsystem.h"
+#include "StalkerMP/Settings/StalkerGameUserSettings.h"
 #include "StalkerMP/Settings/VideoSettings.h"
 #include "StalkerMP/Input/ControlBinding.h"
 #include "GameFramework/PlayerInput.h"
@@ -27,6 +28,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Input/CommonUIActionRouterBase.h"
 #include "UnrealClient.h"
 
 
@@ -38,8 +41,6 @@ void ABasePlayerController::BeginPlay()
 	{
 		SetInputMode(FInputModeGameOnly());
 		bShowMouseCursor = false;
-
-		ConsoleCommand("ShowFlag.ScreenSpaceReflections 0");
 
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
 		{
@@ -63,14 +64,13 @@ void ABasePlayerController::BeginPlay()
 				UGameplayStatics::PushSoundMixModifier(this, MasterSoundMix);
 				bSoundMixActive = true;
 			}
+		}
 
-			StalkerVideo::ApplyDisplayMode(GetWorld(), StalkerVideo::FullscreenMode.Read(*Instance), StalkerVideo::ReadResolution(*Instance), false);
-			OnIntSettingUpdated(StalkerVideo::ScreenPercentage.Key, StalkerVideo::ScreenPercentage.Read(*Instance));
-			OnFloatSettingUpdated(StalkerVideo::BrightnessKey, StalkerVideo::ReadBrightness(*Instance));
-			for (const FVideoIntSetting& Setting : StalkerVideo::AdvancedSettings)
-			{
-				OnIntSettingUpdated(Setting.Key, Setting.Read(*Instance));
-			}
+		if (UStalkerGameUserSettings* VideoSettings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+		{
+			VideoSettings->OnVideoSettingsApplied.AddUObject(this, &ABasePlayerController::OnVideoSettingsApplied);
+			VideoSettings->SetMenuOrLobbyFPSCapActive(IsMenuOrLobby());
+			VideoSettings->ApplyAllSettings(GetWorld(), true, false);
 		}
 
 		GameMenuUI = GameMenuUIClass ? CreateWidget<UGameMenuUI>(this, GameMenuUIClass) : nullptr;
@@ -120,6 +120,10 @@ void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	if (IsLocalController())
 	{
+		if (UStalkerGameUserSettings* VideoSettings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+		{
+			VideoSettings->OnVideoSettingsApplied.RemoveAll(this);
+		}
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
 		{
 			Instance->OnFloatSettingValueUpdatedDelegate.RemoveAll(this);
@@ -326,43 +330,21 @@ void ABasePlayerController::OnFloatSettingUpdated(FString Key, float Value)
 
 void ABasePlayerController::OnIntSettingUpdated(FString Key, int Value)
 {
-	if (Key.Equals(StalkerVideo::ScreenPercentage.Key))
+	// Video settings are now managed by UStalkerGameUserSettings::ApplyNonResolutionSettings().
+}
+
+void ABasePlayerController::OnVideoSettingsApplied(const UStalkerGameUserSettings& VideoSettings)
+{
+	if (MaterialParameterCollection)
 	{
-		ConsoleCommand(FString::Printf(TEXT("%s %d"), StalkerVideo::ScreenPercentage.ConsoleVariable, Value));
-		return;
+		UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, UseParallaxParameterName,
+			VideoSettings.GetParallaxEnabled() ? 1.0f : 0.0f);
 	}
 
-	for (const FVideoIntSetting& Setting : StalkerVideo::AdvancedSettings)
+	if (GEngine && GEngine->GameViewport)
 	{
-		if (Setting.ConsoleVariable && Key.Equals(Setting.Key))
-		{
-			const int ConsoleValue = (Key.Equals(StalkerVideo::AntialiasingMethod.Key) && Value == 2) ? 4 : Value;
-			ConsoleCommand(FString::Printf(TEXT("%s %d"), Setting.ConsoleVariable, ConsoleValue));
-			if (Key.Equals(StalkerVideo::EffectsQuality.Key))
-			{
-				const int QualityLevel = FMath::Clamp(ConsoleValue, 0, 4);
-				ConsoleCommand(FString::Printf(TEXT("sg.GlobalIlluminationQuality %d"), QualityLevel));
-				ConsoleCommand(FString::Printf(TEXT("sg.ReflectionQuality %d"), QualityLevel));
-			}
-			return;
-		}
-	}
-
-	if (Key.Equals(StalkerVideo::Parallax.Key))
-	{
-		UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, UseParallaxParameterName, Value);
-	}
-	else if (Key.Equals(StalkerVideo::FPSLimit.Key))
-	{
-		ConsoleCommand(FString::Printf(TEXT("t.MaxFPS %d"), StalkerVideo::EffectiveFPSLimit(Value, IsMenuOrLobby())));
-	}
-	else if (Key.Equals(StalkerVideo::VSync.Key))
-	{
-		ConsoleCommand(Value == 1 ? TEXT("r.VSync 1") : TEXT("r.VSync 0"));
-	}
-	else if (Key.Equals(StalkerVideo::ShowFPS.Key) && GEngine && GEngine->GameViewport)
-	{
-		if (GEngine->GameViewport->IsStatEnabled("FPS") != (Value > 0))
+		const bool bWantFPS = VideoSettings.GetShowFPSEnabled();
+		if (GEngine->GameViewport->IsStatEnabled("FPS") != bWantFPS)
 		{
 			ConsoleCommand(TEXT("stat FPS"));
 		}
@@ -460,14 +442,27 @@ void ABasePlayerController::SetMouseVisible(bool Visible)
 	}
 
 	FViewport* Viewport = LocalPlayer->ViewportClient->Viewport;
+	UCommonUIActionRouterBase* ActionRouter = ULocalPlayer::GetSubsystem<UCommonUIActionRouterBase>(LocalPlayer);
 	if (Visible)
 	{
 		SetInputMode(FInputModeGameAndUI());
+		if (ActionRouter)
+		{
+			ActionRouter->SetActiveUIInputConfig(FUIInputConfig(ECommonInputMode::All, EMouseCaptureMode::NoCapture, false));
+		}
 		Viewport->SetMouse(Viewport->GetSizeXY().X / 2, Viewport->GetSizeXY().Y / 2);
 	}
 	else
 	{
 		SetInputMode(FInputModeGameOnly());
+		if (ActionRouter)
+		{
+			ActionRouter->SetActiveUIInputConfig(FUIInputConfig(ECommonInputMode::Game, EMouseCaptureMode::CapturePermanently));
+		}
+		if (FSlateApplication::IsInitialized())
+		{
+			FSlateApplication::Get().SetAllUserFocusToGameViewport();
+		}
 	}
 	bShowMouseCursor = Visible;
 }
@@ -477,6 +472,14 @@ void ABasePlayerController::ShowGameMenuUI(bool Show)
 	if (GameMenuUI)
 	{
 		GameMenuUI->SetVisibility(Show ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		if (Show)
+		{
+			GameMenuUI->ActivateWidget();
+		}
+		else
+		{
+			GameMenuUI->DeactivateWidget();
+		}
 		UpdateMouseControl();
 	}
 }
@@ -486,6 +489,14 @@ void ABasePlayerController::ShowSettingsUI(bool Show)
 	if (SettingsUI)
 	{
 		SettingsUI->SetVisibility(Show ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		if (Show)
+		{
+			SettingsUI->ActivateWidget();
+		}
+		else
+		{
+			SettingsUI->DeactivateWidget();
+		}
 		UpdateMouseControl();
 	}
 }

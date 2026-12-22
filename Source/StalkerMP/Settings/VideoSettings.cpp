@@ -1,9 +1,6 @@
 #include "VideoSettings.h"
 
 #include "StalkerMP/StalkerMPGameInstance.h"
-#include "Engine/Engine.h"
-#include "Engine/World.h"
-#include "GameFramework/GameUserSettings.h"
 
 int FVideoIntSetting::Read(UStalkerMPGameInstance& Settings) const
 {
@@ -33,24 +30,6 @@ namespace StalkerVideo
 		Resolution.Split(TEXT("x"), &Width, &Height);
 		const FIntPoint Size(FCString::Atoi(*Width), FCString::Atoi(*Height));
 		return Size.X > 0 && Size.Y > 0 ? Size : FIntPoint(1024, 768);
-	}
-
-	void ApplyDisplayMode(UWorld* World, int WindowMode, FIntPoint Resolution, bool bSave)
-	{
-		UGameUserSettings* Settings = GEngine ? GEngine->GetGameUserSettings() : nullptr;
-		if (!Settings || !World || World->IsPlayInEditor() || Resolution.X <= 0 || Resolution.Y <= 0)
-		{
-			return;
-		}
-
-		Settings->SetFullscreenMode(EWindowMode::ConvertIntToWindowMode(FullscreenMode.Normalize(WindowMode)));
-		Settings->SetScreenResolution(Resolution);
-		Settings->ApplyResolutionSettings(true);
-		if (bSave)
-		{
-			Settings->ConfirmVideoMode();
-			Settings->SaveSettings();
-		}
 	}
 
 	int NormalizeFPSLimit(int Value)

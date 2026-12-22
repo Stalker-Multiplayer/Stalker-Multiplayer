@@ -6,6 +6,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "ZoomableCameraManager.generated.h"
 
+class UStalkerGameUserSettings;
+
 /**
  * 
  */
@@ -56,6 +58,8 @@ protected:
 
 	UFUNCTION()
 		void OnIntSettingUpdated(FString Key, int Value);
+
+	void OnVideoSettingsApplied(const UStalkerGameUserSettings& VideoSettings);
 
 
 public:

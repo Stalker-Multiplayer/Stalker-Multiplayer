@@ -1,3 +1,4 @@
+#include "StalkerMP/Settings/StalkerGameUserSettings.h"
 #include "StalkerMP/Settings/VideoSettings.h"
 #include "StalkerMP/Settings/PlayerSettings.h"
 
@@ -61,6 +62,50 @@ bool FStalkerVideoSettingsTest::RunTest(const FString& Parameters)
 	Settings->PutIntSettingValue(ESettingsType::Video, TEXT("FPSLimit"), 144);
 	TestEqual(TEXT("Menu limit"), StalkerVideo::EffectiveFPSLimit(StalkerVideo::FPSLimit.Read(*Settings), true), 60);
 	TestEqual(TEXT("Restore limit in game"), StalkerVideo::EffectiveFPSLimit(StalkerVideo::FPSLimit.Read(*Settings), false), 144);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStalkerGameUserSettingsTest, "StalkerMP.Settings.GameUserSettings",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FStalkerGameUserSettingsTest::RunTest(const FString& Parameters)
+{
+	UStalkerGameUserSettings* UserSettings = NewObject<UStalkerGameUserSettings>();
+	UserSettings->SetToDefaults();
+	TestEqual(TEXT("Default overall preset is High"), UserSettings->GetOverallScalabilityLevel(), 2);
+	TestEqual(TEXT("Default AA method is TSR"), UserSettings->GetAntiAliasingMethod(), 4);
+	TestEqual(TEXT("Default Volumetric Clouds is Medium"), UserSettings->GetVolumetricCloudsQuality(), 1);
+	TestEqual(TEXT("Default ScreenPercentage is 100"), UserSettings->GetScreenPercentageInt(), 100);
+	TestEqual(TEXT("Default FOV is 90"), UserSettings->GetFieldOfView(), 90);
+
+	UserSettings->SetOverallScalabilityLevel(1);
+	TestEqual(TEXT("Medium preset disables Volumetric Clouds"), UserSettings->GetVolumetricCloudsQuality(), 0);
+	UserSettings->SetOverallScalabilityLevel(3);
+	TestEqual(TEXT("Epic preset enables Volumetric Cloud Shadows"), UserSettings->GetVolumetricCloudsQuality(), 2);
+	UserSettings->SetGlobalIlluminationQuality(1);
+	TestEqual(TEXT("Divergent GI switches overall preset to Custom (-1)"), UserSettings->GetOverallScalabilityLevel(), -1);
+
+	// Legacy Video.cfg overlay import (as used by ZatonBenchmark & Gauntlet)
+	UStalkerMPGameInstance* LegacySettings = NewObject<UStalkerMPGameInstance>();
+	LegacySettings->PutStringSettingValue(ESettingsType::Video, TEXT("ScreenResolution"), TEXT("1920.0x1080.0"));
+	LegacySettings->PutIntSettingValue(ESettingsType::Video, TEXT("AntialiasingMethod"), 2);
+	LegacySettings->PutIntSettingValue(ESettingsType::Video, TEXT("EffectsQuality"), 1);
+	LegacySettings->PutIntSettingValue(ESettingsType::Video, TEXT("FoliageDensity"), 3);
+	LegacySettings->PutIntSettingValue(ESettingsType::Video, TEXT("FoliageDistance"), 1);
+	LegacySettings->PutIntSettingValue(ESettingsType::Video, TEXT("FPSLimit"), 60);
+	LegacySettings->PutIntSettingValue(ESettingsType::Video, TEXT("VSync"), 1);
+
+	TestTrue(TEXT("Overlay import succeeds"), UserSettings->ImportLegacyVideoSettings(*LegacySettings, true));
+	TestTrue(TEXT("Overlay flag is set"), UserSettings->IsUsingSettingsOverlay());
+	TestTrue(TEXT("Legacy resolution parsed"), UserSettings->GetScreenResolution() == FIntPoint(1920, 1080));
+	TestEqual(TEXT("Legacy AA 2 maps to TSR (4)"), UserSettings->GetAntiAliasingMethod(), 4);
+	TestEqual(TEXT("Missing GI inherits EffectsQuality"), UserSettings->GetGlobalIlluminationQuality(), 1);
+	TestEqual(TEXT("Missing Reflections inherits EffectsQuality"), UserSettings->GetReflectionQuality(), 1);
+	TestEqual(TEXT("Missing Clouds inherits EffectsQuality tier"), UserSettings->GetVolumetricCloudsQuality(), 0);
+	TestEqual(TEXT("Legacy FoliageDensity maps to FoliageQuality"), UserSettings->GetFoliageQuality(), 3);
+	TestEqual(TEXT("Legacy FoliageDistance maps to ViewDistanceQuality"), UserSettings->GetViewDistanceQuality(), 1);
+	TestEqual(TEXT("FPSLimit imported"), UserSettings->GetFPSLimitInt(), 60);
+	TestTrue(TEXT("VSync imported"), UserSettings->IsVSyncEnabled());
 	return true;
 }
 #endif
