@@ -38,9 +38,10 @@ namespace
 	struct FWeatherModifierProfile
 	{
 		float CloudCoverage = 0.12f;
-		float CloudDensity = 0.15f;
+		float CloudDensity = 0.20f;
 		float CloudDarkness = 0.0f;
 		float SunTransmittance = 1.0f;
+		float ShadowAmount = 1.0f;
 		float FogDensity = 0.0012f;
 		float FogHeightFalloff = 0.55f;
 		FLinearColor FogTint = FLinearColor(0.70f, 0.78f, 0.88f, 1.0f);
@@ -61,6 +62,7 @@ namespace
 		float SkyLightIntensity = 1.0f;
 		FLinearColor BaseFogColor = FLinearColor(0.55f, 0.65f, 0.78f, 1.0f);
 		float DayFactor = 1.0f;
+		float SunElevationDeg = 45.0f;
 	};
 
 	FWeatherModifierProfile GetWeatherModifierProfile(const FString& WeatherType)
@@ -69,9 +71,10 @@ namespace
 		if (WeatherType == TEXT("clear") || WeatherType.IsEmpty())
 		{
 			P.CloudCoverage = 0.12f;
-			P.CloudDensity = 0.15f;
+			P.CloudDensity = 0.20f;
 			P.CloudDarkness = 0.0f;
 			P.SunTransmittance = 1.0f;
+			P.ShadowAmount = 1.0f;
 			P.FogDensity = 0.0012f;
 			P.FogHeightFalloff = 0.55f;
 			P.FogTint = FLinearColor(0.72f, 0.80f, 0.90f, 1.0f);
@@ -81,9 +84,10 @@ namespace
 		else if (WeatherType == TEXT("partly"))
 		{
 			P.CloudCoverage = 0.38f;
-			P.CloudDensity = 0.40f;
+			P.CloudDensity = 0.45f;
 			P.CloudDarkness = 0.15f;
-			P.SunTransmittance = 0.72f;
+			P.SunTransmittance = 0.85f;
+			P.ShadowAmount = 0.75f;
 			P.FogDensity = 0.0022f;
 			P.FogHeightFalloff = 0.50f;
 			P.FogTint = FLinearColor(0.68f, 0.74f, 0.82f, 1.0f);
@@ -94,8 +98,9 @@ namespace
 		{
 			P.CloudCoverage = 0.72f;
 			P.CloudDensity = 0.68f;
-			P.CloudDarkness = 0.45f;
-			P.SunTransmittance = 0.22f;
+			P.CloudDarkness = 0.40f;
+			P.SunTransmittance = 0.58f;
+			P.ShadowAmount = 0.20f;
 			P.FogDensity = 0.0045f;
 			P.FogHeightFalloff = 0.42f;
 			P.FogTint = FLinearColor(0.58f, 0.62f, 0.68f, 1.0f);
@@ -106,8 +111,9 @@ namespace
 		{
 			P.CloudCoverage = 0.62f;
 			P.CloudDensity = 0.55f;
-			P.CloudDarkness = 0.35f;
-			P.SunTransmittance = 0.26f;
+			P.CloudDarkness = 0.32f;
+			P.SunTransmittance = 0.52f;
+			P.ShadowAmount = 0.25f;
 			P.FogDensity = 0.0095f;
 			P.FogHeightFalloff = 0.30f;
 			P.FogTint = FLinearColor(0.64f, 0.68f, 0.70f, 1.0f);
@@ -116,10 +122,11 @@ namespace
 		}
 		else if (WeatherType == TEXT("heavy_fog"))
 		{
-			P.CloudCoverage = 0.80f;
-			P.CloudDensity = 0.72f;
-			P.CloudDarkness = 0.50f;
-			P.SunTransmittance = 0.14f;
+			P.CloudCoverage = 0.82f;
+			P.CloudDensity = 0.75f;
+			P.CloudDarkness = 0.48f;
+			P.SunTransmittance = 0.38f;
+			P.ShadowAmount = 0.08f;
 			P.FogDensity = 0.0220f;
 			P.FogHeightFalloff = 0.20f;
 			P.FogTint = FLinearColor(0.60f, 0.64f, 0.65f, 1.0f);
@@ -130,8 +137,9 @@ namespace
 		{
 			P.CloudCoverage = 0.82f;
 			P.CloudDensity = 0.76f;
-			P.CloudDarkness = 0.58f;
-			P.SunTransmittance = 0.12f;
+			P.CloudDarkness = 0.55f;
+			P.SunTransmittance = 0.45f;
+			P.ShadowAmount = 0.12f;
 			P.FogDensity = 0.0065f;
 			P.FogHeightFalloff = 0.36f;
 			P.FogTint = FLinearColor(0.52f, 0.56f, 0.60f, 1.0f);
@@ -146,8 +154,9 @@ namespace
 		{
 			P.CloudCoverage = 0.90f;
 			P.CloudDensity = 0.86f;
-			P.CloudDarkness = 0.72f;
-			P.SunTransmittance = 0.08f;
+			P.CloudDarkness = 0.68f;
+			P.SunTransmittance = 0.34f;
+			P.ShadowAmount = 0.08f;
 			P.FogDensity = 0.0085f;
 			P.FogHeightFalloff = 0.32f;
 			P.FogTint = FLinearColor(0.44f, 0.48f, 0.53f, 1.0f);
@@ -162,8 +171,9 @@ namespace
 		{
 			P.CloudCoverage = 0.98f;
 			P.CloudDensity = 0.95f;
-			P.CloudDarkness = 0.88f;
-			P.SunTransmittance = 0.04f;
+			P.CloudDarkness = 0.82f;
+			P.SunTransmittance = 0.24f;
+			P.ShadowAmount = 0.05f;
 			P.FogDensity = 0.0105f;
 			P.FogHeightFalloff = 0.28f;
 			P.FogTint = FLinearColor(0.36f, 0.40f, 0.46f, 1.0f);
@@ -178,8 +188,9 @@ namespace
 		{
 			P.CloudCoverage = 0.95f;
 			P.CloudDensity = 0.92f;
-			P.CloudDarkness = 0.80f;
-			P.SunTransmittance = 0.12f;
+			P.CloudDarkness = 0.78f;
+			P.SunTransmittance = 0.32f;
+			P.ShadowAmount = 0.12f;
 			P.FogDensity = 0.0120f;
 			P.FogHeightFalloff = 0.26f;
 			P.FogTint = FLinearColor(0.82f, 0.22f, 0.07f, 1.0f);
@@ -200,6 +211,7 @@ namespace
 		Out.CloudDensity = FMath::Lerp(A.CloudDensity, B.CloudDensity, Alpha);
 		Out.CloudDarkness = FMath::Lerp(A.CloudDarkness, B.CloudDarkness, Alpha);
 		Out.SunTransmittance = FMath::Lerp(A.SunTransmittance, B.SunTransmittance, Alpha);
+		Out.ShadowAmount = FMath::Lerp(A.ShadowAmount, B.ShadowAmount, Alpha);
 		Out.FogDensity = FMath::Lerp(A.FogDensity, B.FogDensity, Alpha);
 		Out.FogHeightFalloff = FMath::Lerp(A.FogHeightFalloff, B.FogHeightFalloff, Alpha);
 		Out.FogTint = FMath::Lerp(A.FogTint, B.FogTint, Alpha);
@@ -230,6 +242,7 @@ namespace
 		const float DayFactor = FMath::SmoothStep(-3.0f, 10.0f, SunElevationDeg);
 		const float HighSunFactor = FMath::SmoothStep(4.0f, 24.0f, SunElevationDeg);
 		Out.DayFactor = DayFactor;
+		Out.SunElevationDeg = SunElevationDeg;
 
 		if (SunElevationDeg > -1.0f)
 		{
@@ -244,12 +257,12 @@ namespace
 		}
 		else
 		{
-			// Moonlight from opposite side of the sky during night.
+			// Moonlight from opposite side of the sky during night, ramped smoothly below the horizon.
 			const float MoonElevationDeg = FMath::Clamp(24.0f + 12.0f * FMath::Cos(SunAngleRad + PI), 14.0f, 38.0f);
 			const float MoonAzimuthDeg = SunAzimuthDeg + 180.0f;
 			Out.LightRotation = FRotator(-MoonElevationDeg, MoonAzimuthDeg, 0.0f).Quaternion();
 			Out.LightColor = FLinearColor(0.46f, 0.58f, 0.80f, 1.0f);
-			Out.DirectLightIntensity = 0.30f;
+			Out.DirectLightIntensity = 0.30f * FMath::SmoothStep(-1.0f, -6.0f, SunElevationDeg);
 		}
 
 		Out.SkyLightIntensity = FMath::Lerp(0.75f, 1.0f, DayFactor);
@@ -327,6 +340,7 @@ AWeatherActor::AWeatherActor()
 	SunLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("SunLight"));
 	SunLight->SetMobility(EComponentMobility::Movable);
 	SunLight->bEnableLightShaftBloom = true;
+	SunLight->bEnableLightShaftOcclusion = true;
 	SunLight->Intensity = 2.0;
 	SunLight->BloomScale = 0.025f;
 	SunLight->BloomMaxBrightness = 10;
@@ -335,17 +349,24 @@ AWeatherActor::AWeatherActor()
 	SunLight->SetAtmosphereSunLight(true);
 	SunLight->SetAtmosphereSunLightIndex(0);
 	SunLight->bCastCloudShadows = true;
+	SunLight->CloudShadowStrength = 1.0f;
+	SunLight->CloudShadowOnAtmosphereStrength = 1.0f;
+	SunLight->CloudShadowOnSurfaceStrength = 1.0f;
+	SunLight->CloudShadowExtent = 150.0f;
+	SunLight->CloudShadowMapResolutionScale = 1.0f;
 	SunLight->SetupAttachment(RootComponent);
 
 	VolumetricCloud = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("VolumetricCloud"));
 	VolumetricCloud->SetMobility(EComponentMobility::Movable);
-	VolumetricCloud->TracingMaxDistance = 30.0f;
-	VolumetricCloud->ViewSampleCountScale = 0.5f;
-	VolumetricCloud->ReflectionViewSampleCountScaleValue = 0.35f;
-	VolumetricCloud->ShadowViewSampleCountScale = 0.5f;
-	VolumetricCloud->ShadowReflectionViewSampleCountScaleValue = 0.35f;
-	VolumetricCloud->StopTracingTransmittanceThreshold = 0.05f;
-	VolumetricCloud->bUsePerSampleAtmosphericLightTransmittance = false;
+	VolumetricCloud->LayerBottomAltitude = 2.0f;
+	VolumetricCloud->LayerHeight = 4.0f;
+	VolumetricCloud->TracingMaxDistance = 50.0f;
+	VolumetricCloud->ViewSampleCountScale = 0.85f;
+	VolumetricCloud->ReflectionViewSampleCountScaleValue = 0.5f;
+	VolumetricCloud->ShadowViewSampleCountScale = 0.75f;
+	VolumetricCloud->ShadowReflectionViewSampleCountScaleValue = 0.5f;
+	VolumetricCloud->StopTracingTransmittanceThreshold = 0.005f;
+	VolumetricCloud->bUsePerSampleAtmosphericLightTransmittance = true;
 	VolumetricCloud->SetupAttachment(RootComponent);
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> CloudMaterialFinder(
 		TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst"));
@@ -426,7 +447,26 @@ void AWeatherActor::EnsureUE5Atmosphere()
 		SunLight->SetAtmosphereSunLight(true);
 		SunLight->SetAtmosphereSunLightIndex(0);
 		SunLight->bCastCloudShadows = true;
+		SunLight->CloudShadowStrength = 1.0f;
+		SunLight->CloudShadowOnAtmosphereStrength = 1.0f;
+		SunLight->CloudShadowOnSurfaceStrength = 1.0f;
+		SunLight->CloudShadowExtent = 150.0f;
+		SunLight->CloudShadowMapResolutionScale = 1.0f;
 		SunLight->MarkRenderStateDirty();
+
+		if (VolumetricCloud)
+		{
+			VolumetricCloud->LayerBottomAltitude = 2.0f;
+			VolumetricCloud->LayerHeight = 4.0f;
+			VolumetricCloud->TracingMaxDistance = 50.0f;
+			VolumetricCloud->ViewSampleCountScale = 0.85f;
+			VolumetricCloud->ReflectionViewSampleCountScaleValue = 0.5f;
+			VolumetricCloud->ShadowViewSampleCountScale = 0.75f;
+			VolumetricCloud->ShadowReflectionViewSampleCountScaleValue = 0.5f;
+			VolumetricCloud->StopTracingTransmittanceThreshold = 0.005f;
+			VolumetricCloud->bUsePerSampleAtmosphericLightTransmittance = true;
+			VolumetricCloud->MarkRenderStateDirty();
+		}
 	}
 
 	SkyLight->SetRealTimeCapture(true);
@@ -692,11 +732,13 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 
 	const float BaseIntensity = TimeOfDay.DirectLightIntensity * Modifier.SunTransmittance;
 	const float SunIntensity = TimeOfDay.DayFactor > 0.0f
-		? FMath::Clamp(BaseIntensity, 0.15f, 10.0f)
-		: FMath::Clamp(BaseIntensity, 0.12f, 0.35f);
+		? FMath::Clamp(BaseIntensity, 0.0f, 10.0f)
+		: FMath::Clamp(BaseIntensity, 0.0f, 0.35f);
 
-	// Occlude the sky sun disk and disable sun light-shaft bloom when overcast clouds cover the sky.
-	const float SunDiskVisibility = FMath::Clamp(1.0f - FMath::SmoothStep(0.45f, 0.78f, Modifier.CloudCoverage), 0.0f, 1.0f);
+	// Occlude the sky sun disk and disable sun light-shafts when overcast clouds cover the sky or at night.
+	const float SunAboveHorizon = FMath::SmoothStep(0.0f, 5.0f, TimeOfDay.SunElevationDeg);
+	const float SunDiskVisibility = SunAboveHorizon * FMath::Clamp(1.0f - FMath::SmoothStep(0.32f, 0.62f, Modifier.CloudCoverage), 0.0f, 1.0f);
+	const float TargetShadowAmount = FMath::Lerp(0.45f, Modifier.ShadowAmount, TimeOfDay.DayFactor);
 
 	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WetnessParameterName, Modifier.Wetness);
 	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WindIntensityParameterName, Modifier.WindIntensity);
@@ -724,9 +766,15 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 		LastSunColor = SunColor;
 	}
 
+	if (bForceApply || !FMath::IsNearlyEqual(LastShadowAmount, TargetShadowAmount, ScalarTolerance))
+	{
+		SunLight->SetShadowAmount(TargetShadowAmount);
+		LastShadowAmount = TargetShadowAmount;
+	}
+
 	const float SkyIntensity = FMath::Clamp(
-		TimeOfDay.SkyLightIntensity * FMath::Lerp(1.0f, 0.88f, Modifier.CloudDarkness),
-		0.65f, 1.05f);
+		TimeOfDay.SkyLightIntensity * FMath::Lerp(1.0f, 1.45f, OvercastWeight * TimeOfDay.DayFactor),
+		0.70f, 1.55f);
 	const FLinearColor TargetSkyColor = FLinearColor::White;
 	if (bForceApply || !FMath::IsNearlyEqual(LastSkyIntensity, SkyIntensity, ScalarTolerance))
 	{
@@ -761,6 +809,17 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 	}
 	ExponentialHeightFog->bEnableVolumetricFog = true;
 
+	const bool bSunDiskChanged = bForceApply
+		|| !FMath::IsNearlyEqual(LastSunDiskVisibility, SunDiskVisibility, ScalarTolerance);
+	if (bSunDiskChanged)
+	{
+		LastSunDiskVisibility = SunDiskVisibility;
+		SunLight->SetAtmosphereSunDiskColorScale(FLinearColor::White * SunDiskVisibility);
+		const bool bEnableSunShafts = SunDiskVisibility > 0.25f;
+		SunLight->SetEnableLightShaftBloom(bEnableSunShafts);
+		SunLight->SetEnableLightShaftOcclusion(bEnableSunShafts);
+	}
+
 	const bool bAtmosphereChanged = bForceApply
 		|| !FMath::IsNearlyEqual(LastOvercastWeight, OvercastWeight, ScalarTolerance)
 		|| !FMath::IsNearlyEqual(LastBlowoutWeight, BlowoutWeight, ScalarTolerance);
@@ -768,8 +827,7 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 	{
 		LastOvercastWeight = OvercastWeight;
 		LastBlowoutWeight = BlowoutWeight;
-		SunLight->SetAtmosphereSunDiskColorScale(FLinearColor::White * SunDiskVisibility);
-		SunLight->SetEnableLightShaftBloom(SunDiskVisibility > 0.2f);
+		SunLight->SetLightSourceAngle(FMath::Lerp(0.5357f, 10.0f, OvercastWeight));
 		if (SkyAtmosphere)
 		{
 			const FLinearColor NaturalRayleigh(0.175287f, 0.409607f, 1.0f, 1.0f);
@@ -784,6 +842,7 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 			SkyAtmosphere->SetMieScattering(FMath::Lerp(NaturalMie, BlowoutMie, BlowoutWeight));
 			SkyAtmosphere->SetMieScatteringScale(FMath::Clamp(0.003996f + OvercastWeight * 0.0030f
 				+ BlowoutWeight * 0.0085f, 0.003996f, 0.015f));
+			SkyAtmosphere->SetMieAnisotropy(FMath::Lerp(0.80f, 0.32f, OvercastWeight));
 		}
 
 		if (VolumetricCloud)
@@ -806,17 +865,17 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 				}
 
 				// Drive Epic's m_SimpleVolumetricCloud_Inst real parameter names:
-				// Cloud_GlobalCoverage (-0.35 clear .. +0.85 storm),
-				// Cloud_GlobalDensity (0.005 wispy .. 0.048 thick storm),
+				// Cloud_GlobalCoverage (-0.32 clear .. +0.90 storm),
+				// Cloud_GlobalDensity (0.035 opaque cumulus .. 0.088 thick storm),
 				// StormClouds (0..1), Cloud_AlbedoColor, Storm_AlbedoColor.
-				const float GlobalCoverage = FMath::Lerp(-0.35f, 0.85f, FMath::Clamp(Modifier.CloudCoverage, 0.0f, 1.0f));
-				const float GlobalDensity = FMath::Lerp(0.005f, 0.048f, FMath::Clamp(Modifier.CloudDensity, 0.0f, 1.0f));
+				const float GlobalCoverage = FMath::Lerp(-0.32f, 0.90f, FMath::Clamp(Modifier.CloudCoverage, 0.0f, 1.0f));
+				const float GlobalDensity = FMath::Lerp(0.035f, 0.088f, FMath::Clamp(Modifier.CloudDensity, 0.0f, 1.0f));
 				const float StormWeight = FMath::Clamp((Modifier.CloudDarkness - 0.25f) / 0.65f, 0.0f, 1.0f);
 				const FLinearColor CloudAlbedo = FMath::Lerp(
-					FMath::Lerp(FLinearColor(0.98f, 0.98f, 0.98f, 0.5f), FLinearColor(0.38f, 0.42f, 0.48f, 0.5f), Modifier.CloudDarkness),
+					FMath::Lerp(FLinearColor(0.98f, 0.98f, 0.98f, 0.5f), FLinearColor(0.68f, 0.72f, 0.78f, 0.5f), Modifier.CloudDarkness),
 					FLinearColor(0.85f, 0.28f, 0.12f, 0.5f), BlowoutWeight);
 				const FLinearColor StormAlbedo = FMath::Lerp(
-					FLinearColor(0.24f, 0.27f, 0.32f, 0.35f),
+					FLinearColor(0.36f, 0.40f, 0.45f, 0.35f),
 					FLinearColor(0.72f, 0.16f, 0.06f, 0.35f), BlowoutWeight);
 
 				float ParameterValue = 0.0f;

@@ -68,6 +68,8 @@ private:
 	FLinearColor LastFogColor = FLinearColor(-1.f, -1.f, -1.f, -1.f);
 	float LastOvercastWeight = -1.f;
 	float LastBlowoutWeight = -1.f;
+	float LastSunDiskVisibility = -1.f;
+	float LastShadowAmount = -1.f;
 
 protected:
 
