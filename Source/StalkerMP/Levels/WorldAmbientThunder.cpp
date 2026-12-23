@@ -17,6 +17,7 @@ AWorldAmbientThunder::AWorldAmbientThunder()
 	PrimaryActorTick.bCanEverTick = false;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 	bReplicates = true;
+	bAlwaysRelevant = true;
 	SetNetCullDistanceSquared(40000000000.0f);
 
 	DefaultComponent = CreateDefaultSubobject<USceneComponent>(TEXT("DefaultComponent"));
@@ -25,6 +26,7 @@ AWorldAmbientThunder::AWorldAmbientThunder()
 
 	AudioComponent = CreateDefaultSubobject<UAudioComponent>(TEXT("AudioComponent"));
 	AudioComponent->bAutoActivate = false;
+	AudioComponent->bAllowSpatialization = false;
 	AudioComponent->bStopWhenOwnerDestroyed = true;
 	AudioComponent->bShouldRemainActiveIfDropped = true;
 	AudioComponent->Mobility = EComponentMobility::Static;
@@ -34,9 +36,10 @@ AWorldAmbientThunder::AWorldAmbientThunder()
 	LightComponent->SetMobility(EComponentMobility::Movable);
 	LightComponent->bEnableLightShaftBloom = true;
 	LightComponent->Intensity = 0;
+	LightComponent->SetLightColor(FLinearColor(0.78f, 0.88f, 1.0f, 1.0f));
 	LightComponent->SetVisibility(false);
-	LightComponent->BloomScale = 0.025f;
-	LightComponent->BloomMaxBrightness = 10;
+	LightComponent->BloomScale = 0.05f;
+	LightComponent->BloomMaxBrightness = 15;
 	LightComponent->bUseRayTracedDistanceFieldShadows = true;
 	LightComponent->DistanceFieldShadowDistance = 200000;
 	LightComponent->SetupAttachment(RootComponent);
@@ -65,13 +68,17 @@ void AWorldAmbientThunder::Update(float NewWeatherLerp, float FadeTime)
 	}
 	else if (HasAuthority() && !Timers.IsTimerActive(NextThunderTimerHandle))
 	{
-		SetupNextThunder();
+		// Fire the first lightning strike quickly when a storm starts so thunder is immediately noticeable.
+		const float InitialDelay = FMath::FRandRange(2.5f, 6.0f);
+		Timers.SetTimer(NextThunderTimerHandle, this, &AWorldAmbientThunder::ShowThunder, InitialDelay, false);
 	}
 }
 
 void AWorldAmbientThunder::SetupNextThunder()
 {
-	int ThunderDelay = UKismetMathLibrary::RandomInteger(MaxThunderDelay - MinThunderDelay) + MinThunderDelay;
+	const float MinDelay = FMath::Clamp(MinThunderDelay, 4.0f, 12.0f);
+	const float MaxDelay = FMath::Max(MinDelay + 4.0f, FMath::Clamp(MaxThunderDelay, 12.0f, 24.0f));
+	const float ThunderDelay = FMath::FRandRange(MinDelay, MaxDelay);
 	GetWorld()->GetTimerManager().SetTimer(NextThunderTimerHandle, this, &AWorldAmbientThunder::ShowThunder, ThunderDelay, false);
 }
 
@@ -82,13 +89,14 @@ void AWorldAmbientThunder::ShowThunder()
 		return;
 	}
 
-	FRotator LightRotator = FRotator(
-		UKismetMathLibrary::RandomInteger(MaxThunderRotation.Pitch - MinThunderRotation.Pitch) + MinThunderRotation.Pitch,
-		UKismetMathLibrary::RandomInteger(MaxThunderRotation.Yaw - MinThunderRotation.Yaw) + MinThunderRotation.Yaw,
-		UKismetMathLibrary::RandomInteger(MaxThunderRotation.Roll - MinThunderRotation.Roll) + MinThunderRotation.Roll
+	// Always shine downward from the storm sky (negative pitch), never upward from underground.
+	const FRotator LightRotator(
+		FMath::FRandRange(-72.0f, -28.0f),
+		FMath::FRandRange(0.0f, 360.0f),
+		0.0f
 	);
 	const int ThunderSound = ThunderSounds.Num() > 0 ? FMath::RandHelper(ThunderSounds.Num()) : INDEX_NONE;
-	SoundDelay = UKismetMathLibrary::RandomFloatInRange(MinSoundDelay, MaxSoundDelay);
+	SoundDelay = FMath::FRandRange(FMath::Max(0.1f, MinSoundDelay), FMath::Max(0.5f, MaxSoundDelay));
 
 	Multicast_ShowThunder(LightRotator, ThunderSound, SoundDelay);
 	SetupNextThunder();
@@ -114,7 +122,8 @@ void AWorldAmbientThunder::SetFlashActive(bool bActive)
 	{
 		LastFogMaxOpacity = WeatherActor->GetFogMaxOpacity();
 		WeatherActor->SetFogMaxOpacity(0.9f);
-		LightComponent->SetIntensity(10);
+		LightComponent->SetLightColor(FLinearColor(0.78f, 0.88f, 1.0f, 1.0f));
+		LightComponent->SetIntensity(35.0f);
 		LightComponent->SetVisibility(true);
 		bFlashActive = true;
 	}
@@ -133,19 +142,19 @@ void AWorldAmbientThunder::SetFlashActive(bool bActive)
 void AWorldAmbientThunder::ShowThunderLight1()
 {
 	SetFlashActive(true);
-	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::HideThunderLight1, 0.05f, false);
+	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::HideThunderLight1, 0.09f, false);
 }
 
 void AWorldAmbientThunder::HideThunderLight1()
 {
 	SetFlashActive(false);
-	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::ShowThunderLight2, 0.05f, false);
+	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::ShowThunderLight2, 0.06f, false);
 }
 
 void AWorldAmbientThunder::ShowThunderLight2()
 {
 	SetFlashActive(true);
-	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::HideThunderLight2, 0.05f, false);
+	GetWorld()->GetTimerManager().SetTimer(ThunderTimerHandle, this, &AWorldAmbientThunder::HideThunderLight2, 0.14f, false);
 }
 
 void AWorldAmbientThunder::HideThunderLight2()

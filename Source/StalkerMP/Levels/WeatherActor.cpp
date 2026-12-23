@@ -31,34 +31,265 @@
 
 
 const FString AWeatherActor::ALLOWED_WEATHERS_SETTING_KEY = "Weathers";
-const FString AWeatherActor::DEFAULT_ALLOWED_WEATHERS = "clear,partly,cloudy,rainy,heavy_fog";
+const FString AWeatherActor::DEFAULT_ALLOWED_WEATHERS = "clear,partly,cloudy,light_fog,heavy_fog,drizzle,rainy,thunder";
 
 namespace
 {
-	float GetOvercastWeight(const FString& WeatherType)
+	struct FWeatherModifierProfile
 	{
-		if (WeatherType == TEXT("clear")) return 0.0f;
-		if (WeatherType == TEXT("partly")) return 0.35f;
-		if (WeatherType == TEXT("cloudy")) return 0.70f;
-		if (WeatherType == TEXT("light_fog")) return 0.65f;
-		if (WeatherType == TEXT("heavy_fog")) return 0.85f;
-		if (WeatherType == TEXT("drizzle")) return 0.75f;
-		if (WeatherType == TEXT("rainy")) return 0.85f;
-		if (WeatherType == TEXT("thunder")) return 0.95f;
-		return WeatherType.StartsWith(TEXT("blowout")) ? 0.90f : 0.0f;
+		float CloudCoverage = 0.12f;
+		float CloudDensity = 0.15f;
+		float CloudDarkness = 0.0f;
+		float SunTransmittance = 1.0f;
+		float FogDensity = 0.0012f;
+		float FogHeightFalloff = 0.55f;
+		FLinearColor FogTint = FLinearColor(0.70f, 0.78f, 0.88f, 1.0f);
+		float RainSpawnRate = 0.0f;
+		float RainIntensity = 0.0f;
+		FVector RainVelocity = FVector(0.0f, 0.0f, -2200.0f);
+		FLinearColor RainColor = FLinearColor(0.55f, 0.60f, 0.66f, 1.0f);
+		float WindIntensity = 6.0f;
+		float Wetness = 0.0f;
+		float BlowoutWeight = 0.0f;
+	};
+
+	struct FTimeOfDayAtmosphere
+	{
+		FQuat LightRotation = FQuat::Identity;
+		FLinearColor LightColor = FLinearColor::White;
+		float DirectLightIntensity = 8.0f;
+		float SkyLightIntensity = 1.0f;
+		FLinearColor BaseFogColor = FLinearColor(0.55f, 0.65f, 0.78f, 1.0f);
+		float DayFactor = 1.0f;
+	};
+
+	FWeatherModifierProfile GetWeatherModifierProfile(const FString& WeatherType)
+	{
+		FWeatherModifierProfile P;
+		if (WeatherType == TEXT("clear") || WeatherType.IsEmpty())
+		{
+			P.CloudCoverage = 0.12f;
+			P.CloudDensity = 0.15f;
+			P.CloudDarkness = 0.0f;
+			P.SunTransmittance = 1.0f;
+			P.FogDensity = 0.0012f;
+			P.FogHeightFalloff = 0.55f;
+			P.FogTint = FLinearColor(0.72f, 0.80f, 0.90f, 1.0f);
+			P.WindIntensity = 6.0f;
+			P.Wetness = 0.0f;
+		}
+		else if (WeatherType == TEXT("partly"))
+		{
+			P.CloudCoverage = 0.38f;
+			P.CloudDensity = 0.40f;
+			P.CloudDarkness = 0.15f;
+			P.SunTransmittance = 0.72f;
+			P.FogDensity = 0.0022f;
+			P.FogHeightFalloff = 0.50f;
+			P.FogTint = FLinearColor(0.68f, 0.74f, 0.82f, 1.0f);
+			P.WindIntensity = 10.0f;
+			P.Wetness = 0.0f;
+		}
+		else if (WeatherType == TEXT("cloudy"))
+		{
+			P.CloudCoverage = 0.72f;
+			P.CloudDensity = 0.68f;
+			P.CloudDarkness = 0.45f;
+			P.SunTransmittance = 0.22f;
+			P.FogDensity = 0.0045f;
+			P.FogHeightFalloff = 0.42f;
+			P.FogTint = FLinearColor(0.58f, 0.62f, 0.68f, 1.0f);
+			P.WindIntensity = 14.0f;
+			P.Wetness = 0.10f;
+		}
+		else if (WeatherType == TEXT("light_fog"))
+		{
+			P.CloudCoverage = 0.62f;
+			P.CloudDensity = 0.55f;
+			P.CloudDarkness = 0.35f;
+			P.SunTransmittance = 0.26f;
+			P.FogDensity = 0.0095f;
+			P.FogHeightFalloff = 0.30f;
+			P.FogTint = FLinearColor(0.64f, 0.68f, 0.70f, 1.0f);
+			P.WindIntensity = 6.0f;
+			P.Wetness = 0.25f;
+		}
+		else if (WeatherType == TEXT("heavy_fog"))
+		{
+			P.CloudCoverage = 0.80f;
+			P.CloudDensity = 0.72f;
+			P.CloudDarkness = 0.50f;
+			P.SunTransmittance = 0.14f;
+			P.FogDensity = 0.0220f;
+			P.FogHeightFalloff = 0.20f;
+			P.FogTint = FLinearColor(0.60f, 0.64f, 0.65f, 1.0f);
+			P.WindIntensity = 4.0f;
+			P.Wetness = 0.45f;
+		}
+		else if (WeatherType == TEXT("drizzle"))
+		{
+			P.CloudCoverage = 0.82f;
+			P.CloudDensity = 0.76f;
+			P.CloudDarkness = 0.58f;
+			P.SunTransmittance = 0.12f;
+			P.FogDensity = 0.0065f;
+			P.FogHeightFalloff = 0.36f;
+			P.FogTint = FLinearColor(0.52f, 0.56f, 0.60f, 1.0f);
+			P.RainSpawnRate = 350.0f;
+			P.RainIntensity = 350.0f;
+			P.RainVelocity = FVector(40.0f, 25.0f, -1700.0f);
+			P.RainColor = FLinearColor(0.60f, 0.63f, 0.66f, 1.0f);
+			P.WindIntensity = 16.0f;
+			P.Wetness = 0.55f;
+		}
+		else if (WeatherType == TEXT("rainy"))
+		{
+			P.CloudCoverage = 0.90f;
+			P.CloudDensity = 0.86f;
+			P.CloudDarkness = 0.72f;
+			P.SunTransmittance = 0.08f;
+			P.FogDensity = 0.0085f;
+			P.FogHeightFalloff = 0.32f;
+			P.FogTint = FLinearColor(0.44f, 0.48f, 0.53f, 1.0f);
+			P.RainSpawnRate = 1200.0f;
+			P.RainIntensity = 1200.0f;
+			P.RainVelocity = FVector(110.0f, 60.0f, -2500.0f);
+			P.RainColor = FLinearColor(0.50f, 0.54f, 0.59f, 1.0f);
+			P.WindIntensity = 24.0f;
+			P.Wetness = 0.85f;
+		}
+		else if (WeatherType == TEXT("thunder"))
+		{
+			P.CloudCoverage = 0.98f;
+			P.CloudDensity = 0.95f;
+			P.CloudDarkness = 0.88f;
+			P.SunTransmittance = 0.04f;
+			P.FogDensity = 0.0105f;
+			P.FogHeightFalloff = 0.28f;
+			P.FogTint = FLinearColor(0.36f, 0.40f, 0.46f, 1.0f);
+			P.RainSpawnRate = 2800.0f;
+			P.RainIntensity = 2800.0f;
+			P.RainVelocity = FVector(260.0f, 140.0f, -3400.0f);
+			P.RainColor = FLinearColor(0.45f, 0.50f, 0.56f, 1.0f);
+			P.WindIntensity = 38.0f;
+			P.Wetness = 1.0f;
+		}
+		else if (WeatherType.StartsWith(TEXT("blowout")))
+		{
+			P.CloudCoverage = 0.95f;
+			P.CloudDensity = 0.92f;
+			P.CloudDarkness = 0.80f;
+			P.SunTransmittance = 0.12f;
+			P.FogDensity = 0.0120f;
+			P.FogHeightFalloff = 0.26f;
+			P.FogTint = FLinearColor(0.82f, 0.22f, 0.07f, 1.0f);
+			P.RainSpawnRate = 0.0f;
+			P.RainIntensity = 0.0f;
+			P.RainVelocity = FVector(300.0f, 180.0f, -2500.0f);
+			P.WindIntensity = 45.0f;
+			P.Wetness = 0.15f;
+			P.BlowoutWeight = 1.0f;
+		}
+		return P;
 	}
 
-	float GetFogDensityTarget(const FString& WeatherType)
+	FWeatherModifierProfile LerpModifierProfile(const FWeatherModifierProfile& A, const FWeatherModifierProfile& B, float Alpha)
 	{
-		if (WeatherType == TEXT("clear")) return 0.0015f;
-		if (WeatherType == TEXT("partly")) return 0.0025f;
-		if (WeatherType == TEXT("cloudy")) return 0.0055f;
-		if (WeatherType == TEXT("light_fog")) return 0.008f;
-		if (WeatherType == TEXT("heavy_fog")) return 0.020f;
-		if (WeatherType == TEXT("drizzle")) return 0.0065f;
-		if (WeatherType == TEXT("rainy")) return 0.0075f;
-		if (WeatherType == TEXT("thunder")) return 0.008f;
-		return WeatherType.StartsWith(TEXT("blowout")) ? 0.010f : 0.0015f;
+		FWeatherModifierProfile Out;
+		Out.CloudCoverage = FMath::Lerp(A.CloudCoverage, B.CloudCoverage, Alpha);
+		Out.CloudDensity = FMath::Lerp(A.CloudDensity, B.CloudDensity, Alpha);
+		Out.CloudDarkness = FMath::Lerp(A.CloudDarkness, B.CloudDarkness, Alpha);
+		Out.SunTransmittance = FMath::Lerp(A.SunTransmittance, B.SunTransmittance, Alpha);
+		Out.FogDensity = FMath::Lerp(A.FogDensity, B.FogDensity, Alpha);
+		Out.FogHeightFalloff = FMath::Lerp(A.FogHeightFalloff, B.FogHeightFalloff, Alpha);
+		Out.FogTint = FMath::Lerp(A.FogTint, B.FogTint, Alpha);
+		Out.RainSpawnRate = FMath::Lerp(A.RainSpawnRate, B.RainSpawnRate, Alpha);
+		Out.RainIntensity = FMath::Lerp(A.RainIntensity, B.RainIntensity, Alpha);
+		Out.RainVelocity = FMath::Lerp(A.RainVelocity, B.RainVelocity, Alpha);
+		Out.RainColor = FMath::Lerp(A.RainColor, B.RainColor, Alpha);
+		Out.WindIntensity = FMath::Lerp(A.WindIntensity, B.WindIntensity, Alpha);
+		Out.Wetness = FMath::Lerp(A.Wetness, B.Wetness, Alpha);
+		Out.BlowoutWeight = FMath::Lerp(A.BlowoutWeight, B.BlowoutWeight, Alpha);
+		return Out;
+	}
+
+	// Unified physical time-of-day astronomy for the Zone (~51 deg N):
+	// sunrise ~05:30, solar noon ~13:00 (58 deg elevation), sunset ~20:30.
+	FTimeOfDayAtmosphere EvaluateTimeOfDay(float TimeSeconds)
+	{
+		FTimeOfDayAtmosphere Out;
+		const float WrappedSeconds = FMath::Fmod(FMath::Fmod(TimeSeconds, 86400.0f) + 86400.0f, 86400.0f);
+		const float Hours = WrappedSeconds / 3600.0f;
+
+		// Solar phase: 0 at 05:30 sunrise, PI/2 at 13:00 noon, PI at 20:30 sunset.
+		const float SunAngleRad = ((Hours - 13.0f) / 12.0f) * PI;
+		// Elevation peaks at +58 deg at 13:00, crosses 0 deg around 05:30 and 20:30, dips to -28 deg at 01:00.
+		const float SunElevationDeg = 15.0f + 43.0f * FMath::Cos(SunAngleRad);
+		const float SunAzimuthDeg = -90.0f + ((Hours - 6.0f) / 24.0f) * 360.0f;
+
+		const float DayFactor = FMath::SmoothStep(-3.0f, 10.0f, SunElevationDeg);
+		const float HighSunFactor = FMath::SmoothStep(4.0f, 24.0f, SunElevationDeg);
+		Out.DayFactor = DayFactor;
+
+		if (SunElevationDeg > -1.0f)
+		{
+			// DirectionalLight forward vector points toward the ground when Pitch is negative.
+			const float ClampedPitch = -FMath::Clamp(SunElevationDeg, 2.0f, 80.0f);
+			Out.LightRotation = FRotator(ClampedPitch, SunAzimuthDeg, 0.0f).Quaternion();
+
+			const FLinearColor HorizonColor(1.0f, 0.56f, 0.28f, 1.0f);
+			const FLinearColor NoonColor(1.0f, 0.96f, 0.90f, 1.0f);
+			Out.LightColor = FMath::Lerp(HorizonColor, NoonColor, HighSunFactor);
+			Out.DirectLightIntensity = FMath::Lerp(1.6f, 8.5f, HighSunFactor) * FMath::SmoothStep(-1.0f, 4.0f, SunElevationDeg);
+		}
+		else
+		{
+			// Moonlight from opposite side of the sky during night.
+			const float MoonElevationDeg = FMath::Clamp(24.0f + 12.0f * FMath::Cos(SunAngleRad + PI), 14.0f, 38.0f);
+			const float MoonAzimuthDeg = SunAzimuthDeg + 180.0f;
+			Out.LightRotation = FRotator(-MoonElevationDeg, MoonAzimuthDeg, 0.0f).Quaternion();
+			Out.LightColor = FLinearColor(0.46f, 0.58f, 0.80f, 1.0f);
+			Out.DirectLightIntensity = 0.30f;
+		}
+
+		Out.SkyLightIntensity = FMath::Lerp(0.75f, 1.0f, DayFactor);
+
+		const FLinearColor NightFog(0.03f, 0.045f, 0.075f, 1.0f);
+		const FLinearColor TwilightFog(0.32f, 0.25f, 0.22f, 1.0f);
+		const FLinearColor DayFog(0.45f, 0.52f, 0.60f, 1.0f);
+		const float TwilightWeight = FMath::Clamp(1.0f - FMath::Abs(SunElevationDeg - 3.0f) / 11.0f, 0.0f, 1.0f);
+		Out.BaseFogColor = FMath::Lerp(FMath::Lerp(NightFog, DayFog, DayFactor), TwilightFog, TwilightWeight * 0.65f);
+
+		return Out;
+	}
+
+	void ApplyLogicalTransitionGraph(TMap<FString, FNormalWeatherTypeData>& Weathers)
+	{
+		auto SetTransitions = [&Weathers](const TCHAR* FromType, std::initializer_list<TPair<const TCHAR*, int32>> Edges)
+		{
+			FNormalWeatherTypeData* Data = Weathers.Find(FromType);
+			if (!Data)
+			{
+				return;
+			}
+			Data->NextPossibleWeathers.Reset();
+			for (const TPair<const TCHAR*, int32>& Edge : Edges)
+			{
+				FNextPossibleWeather& Entry = Data->NextPossibleWeathers.AddDefaulted_GetRef();
+				Entry.WeatherType = Edge.Key;
+				Entry.Possibility = Edge.Value;
+			}
+		};
+
+		// Strictly logical Markov transitions: no instant jumps from clear to rain/heavy_fog.
+		SetTransitions(TEXT("clear"),     { {TEXT("clear"), 75}, {TEXT("partly"), 25} });
+		SetTransitions(TEXT("partly"),    { {TEXT("partly"), 60}, {TEXT("clear"), 20}, {TEXT("cloudy"), 15}, {TEXT("light_fog"), 5} });
+		SetTransitions(TEXT("cloudy"),    { {TEXT("cloudy"), 50}, {TEXT("partly"), 18}, {TEXT("drizzle"), 17}, {TEXT("light_fog"), 15} });
+		SetTransitions(TEXT("light_fog"), { {TEXT("light_fog"), 50}, {TEXT("cloudy"), 20}, {TEXT("heavy_fog"), 15}, {TEXT("drizzle"), 10}, {TEXT("partly"), 5} });
+		SetTransitions(TEXT("heavy_fog"), { {TEXT("heavy_fog"), 55}, {TEXT("light_fog"), 35}, {TEXT("cloudy"), 10} });
+		SetTransitions(TEXT("drizzle"),   { {TEXT("drizzle"), 50}, {TEXT("cloudy"), 20}, {TEXT("rainy"), 20}, {TEXT("light_fog"), 10} });
+		SetTransitions(TEXT("rainy"),     { {TEXT("rainy"), 55}, {TEXT("drizzle"), 25}, {TEXT("thunder"), 15}, {TEXT("cloudy"), 5} });
+		SetTransitions(TEXT("thunder"),   { {TEXT("thunder"), 45}, {TEXT("rainy"), 40}, {TEXT("drizzle"), 15} });
 	}
 
 	bool GetCloudScalarDefault(UMaterialInterface* Material, const FName ParameterName, float& OutValue)
@@ -250,6 +481,8 @@ void AWeatherActor::BeginPlay()
 
 	if (HasAuthority())
 	{
+		ApplyLogicalTransitionGraph(Weathers);
+
 		UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
 		const FString Config = Settings ? Settings->GetStringSettingValue(ESettingsType::Server,
 			ALLOWED_WEATHERS_SETTING_KEY, DEFAULT_ALLOWED_WEATHERS) : DEFAULT_ALLOWED_WEATHERS;
@@ -330,7 +563,10 @@ void AWeatherActor::Tick(float DeltaSeconds)
 	{
 		if (RainNiagaraComponent)
 		{
-			const FVector RainLocation = Camera->GetCameraLocation() + Camera->GetVelocity();
+			// Spawn rain volume above the camera with mild velocity lead so drops fall naturally around the player.
+			const FVector RainLocation = Camera->GetCameraLocation()
+				+ FVector(0.0f, 0.0f, 850.0f)
+				+ Camera->GetVelocity() * 0.35f;
 			RainNiagaraComponent->SetWorldLocation(RainLocation);
 		}
 	}
@@ -425,50 +661,48 @@ void AWeatherActor::AdjustDaylight(FWeatherTimeOfDayData& Weather) const
 void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeatherTimeOfDayData NextWeatherData)
 {
 	WeatherLerpValue = WeatherTimeline::Blend(WeatherData.StartTime, NextWeatherData.StartTime, Time);
-	FWeatherTimeOfDayData LerpedWeather = LerpWeatherF(WeatherData, NextWeatherData, Time);
-	if (bAdjustDaylight)
-	{
-		AdjustDaylight(LerpedWeather);
-	}
-
-	FRotator SunRotation = FRotator(LerpedWeather.SunLongitude, 0, 0);
-	FRotator SunAltitudeRotation = FRotator(0, LerpedWeather.SunAltitude, 0);
-
-	FQuat CurrentSunRotation = SunAltitudeRotation.Quaternion() * SunRotation.Quaternion();
 	const float WeatherBlend = FMath::Clamp(WeatherLerpValue, 0.0f, 1.0f);
-	const FString CurrentWeatherType = GetCurrentWeatherType();
-	const FString NextWeatherType = GetNextWeatherType();
-	const float OvercastWeight = FMath::Lerp(GetOvercastWeight(CurrentWeatherType),
-		GetOvercastWeight(NextWeatherType), WeatherBlend);
-	const float BlowoutWeight = FMath::Lerp(
-		CurrentWeatherType.StartsWith(TEXT("blowout")) ? 1.0f : 0.0f,
-		NextWeatherType.StartsWith(TEXT("blowout")) ? 1.0f : 0.0f, WeatherBlend);
-	const float SunElevation = FMath::Clamp(-CurrentSunRotation.Vector().Z, 0.0f, 1.0f);
-	const float DayFactor = FMath::SmoothStep(0.02f, 0.20f, SunElevation);
 
-	// The UE4 weather tables contain black sun values for cloudy conditions. A
-	// physical UE5 atmosphere treats those values literally, so provide a cool
-	// daylight fallback before applying the light components.
-	const float LegacySunBrightness = FMath::Max3(LerpedWeather.SunLightColor.R,
-		LerpedWeather.SunLightColor.G, LerpedWeather.SunLightColor.B);
-	if (DayFactor > 0.0f && LegacySunBrightness < 0.15f)
+	FString CurrentWeatherType = GetCurrentWeatherType();
+	FString NextWeatherType = GetNextWeatherType();
+	if (CurrentWeatherType.IsEmpty())
 	{
-		const FLinearColor OvercastDaylightTint(0.76f, 0.82f, 0.90f, 1.0f);
-		const float TintBlend = FMath::Clamp(LegacySunBrightness / 0.15f, 0.0f, 1.0f);
-		LerpedWeather.SunLightColor = FMath::Lerp(OvercastDaylightTint,
-			LerpedWeather.SunLightColor, TintBlend);
+		CurrentWeatherType = WeatherData.RainIntensity > 0 ? TEXT("rainy") : TEXT("clear");
 	}
-	else if (DayFactor <= 0.0f)
+	if (NextWeatherType.IsEmpty())
 	{
-		LerpedWeather.SunLightColor = FMath::Lerp(
-			FLinearColor(0.30f, 0.38f, 0.52f, 1.0f), LerpedWeather.SunLightColor, 0.25f);
+		NextWeatherType = CurrentWeatherType;
 	}
 
-	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WetnessParameterName, LerpedWeather.Wetness);
-	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WindIntensityParameterName, LerpedWeather.WindIntensity);
+	const FTimeOfDayAtmosphere TimeOfDay = EvaluateTimeOfDay(Time);
+	const FWeatherModifierProfile Modifier = LerpModifierProfile(
+		GetWeatherModifierProfile(CurrentWeatherType),
+		GetWeatherModifierProfile(NextWeatherType),
+		WeatherBlend);
+
+	const float OvercastWeight = FMath::Clamp(Modifier.CloudCoverage, 0.0f, 1.0f);
+	const float BlowoutWeight = FMath::Clamp(Modifier.BlowoutWeight, 0.0f, 1.0f);
+	const FQuat CurrentSunRotation = TimeOfDay.LightRotation;
+
+	// Combine physical time-of-day light with weather modifiers (overcast cooling, blowout tint).
+	const FLinearColor OvercastTint(0.76f, 0.82f, 0.90f, 1.0f);
+	const FLinearColor BlowoutLightTint(0.95f, 0.32f, 0.14f, 1.0f);
+	FLinearColor SunColor = FMath::Lerp(TimeOfDay.LightColor, OvercastTint, Modifier.CloudDarkness * 0.65f * TimeOfDay.DayFactor);
+	SunColor = FMath::Lerp(SunColor, BlowoutLightTint, BlowoutWeight * 0.85f);
+
+	const float BaseIntensity = TimeOfDay.DirectLightIntensity * Modifier.SunTransmittance;
+	const float SunIntensity = TimeOfDay.DayFactor > 0.0f
+		? FMath::Clamp(BaseIntensity, 0.15f, 10.0f)
+		: FMath::Clamp(BaseIntensity, 0.12f, 0.35f);
+
+	// Occlude the sky sun disk and disable sun light-shaft bloom when overcast clouds cover the sky.
+	const float SunDiskVisibility = FMath::Clamp(1.0f - FMath::SmoothStep(0.45f, 0.78f, Modifier.CloudCoverage), 0.0f, 1.0f);
+
+	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WetnessParameterName, Modifier.Wetness);
+	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WindIntensityParameterName, Modifier.WindIntensity);
 	UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightVectorParameterName, FLinearColor(CurrentSunRotation.Vector()));
-	UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightColorParameterName, LerpedWeather.SunLightColor);
-	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, SunLightIntensityParameterName, LerpedWeather.SunLightIntensity);
+	UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightColorParameterName, SunColor);
+	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, SunLightIntensityParameterName, SunIntensity);
 
 	const bool bForceApply = !bHasAppliedRenderState;
 	constexpr float ColorTolerance = 0.002f;
@@ -479,24 +713,20 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 		SunLight->SetWorldRotation(CurrentSunRotation);
 		LastSunRotation = CurrentSunRotation;
 	}
-	// Weather tables retain their legacy UE4 values, while the UE5 atmosphere
-	// needs a non-zero direct-light floor during the day.
-	const float OvercastFloor = FMath::Lerp(6.0f, 2.2f, OvercastWeight) * DayFactor;
-	const float SunIntensity = DayFactor > 0.0f
-		? FMath::Clamp(FMath::Max(LerpedWeather.SunLightIntensity * 6.0f, OvercastFloor), 0.15f, 10.0f)
-		: FMath::Clamp(FMath::Max(LerpedWeather.SunLightIntensity * 6.0f, 0.15f), 0.15f, 0.45f);
 	if (bForceApply || !FMath::IsNearlyEqual(LastSunIntensity, SunIntensity, ScalarTolerance))
 	{
 		SunLight->SetIntensity(SunIntensity);
 		LastSunIntensity = SunIntensity;
 	}
-	if (bForceApply || !LastSunColor.Equals(LerpedWeather.SunLightColor, ColorTolerance))
+	if (bForceApply || !LastSunColor.Equals(SunColor, ColorTolerance))
 	{
-		SunLight->SetLightColor(LerpedWeather.SunLightColor);
-		LastSunColor = LerpedWeather.SunLightColor;
+		SunLight->SetLightColor(SunColor);
+		LastSunColor = SunColor;
 	}
 
-	const float SkyIntensity = FMath::Clamp(LerpedWeather.SkyLightIntensity / 35.0f, 0.75f, 1.10f);
+	const float SkyIntensity = FMath::Clamp(
+		TimeOfDay.SkyLightIntensity * FMath::Lerp(1.0f, 0.88f, Modifier.CloudDarkness),
+		0.65f, 1.05f);
 	const FLinearColor TargetSkyColor = FLinearColor::White;
 	if (bForceApply || !FMath::IsNearlyEqual(LastSkyIntensity, SkyIntensity, ScalarTolerance))
 	{
@@ -509,20 +739,20 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 		LastSkyColor = TargetSkyColor;
 	}
 
-	const float FogDensityTarget = FMath::Lerp(GetFogDensityTarget(CurrentWeatherType),
-		GetFogDensityTarget(NextWeatherType), WeatherBlend);
-	const float FogDensity = FMath::Clamp(FogDensityTarget, 0.0015f, 0.025f);
-	const FLinearColor FogMoodColor = FMath::Lerp(LerpedWeather.FogColor * 0.45f,
-		FLinearColor(0.80f, 0.20f, 0.06f, 1.0f), BlowoutWeight);
+	const float FogDensity = FMath::Clamp(Modifier.FogDensity, 0.0010f, 0.025f);
+	const float FogHeightFalloff = FMath::Clamp(Modifier.FogHeightFalloff, 0.15f, 1.0f);
+	const FLinearColor NormalFogColor = TimeOfDay.BaseFogColor * Modifier.FogTint;
+	const FLinearColor BlowoutFogColor = FLinearColor(0.82f, 0.22f, 0.07f, 1.0f) * FMath::Lerp(0.35f, 1.0f, TimeOfDay.DayFactor);
+	const FLinearColor FogMoodColor = FMath::Lerp(NormalFogColor, BlowoutFogColor, BlowoutWeight);
 	if (bForceApply || !FMath::IsNearlyEqual(LastFogDensity, FogDensity, 0.0001f))
 	{
 		ExponentialHeightFog->SetFogDensity(FogDensity);
 		LastFogDensity = FogDensity;
 	}
-	if (bForceApply || !FMath::IsNearlyEqual(LastFogHeightFalloff, LerpedWeather.FogHeightFalloff, ScalarTolerance))
+	if (bForceApply || !FMath::IsNearlyEqual(LastFogHeightFalloff, FogHeightFalloff, ScalarTolerance))
 	{
-		ExponentialHeightFog->SetFogHeightFalloff(LerpedWeather.FogHeightFalloff);
-		LastFogHeightFalloff = LerpedWeather.FogHeightFalloff;
+		ExponentialHeightFog->SetFogHeightFalloff(FogHeightFalloff);
+		LastFogHeightFalloff = FogHeightFalloff;
 	}
 	if (bForceApply || !LastFogColor.Equals(FogMoodColor, ColorTolerance))
 	{
@@ -538,19 +768,21 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 	{
 		LastOvercastWeight = OvercastWeight;
 		LastBlowoutWeight = BlowoutWeight;
+		SunLight->SetAtmosphereSunDiskColorScale(FLinearColor::White * SunDiskVisibility);
+		SunLight->SetEnableLightShaftBloom(SunDiskVisibility > 0.2f);
 		if (SkyAtmosphere)
 		{
 			const FLinearColor NaturalRayleigh(0.175287f, 0.409607f, 1.0f, 1.0f);
-			const FLinearColor OvercastRayleigh(0.28f, 0.36f, 0.46f, 1.0f);
+			const FLinearColor OvercastRayleigh(0.30f, 0.36f, 0.44f, 1.0f);
 			const FLinearColor BlowoutRayleigh(1.0f, 0.18f, 0.05f, 1.0f);
 			const FLinearColor NaturalMie(1.0f, 1.0f, 1.0f, 1.0f);
 			const FLinearColor BlowoutMie(1.0f, 0.25f, 0.08f, 1.0f);
 			const FLinearColor WeatherRayleigh = FMath::Lerp(NaturalRayleigh, OvercastRayleigh,
-				FMath::Clamp(OvercastWeight * 0.55f, 0.0f, 1.0f));
+				FMath::Clamp(Modifier.CloudDarkness * 0.70f, 0.0f, 1.0f));
 			SkyAtmosphere->SetRayleighScattering(FMath::Lerp(WeatherRayleigh, BlowoutRayleigh, BlowoutWeight));
 			SkyAtmosphere->SetRayleighScatteringScale(FMath::Lerp(0.0331f, 0.055f, BlowoutWeight));
 			SkyAtmosphere->SetMieScattering(FMath::Lerp(NaturalMie, BlowoutMie, BlowoutWeight));
-			SkyAtmosphere->SetMieScatteringScale(FMath::Clamp(0.003996f + OvercastWeight * 0.0025f
+			SkyAtmosphere->SetMieScatteringScale(FMath::Clamp(0.003996f + OvercastWeight * 0.0030f
 				+ BlowoutWeight * 0.0085f, 0.003996f, 0.015f));
 		}
 
@@ -572,43 +804,69 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 					VolumetricCloudMaterialDynamic = UMaterialInstanceDynamic::Create(VolumetricCloudMaterial, this);
 					VolumetricCloud->SetMaterial(VolumetricCloudMaterialDynamic);
 				}
-				const FMaterialParameterInfo CoverageInfo(TEXT("CloudCoverage"));
-				const FMaterialParameterInfo DensityInfo(TEXT("CloudDensity"));
-				const FMaterialParameterInfo TintInfo(TEXT("CloudColor"));
+
+				// Drive Epic's m_SimpleVolumetricCloud_Inst real parameter names:
+				// Cloud_GlobalCoverage (-0.35 clear .. +0.85 storm),
+				// Cloud_GlobalDensity (0.005 wispy .. 0.048 thick storm),
+				// StormClouds (0..1), Cloud_AlbedoColor, Storm_AlbedoColor.
+				const float GlobalCoverage = FMath::Lerp(-0.35f, 0.85f, FMath::Clamp(Modifier.CloudCoverage, 0.0f, 1.0f));
+				const float GlobalDensity = FMath::Lerp(0.005f, 0.048f, FMath::Clamp(Modifier.CloudDensity, 0.0f, 1.0f));
+				const float StormWeight = FMath::Clamp((Modifier.CloudDarkness - 0.25f) / 0.65f, 0.0f, 1.0f);
+				const FLinearColor CloudAlbedo = FMath::Lerp(
+					FMath::Lerp(FLinearColor(0.98f, 0.98f, 0.98f, 0.5f), FLinearColor(0.38f, 0.42f, 0.48f, 0.5f), Modifier.CloudDarkness),
+					FLinearColor(0.85f, 0.28f, 0.12f, 0.5f), BlowoutWeight);
+				const FLinearColor StormAlbedo = FMath::Lerp(
+					FLinearColor(0.24f, 0.27f, 0.32f, 0.35f),
+					FLinearColor(0.72f, 0.16f, 0.06f, 0.35f), BlowoutWeight);
+
 				float ParameterValue = 0.0f;
 				FLinearColor ParameterColor = FLinearColor::White;
-				if (GetCloudScalarDefault(VolumetricCloudMaterial, CoverageInfo.Name, ParameterValue))
+				if (GetCloudScalarDefault(VolumetricCloudMaterial, TEXT("Cloud_GlobalCoverage"), ParameterValue))
 				{
-					VolumetricCloudMaterialDynamic->SetScalarParameterValue(CoverageInfo.Name,
-						FMath::Lerp(ParameterValue, FMath::Max(ParameterValue, OvercastWeight), OvercastWeight));
+					VolumetricCloudMaterialDynamic->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), GlobalCoverage);
 				}
-				if (GetCloudScalarDefault(VolumetricCloudMaterial, DensityInfo.Name, ParameterValue))
+				if (GetCloudScalarDefault(VolumetricCloudMaterial, TEXT("Cloud_GlobalDensity"), ParameterValue))
 				{
-					VolumetricCloudMaterialDynamic->SetScalarParameterValue(DensityInfo.Name,
-						FMath::Lerp(ParameterValue, FMath::Max(ParameterValue, OvercastWeight), OvercastWeight));
+					VolumetricCloudMaterialDynamic->SetScalarParameterValue(TEXT("Cloud_GlobalDensity"), GlobalDensity);
 				}
-				if (GetCloudVectorDefault(VolumetricCloudMaterial, TintInfo.Name, ParameterColor))
+				if (GetCloudScalarDefault(VolumetricCloudMaterial, TEXT("StormClouds"), ParameterValue))
 				{
-					const FLinearColor CloudTint = FMath::Lerp(
-						FMath::Lerp(FLinearColor::White, FLinearColor(0.42f, 0.48f, 0.56f, 1.0f), OvercastWeight),
-						FLinearColor(0.90f, 0.22f, 0.08f, 1.0f), BlowoutWeight);
-					VolumetricCloudMaterialDynamic->SetVectorParameterValue(TintInfo.Name,
-						FMath::Lerp(ParameterColor, CloudTint, OvercastWeight));
+					VolumetricCloudMaterialDynamic->SetScalarParameterValue(TEXT("StormClouds"), FMath::Max(StormWeight, BlowoutWeight * 0.9f));
+				}
+				if (GetCloudVectorDefault(VolumetricCloudMaterial, TEXT("Cloud_AlbedoColor"), ParameterColor))
+				{
+					VolumetricCloudMaterialDynamic->SetVectorParameterValue(TEXT("Cloud_AlbedoColor"), CloudAlbedo);
+				}
+				if (GetCloudVectorDefault(VolumetricCloudMaterial, TEXT("Storm_AlbedoColor"), ParameterColor))
+				{
+					VolumetricCloudMaterialDynamic->SetVectorParameterValue(TEXT("Storm_AlbedoColor"), StormAlbedo);
 				}
 			}
 		}
 	}
 	bHasAppliedRenderState = true;
 
-	const bool bRainActive = LerpedWeather.RainIntensity > 0.0f;
+	// Rain is physically gated by cloud cover so it can never fall from a clear/sunny sky.
+	const float RainCloudGate = FMath::SmoothStep(0.60f, 0.78f, Modifier.CloudCoverage);
+	const float EffectiveRainSpawnRate = Modifier.RainSpawnRate * RainCloudGate;
+	const float EffectiveRainIntensity = Modifier.RainIntensity * RainCloudGate;
+	const bool bRainActive = EffectiveRainSpawnRate >= 40.0f;
 	if (RainNiagaraComponent && RainNiagaraComponent->GetAsset())
 	{
 		if (bRainActive && GetNetMode() != NM_DedicatedServer)
 		{
-			RainNiagaraComponent->SetVariableLinearColor(RainColorParameterName, LerpedWeather.RainColor);
-			RainNiagaraComponent->SetVariableFloat(RainIntensityParameterName, LerpedWeather.RainIntensity);
-			RainNiagaraComponent->SetVariableFloat(RainSpawnRateParameterName, LerpedWeather.RainIntensity);
-			RainNiagaraComponent->SetVariableVec3(RainVelocityParameterName, LerpedWeather.RainVelocity);
+			// Modulate rain brightness slightly by time of day so night rain isn't neon bright.
+			const float RainDayBrightness = FMath::Lerp(0.35f, 1.0f, TimeOfDay.DayFactor);
+			const FLinearColor EffectiveRainColor(
+				Modifier.RainColor.R * RainDayBrightness,
+				Modifier.RainColor.G * RainDayBrightness,
+				Modifier.RainColor.B * RainDayBrightness,
+				Modifier.RainColor.A);
+
+			RainNiagaraComponent->SetVariableLinearColor(RainColorParameterName, EffectiveRainColor);
+			RainNiagaraComponent->SetVariableFloat(RainIntensityParameterName, EffectiveRainIntensity);
+			RainNiagaraComponent->SetVariableFloat(RainSpawnRateParameterName, EffectiveRainSpawnRate);
+			RainNiagaraComponent->SetVariableVec3(RainVelocityParameterName, Modifier.RainVelocity);
 			if (!RainNiagaraComponent->IsActive())
 			{
 				RainNiagaraComponent->Activate(false);
@@ -616,6 +874,8 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 		}
 		else if (RainNiagaraComponent->IsActive())
 		{
+			RainNiagaraComponent->SetVariableFloat(RainSpawnRateParameterName, 0.0f);
+			RainNiagaraComponent->SetVariableFloat(RainIntensityParameterName, 0.0f);
 			RainNiagaraComponent->Deactivate();
 		}
 	}
@@ -703,24 +963,53 @@ void AWeatherActor::OverrideWeatherNormal(const TArray<FString>& Types, FTimecod
 void AWeatherActor::OverrideWeatherSpecial(FString WeatherType, FTimecode StartTime, FTimecode StartFullTime,
 	FTimecode EndFullTime, FTimecode EndTime)
 {
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// Unify legacy blowout_day / blowout_night into a single time-of-day-agnostic blowout modifier.
+	const bool bIsBlowout = WeatherType.StartsWith(TEXT("blowout"));
 	const FSpecialWeatherTypeData* Special = SpecialWeathers.Find(WeatherType);
-	if (!HasAuthority() || !Special || Special->Hours.Num() != Special->WeatherTypes.Num())
+	if (!Special && bIsBlowout)
 	{
-		return;
+		Special = SpecialWeathers.Find(TEXT("blowout_day"));
+		if (!Special)
+		{
+			Special = SpecialWeathers.Find(TEXT("blowout_night"));
+		}
 	}
-	TArray<FWeatherTimeOfDayData> Scaled = Special->Hours;
-	if (!WeatherTimeline::ScaleSpecialWeather(Scaled, StartFullTime, EndFullTime))
-	{
-		return;
-	}
+
 	TArray<FWeatherForecastKey> Middle;
-	for (int32 Index = 0; Index < Scaled.Num(); ++Index)
+	if (Special && Special->Hours.Num() >= 2 && Special->Hours.Num() == Special->WeatherTypes.Num())
 	{
-		FWeatherForecastKey& Key = Middle.AddDefaulted_GetRef();
-		Key.Type = Special->WeatherTypes[Index];
-		Key.Data = Scaled[Index];
+		TArray<FWeatherTimeOfDayData> Scaled = Special->Hours;
+		if (!WeatherTimeline::ScaleSpecialWeather(Scaled, StartFullTime, EndFullTime))
+		{
+			return;
+		}
+		for (int32 Index = 0; Index < Scaled.Num(); ++Index)
+		{
+			FWeatherForecastKey& Key = Middle.AddDefaulted_GetRef();
+			Key.Type = bIsBlowout ? TEXT("blowout") : Special->WeatherTypes[Index];
+			Key.Data = Scaled[Index];
+		}
 	}
-	ApplyOverride(StartTime, Middle, EndTime, false);
+	else if (bIsBlowout && WeatherTimeline::IsTimeOfDay(StartFullTime) && WeatherTimeline::IsTimeOfDay(EndFullTime))
+	{
+		FWeatherForecastKey& StartKey = Middle.AddDefaulted_GetRef();
+		StartKey.Type = TEXT("blowout");
+		StartKey.Data.StartTime = StartFullTime;
+
+		FWeatherForecastKey& EndKey = Middle.AddDefaulted_GetRef();
+		EndKey.Type = TEXT("blowout");
+		EndKey.Data.StartTime = EndFullTime;
+	}
+	else
+	{
+		return;
+	}
+	ApplyOverride(StartTime, Middle, EndTime, true);
 }
 
 void AWeatherActor::ApplyOverride(FTimecode Start, const TArray<FWeatherForecastKey>& Middle, FTimecode End, bool bKeepSun)
@@ -805,7 +1094,22 @@ TArray<FString> AWeatherActor::GetNormalWeatherTypes()
 TArray<FString> AWeatherActor::GetSpecialWeathersTypes()
 {
 	TArray<FString> WeatherTypes;
-	SpecialWeathers.GetKeys(WeatherTypes);
+	bool bHasBlowout = false;
+	for (const TPair<FString, FSpecialWeatherTypeData>& Pair : SpecialWeathers)
+	{
+		if (Pair.Key.StartsWith(TEXT("blowout")))
+		{
+			bHasBlowout = true;
+		}
+		else
+		{
+			WeatherTypes.Add(Pair.Key);
+		}
+	}
+	if (bHasBlowout || WeatherTypes.IsEmpty())
+	{
+		WeatherTypes.Add(TEXT("blowout"));
+	}
 	return WeatherTypes;
 }
 

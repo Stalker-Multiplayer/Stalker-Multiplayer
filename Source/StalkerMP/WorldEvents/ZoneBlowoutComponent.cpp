@@ -48,11 +48,8 @@ namespace
 		const FTimecode EndFullTime = USMPFunctions::SecondsToTimecode(FullEndSec);
 		const FTimecode EndTime = USMPFunctions::SecondsToTimecode(EndSec);
 
-		const FString WeatherName = (StartFullTime.Hours >= 6 && StartFullTime.Hours < 18)
-			? TEXT("blowout_day")
-			: TEXT("blowout_night");
-
-		WeatherActor->OverrideWeatherSpecial(WeatherName, StartTime, StartFullTime, EndFullTime, EndTime);
+		// Single time-of-day-agnostic blowout modifier over the active day/night cycle.
+		WeatherActor->OverrideWeatherSpecial(TEXT("blowout"), StartTime, StartFullTime, EndFullTime, EndTime);
 	}
 }
 

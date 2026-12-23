@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Input/SComboBox.h"
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Input/SSpinBox.h"
 #include "Widgets/Layout/SBorder.h"
@@ -35,6 +36,16 @@ namespace
 
 	FString DisplayWeather(const FString& Type)
 	{
+		if (Type == TEXT("clear")) return TEXT("Clear");
+		if (Type == TEXT("partly")) return TEXT("Partly Cloudy");
+		if (Type == TEXT("cloudy")) return TEXT("Cloudy");
+		if (Type == TEXT("light_fog")) return TEXT("Light Fog");
+		if (Type == TEXT("heavy_fog")) return TEXT("Heavy Fog");
+		if (Type == TEXT("drizzle")) return TEXT("Cloudy + Drizzle");
+		if (Type == TEXT("rainy")) return TEXT("Cloudy + Rain");
+		if (Type == TEXT("thunder")) return TEXT("Storm (Rain + Thunder)");
+		if (Type.StartsWith(TEXT("blowout"))) return TEXT("Blowout");
+
 		FString Display = Type;
 		Display.ReplaceInline(TEXT("_"), TEXT(" "));
 		if (!Display.IsEmpty())
@@ -42,6 +53,27 @@ namespace
 			Display[0] = FChar::ToUpper(Display[0]);
 		}
 		return Display;
+	}
+
+	int32 WeatherSortOrder(const FString& Type)
+	{
+		static const TArray<FString> Order = {
+			TEXT("clear"), TEXT("partly"), TEXT("cloudy"),
+			TEXT("light_fog"), TEXT("heavy_fog"),
+			TEXT("drizzle"), TEXT("rainy"), TEXT("thunder")
+		};
+		const int32 Index = Order.IndexOfByKey(Type);
+		return Index != INDEX_NONE ? Index : 100;
+	}
+
+	void SortWeathersLogically(TArray<FString>& Types)
+	{
+		Types.Sort([](const FString& A, const FString& B)
+		{
+			const int32 OrderA = WeatherSortOrder(A);
+			const int32 OrderB = WeatherSortOrder(B);
+			return OrderA != OrderB ? OrderA < OrderB : A < B;
+		});
 	}
 }
 
@@ -96,39 +128,76 @@ void SDevToolsPanel::Construct(const FArguments& InArgs)
 	AddSection(Sections, FText::FromString(TEXT("Time of Day")), TimeBody);
 
 	TSharedRef<SVerticalBox> WeatherBody = SNew(SVerticalBox);
-	WeatherBody->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)[SNew(STextBlock).Text(FText::FromString(TEXT("Normal weather (instant start, 2 hour hold)"))).ColorAndOpacity(TextColor(Accent))];
-	TSharedRef<SUniformGridPanel> NormalGrid = SNew(SUniformGridPanel).SlotPadding(FMargin(2.f));
-	TSharedRef<SUniformGridPanel> SpecialGrid = SNew(SUniformGridPanel).SlotPadding(FMargin(2.f));
-	int32 NormalIndex = 0;
-	int32 SpecialIndex = 0;
+	WeatherBody->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
+	[
+		SNew(STextBlock).Text(FText::FromString(TEXT("Active Weather (mutually exclusive)"))).ColorAndOpacity(TextColor(Accent))
+	];
+
+	TSharedRef<TArray<TSharedPtr<FString>>> WeatherOptions = MakeShared<TArray<TSharedPtr<FString>>>();
+	TSharedPtr<FString> InitialSelection;
 	if (Tools)
 	{
 		for (TActorIterator<AWeatherActor> It(Tools->GetWorld()); It; ++It)
 		{
 			TArray<FString> NormalTypes = It->GetNormalWeatherTypes();
-			NormalTypes.Sort();
+			SortWeathersLogically(NormalTypes);
+			const FString ActiveType = It->GetCurrentWeatherType();
 			for (const FString& Type : NormalTypes)
 			{
-				NormalGrid->AddSlot(NormalIndex % 3, NormalIndex / 3)[MakeWeatherButton(Type, false)];
-				++NormalIndex;
-			}
-			TArray<FString> SpecialTypes = It->GetSpecialWeathersTypes();
-			SpecialTypes.Sort();
-			for (const FString& Type : SpecialTypes)
-			{
-				SpecialGrid->AddSlot(SpecialIndex % 3, SpecialIndex / 3)[MakeWeatherButton(Type, true)];
-				++SpecialIndex;
+				TSharedPtr<FString> Option = MakeShared<FString>(Type);
+				WeatherOptions->Add(Option);
+				if (Type == ActiveType)
+				{
+					InitialSelection = Option;
+				}
 			}
 			break;
 		}
 	}
-	WeatherBody->AddSlot().AutoHeight()[NormalGrid];
-	if (SpecialIndex > 0)
+	if (!InitialSelection.IsValid() && WeatherOptions->Num() > 0)
 	{
-		WeatherBody->AddSlot().AutoHeight().Padding(0.f, 10.f, 0.f, 4.f)[SNew(STextBlock).Text(FText::FromString(TEXT("Special weather"))).ColorAndOpacity(TextColor(Accent))];
-		WeatherBody->AddSlot().AutoHeight()[SpecialGrid];
+		InitialSelection = (*WeatherOptions)[0];
 	}
-	WeatherBody->AddSlot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)[SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1.f).Padding(2.f)[MakeButton(FText::FromString(TEXT("Trigger Blowout")), [this]() { if (Tools) { Tools->Server_TriggerBlowout(); } })] + SHorizontalBox::Slot().FillWidth(1.f).Padding(2.f)[MakeButton(FText::FromString(TEXT("Advance Blowout Phase")), [this]() { if (Tools) { Tools->Server_AdvanceBlowoutPhase(); } })]];
+
+	TSharedRef<TSharedPtr<FString>> SelectedOption = MakeShared<TSharedPtr<FString>>(InitialSelection);
+	WeatherBody->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
+	[
+		SNew(SComboBox<TSharedPtr<FString>>)
+		.OptionsSource(&WeatherOptions.Get())
+		.InitiallySelectedItem(InitialSelection)
+		.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
+		{
+			return SNew(STextBlock).Text(FText::FromString(Item.IsValid() ? DisplayWeather(*Item) : TEXT("None")));
+		})
+		.OnSelectionChanged_Lambda([this, SelectedOption, WeatherOptions](TSharedPtr<FString> NewSelection, ESelectInfo::Type SelectInfo)
+		{
+			if (NewSelection.IsValid())
+			{
+				*SelectedOption = NewSelection;
+				if (SelectInfo != ESelectInfo::Direct)
+				{
+					ApplyWeather(*NewSelection, false);
+				}
+			}
+		})
+		[
+			SNew(STextBlock).Text_Lambda([SelectedOption]()
+			{
+				return FText::FromString(SelectedOption->IsValid() ? DisplayWeather(**SelectedOption) : TEXT("Select Weather"));
+			})
+		]
+	];
+
+	WeatherBody->AddSlot().AutoHeight().Padding(0.f, 6.f, 0.f, 4.f)
+	[
+		SNew(STextBlock).Text(FText::FromString(TEXT("Blowout (overlay over current time of day)"))).ColorAndOpacity(TextColor(Accent))
+	];
+	WeatherBody->AddSlot().AutoHeight()
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(2.f)[MakeButton(FText::FromString(TEXT("Trigger Blowout")), [this]() { if (Tools) { Tools->Server_TriggerBlowout(); } })]
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(2.f)[MakeButton(FText::FromString(TEXT("Advance Phase")), [this]() { if (Tools) { Tools->Server_AdvanceBlowoutPhase(); } })]
+	];
 	WeatherBody->AddSlot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)[MakeWeatherChecklist()];
 	AddSection(Sections, FText::FromString(TEXT("Weather")), WeatherBody);
 
@@ -193,7 +262,7 @@ TSharedRef<SWidget> SDevToolsPanel::MakeWeatherChecklist()
 		for (TActorIterator<AWeatherActor> It(Tools->GetWorld()); It; ++It)
 		{
 			TArray<FString> Types = It->GetNormalWeatherTypes();
-			Types.Sort();
+			SortWeathersLogically(Types);
 			for (const FString& Type : Types)
 			{
 				TSharedRef<SCheckBox> Check = SNew(SCheckBox).IsChecked(ECheckBoxState::Checked)[SNew(STextBlock).Text(FText::FromString(DisplayWeather(Type)))];
@@ -203,7 +272,7 @@ TSharedRef<SWidget> SDevToolsPanel::MakeWeatherChecklist()
 			break;
 		}
 	}
-	Body->AddSlot().AutoHeight()[SNew(SExpandableArea).InitiallyCollapsed(true).HeaderContent()[SNew(STextBlock).Text(FText::FromString(TEXT("Allowed Weathers"))).ColorAndOpacity(TextColor(Accent))].BodyContent()[SNew(SBorder).Padding(6.f)[Checks]]];
+	Body->AddSlot().AutoHeight()[SNew(SExpandableArea).InitiallyCollapsed(true).HeaderContent()[SNew(STextBlock).Text(FText::FromString(TEXT("Allowed in Auto-Cycle"))).ColorAndOpacity(TextColor(Accent))].BodyContent()[SNew(SBorder).Padding(6.f)[Checks]]];
 	Body->AddSlot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)[MakeButton(FText::FromString(TEXT("Apply Allowed")), [this]() { ApplyAllowedWeathers(); })];
 	return Body;
 }
