@@ -34,7 +34,7 @@
 ### 3.1. Старт сервера, вход и смена тела
 1. [ServerStartLevelGameMode](Source/StalkerMP/GameModes/ServerStartLevel/ServerStartLevelGameMode.cpp) открывает первую карту из конфигурации сервера (`Server_Zone.cfg`).
 2. [ZoneGameMode](Source/StalkerMP/GameModes/Zone/Logic/ZoneGameMode.cpp) загружает игровой подуровень `<карта>_BR` (на Develop также `Develop_Test`), подписывается на `OnLevelShown` и на следующем тике вызывает `StartWorld`.
-3. `StartWorld` проверяет `BaseGameState`, `BaseLevelDataActor` игрового слоя, единственный `WeatherActor`, спавнеры и регионы (отключая старый `BRBlowoutActor`), запускает суточный цикл, один раз спавнит лут, выставляет `ReadyGameplayLayer`, публикует сессию и впускает ожидающих игроков из `PendingPlayers`.
+3. `StartWorld` проверяет `BaseGameState`, `BaseLevelDataActor` игрового слоя, единственный `WeatherActor`, спавнеры и регионы, запускает суточный цикл, один раз спавнит лут, выставляет `ReadyGameplayLayer`, публикует сессию и впускает ожидающих игроков из `PendingPlayers`.
 4. На клиенте [BaseGameState](Source/StalkerMP/GameModes/BaseGameState.cpp) связывает видимость готового подуровня с [BaseLevelDataActor](Source/StalkerMP/DataClasses/BaseLevelDataActor.cpp), откуда карта и миникарта берут материал карты.
 5. [BasePlayerController](Source/StalkerMP/GameModes/BasePlayerController.cpp) и [PlayerCharacter](Source/StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.cpp) сверяют пару `GetPawn()` / `GetController()`, снимают старый HUD и эффекты перед привязкой нового тела. Выход последнего игрока не останавливает таймер мира.
 6. [DevToolsComponent](Source/StalkerMP/DevTools/DevToolsComponent.cpp) проверяет права на сервере (выделенный сервер, локальное подключение `127.0.0.1`, флаг `-DevTools`, не Shipping).

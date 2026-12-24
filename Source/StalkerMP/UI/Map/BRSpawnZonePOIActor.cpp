@@ -18,14 +18,21 @@ void ABRSpawnZonePOIActor::BeginPlay()
 {
 	Super::BeginPlay();
 
-	for (TActorIterator<AItemSpawner> ActorItr(GetWorld()); ActorItr; ++ActorItr)
+	if (POIBox)
 	{
-		AItemSpawner* ItemSpawner = *ActorItr;
-
-		if (UKismetMathLibrary::IsPointInBoxWithTransform(ItemSpawner->GetActorLocation(), GetTransform(), POIBox->GetScaledBoxExtent()))
+		for (TActorIterator<AItemSpawner> ActorItr(GetWorld()); ActorItr; ++ActorItr)
 		{
-			TotalSpawners++;
-			TotalItemsWeight += ItemSpawner->GetTotalItemsWeight();
+			AItemSpawner* ItemSpawner = *ActorItr;
+			if (!IsValid(ItemSpawner))
+			{
+				continue;
+			}
+
+			if (UKismetMathLibrary::IsPointInBoxWithTransform(ItemSpawner->GetActorLocation(), GetTransform(), POIBox->GetScaledBoxExtent()))
+			{
+				TotalSpawners++;
+				TotalItemsWeight += ItemSpawner->GetTotalItemsWeight();
+			}
 		}
 	}
 

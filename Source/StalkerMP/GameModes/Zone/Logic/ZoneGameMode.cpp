@@ -7,7 +7,6 @@
 #include "Kismet/GameplayStatics.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/Online/StalkerSessionSubsystem.h"
-#include "StalkerMP/GameModes/BR/Actors/BRBlowoutActor.h"
 #include "StalkerMP/Items/ItemSpawners/ItemSpawner.h"
 #include "StalkerMP/Levels/WeatherActor.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
@@ -156,10 +155,6 @@ void AZoneGameMode::StartWorld()
 		else if (AItemSpawnRegion* Region = Cast<AItemSpawnRegion>(Actor))
 		{
 			Regions.Add(Region);
-		}
-		else if (ABRBlowoutActor* Blowout = Cast<ABRBlowoutActor>(Actor))
-		{
-			Blowout->SetEnabled(false);
 		}
 	}
 	if (Spawners.IsEmpty() || Regions.IsEmpty())

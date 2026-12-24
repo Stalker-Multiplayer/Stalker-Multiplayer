@@ -8,7 +8,7 @@
 
 Открывай `StalkerMP.uproject` в Unreal Engine 5.9. Основной проект содержит клиент и сервер. Пути ниже указаны от корня проекта.
 
-- `Source/StalkerMP/` — модуль C++. Настройки в `StalkerMPGameInstance.cpp`, общие классы в `GameModes/`, единственный игровой режим в `GameModes/Zone/`, главное меню в `GameModes/MainMenu/`. В `GameModes/BR/Actors/` сохранены акторы выброса и точек интереса. Меню разработчика и сетевые команды находятся в `DevTools/`.
+- `Source/StalkerMP/` — модуль C++. Настройки в `StalkerMPGameInstance.cpp`, общие классы в `GameModes/`, единственный игровой режим в `GameModes/Zone/`, главное меню в `GameModes/MainMenu/`. Акторы и виджеты карты и точек интереса находятся в `UI/Map/`. Меню разработчика и сетевые команды находятся в `DevTools/`.
 - `Content/` — ресурсы Unreal. Проверяй связанные Blueprints в `Content/GameModes/`, `Content/Pawns/` и `Content/UI/` при изменении классов C++. Путь Unreal `/Game/` соответствует `Content/`.
 - `Content/Levels/` — меню, стартовая карта сервера и карты Develop. Вложенный каталог `Content/Levels/StalkerLevels/` — часть основного репозитория с картой Затон, материалами, текстурами и звуками. Карты используют классы и Blueprints основного проекта.
 - `../Stalker-Multiplayer-Assets/` — отдельный репозиторий исходных материалов и инструментов импорта. Сборка C++ не запускает импорт из Assets.
@@ -33,7 +33,7 @@
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetReader.ps1
 .\Saved\Tools\uasset.exe Content/UI/GameMenu/VideoSettingsUIBP.uasset
-.\Saved\Tools\uasset.exe --nodes Content/GameModes/BR/Actors/Zone/BRBlowoutActorBP.uasset
+.\Saved\Tools\uasset.exe --nodes Content/Hazards/ZoneRadiationVolumeBP.uasset
 .\Saved\Tools\uasset.exe --summary Content/Levels/DevelopLevel/Develop.umap
 ```
 
