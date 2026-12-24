@@ -6,6 +6,8 @@
 #include "Blueprint/UserWidget.h"
 #include "HideableWidget.generated.h"
 
+class UStalkerGameUserSettings;
+
 /**
  * 
  */
@@ -49,8 +51,7 @@ private:
 
 protected:
 
-	UFUNCTION()
-		virtual void OnIntSettingUpdated(FString Key, int Value);
+	virtual void OnPlayerSettingsChanged(const UStalkerGameUserSettings& Settings);
 
 
 };

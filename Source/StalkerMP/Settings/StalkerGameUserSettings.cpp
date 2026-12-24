@@ -1,5 +1,6 @@
 #include "StalkerGameUserSettings.h"
 
+#include "StalkerMP/Settings/PlayerSettings.h"
 #include "StalkerMP/Settings/VideoSettings.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
@@ -24,6 +25,21 @@ namespace
 			CVar->Set(Value, ECVF_SetByGameSetting);
 		}
 	}
+
+	float NormalizeNonNegativeFloat(float Value, float DefaultValue)
+	{
+		return FMath::IsFinite(Value) ? FMath::Max(Value, 0.0f) : DefaultValue;
+	}
+
+	float NormalizeVolumeFloat(float Value, float DefaultValue)
+	{
+		return FMath::IsFinite(Value) ? FMath::Clamp(Value, 0.0f, 1.0f) : DefaultValue;
+	}
+
+	float NormalizeSensitivityFloat(float Value, float DefaultValue)
+	{
+		return FMath::IsFinite(Value) ? Value : DefaultValue;
+	}
 }
 
 UStalkerGameUserSettings::UStalkerGameUserSettings(const FObjectInitializer& ObjectInitializer)
@@ -37,6 +53,12 @@ UStalkerGameUserSettings* UStalkerGameUserSettings::GetStalkerGameUserSettings()
 }
 
 void UStalkerGameUserSettings::SetToDefaults()
+{
+	ResetVideoSettingsToDefaults();
+	ResetPlayerSettingsToDefaults();
+}
+
+void UStalkerGameUserSettings::ResetVideoSettingsToDefaults()
 {
 	Super::SetToDefaults();
 
@@ -54,6 +76,36 @@ void UStalkerGameUserSettings::SetToDefaults()
 	bBloom = true;
 	bParallax = false;
 	bShowFPS = false;
+}
+
+void UStalkerGameUserSettings::ResetPlayerSettingsToDefaults()
+{
+	CrosshairLinesGap = StalkerSettings::CrosshairLinesGap.DefaultValue;
+	CrosshairLinesLength = StalkerSettings::CrosshairLinesLength.DefaultValue;
+	CrosshairLinesThickness = StalkerSettings::CrosshairLinesThickness.DefaultValue;
+	CrosshairInaccuracyScale = StalkerSettings::CrosshairInaccuracyScale.DefaultValue;
+	MinimapSize = 250;
+	MinimapZoom = StalkerSettings::MinimapZoom.DefaultValue;
+	MinimapIconsScale = StalkerSettings::MinimapIconsScale.DefaultValue;
+	MapIconsScale = StalkerSettings::MapIconsScale.DefaultValue;
+	bHideUI = false;
+
+	MasterVolume = StalkerSettings::MasterVolume.DefaultValue;
+	GameVolume = StalkerSettings::GameVolume.DefaultValue;
+	MusicVolume = StalkerSettings::MusicVolume.DefaultValue;
+
+	HorizontalSensitivity = StalkerSettings::HorizontalSensitivity.DefaultValue;
+	VerticalSensitivity = StalkerSettings::VerticalSensitivity.DefaultValue;
+}
+
+void UStalkerGameUserSettings::ApplyPlayerSettings(bool bSaveToDisk)
+{
+	OnPlayerSettingsChanged.Broadcast(*this);
+
+	if (bSaveToDisk && !bUsingSettingsOverlay)
+	{
+		SaveSettings();
+	}
 }
 
 void UStalkerGameUserSettings::SetOverallScalabilityLevel(int32 Value)
@@ -228,6 +280,76 @@ void UStalkerGameUserSettings::SetFPSLimitInt(int32 Limit)
 	SetFrameRateLimit(static_cast<float>(StalkerVideo::NormalizeFPSLimit(Limit)));
 }
 
+void UStalkerGameUserSettings::SetCrosshairLinesGap(float InGap)
+{
+	CrosshairLinesGap = NormalizeNonNegativeFloat(InGap, StalkerSettings::CrosshairLinesGap.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetCrosshairLinesLength(float InLength)
+{
+	CrosshairLinesLength = NormalizeNonNegativeFloat(InLength, StalkerSettings::CrosshairLinesLength.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetCrosshairLinesThickness(float InThickness)
+{
+	CrosshairLinesThickness = NormalizeNonNegativeFloat(InThickness, StalkerSettings::CrosshairLinesThickness.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetCrosshairInaccuracyScale(float InScale)
+{
+	CrosshairInaccuracyScale = NormalizeNonNegativeFloat(InScale, StalkerSettings::CrosshairInaccuracyScale.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetMinimapSize(int32 InSize)
+{
+	MinimapSize = FMath::Max(InSize, 0);
+}
+
+void UStalkerGameUserSettings::SetMinimapZoom(float InZoom)
+{
+	MinimapZoom = NormalizeNonNegativeFloat(InZoom, StalkerSettings::MinimapZoom.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetMinimapIconsScale(float InScale)
+{
+	MinimapIconsScale = NormalizeNonNegativeFloat(InScale, StalkerSettings::MinimapIconsScale.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetMapIconsScale(float InScale)
+{
+	MapIconsScale = NormalizeNonNegativeFloat(InScale, StalkerSettings::MapIconsScale.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetHideUI(bool bInHideUI)
+{
+	bHideUI = bInHideUI;
+}
+
+void UStalkerGameUserSettings::SetMasterVolume(float InVolume)
+{
+	MasterVolume = NormalizeVolumeFloat(InVolume, StalkerSettings::MasterVolume.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetGameVolume(float InVolume)
+{
+	GameVolume = NormalizeVolumeFloat(InVolume, StalkerSettings::GameVolume.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetMusicVolume(float InVolume)
+{
+	MusicVolume = NormalizeVolumeFloat(InVolume, StalkerSettings::MusicVolume.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetHorizontalSensitivity(float InSensitivity)
+{
+	HorizontalSensitivity = NormalizeSensitivityFloat(InSensitivity, StalkerSettings::HorizontalSensitivity.DefaultValue);
+}
+
+void UStalkerGameUserSettings::SetVerticalSensitivity(float InSensitivity)
+{
+	VerticalSensitivity = NormalizeSensitivityFloat(InSensitivity, StalkerSettings::VerticalSensitivity.DefaultValue);
+}
+
 bool UStalkerGameUserSettings::ImportLegacyVideoSettings(UStalkerMPGameInstance& Settings, bool bForceOverlay)
 {
 	bUsingSettingsOverlay = bForceOverlay;
@@ -245,7 +367,7 @@ bool UStalkerGameUserSettings::ImportLegacyVideoSettings(UStalkerMPGameInstance&
 	if (bForceOverlay)
 	{
 		// Start from deterministic project defaults before applying benchmark/test Video.cfg overlay.
-		SetToDefaults();
+		ResetVideoSettingsToDefaults();
 	}
 
 	if (Settings.HasSetting(ESettingsType::Video, StalkerVideo::FullscreenMode.Key))
@@ -358,6 +480,99 @@ bool UStalkerGameUserSettings::ImportLegacyVideoSettings(UStalkerMPGameInstance&
 	if (!bForceOverlay)
 	{
 		bMigratedFromLegacyVideoCfg = true;
+		SaveSettings();
+	}
+
+	return true;
+}
+
+bool UStalkerGameUserSettings::ImportLegacyPlayerSettings(UStalkerMPGameInstance& Settings, bool bForceOverlay)
+{
+	bUsingSettingsOverlay = bUsingSettingsOverlay || bForceOverlay;
+
+	if (!bForceOverlay && bMigratedLegacyPlayerSettings)
+	{
+		return false;
+	}
+
+	const bool bHasGeneral = Settings.HasAnySettings(ESettingsType::General);
+	const bool bHasSound = Settings.HasAnySettings(ESettingsType::Sound);
+	const bool bHasSensitivity =
+		Settings.HasSetting(ESettingsType::Controls, StalkerSettings::HorizontalSensitivity.Key) ||
+		Settings.HasSetting(ESettingsType::Controls, StalkerSettings::VerticalSensitivity.Key);
+
+	if (!bHasGeneral && !bHasSound && !bHasSensitivity)
+	{
+		return false;
+	}
+
+	if (bForceOverlay)
+	{
+		ResetPlayerSettingsToDefaults();
+	}
+
+	if (Settings.HasSetting(ESettingsType::General, StalkerSettings::CrosshairLinesGap.Key))
+	{
+		SetCrosshairLinesGap(StalkerSettings::CrosshairLinesGap.Read(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::General, StalkerSettings::CrosshairLinesLength.Key))
+	{
+		SetCrosshairLinesLength(StalkerSettings::CrosshairLinesLength.Read(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::General, StalkerSettings::CrosshairLinesThickness.Key))
+	{
+		SetCrosshairLinesThickness(StalkerSettings::CrosshairLinesThickness.Read(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::General, StalkerSettings::CrosshairInaccuracyScale.Key))
+	{
+		SetCrosshairInaccuracyScale(StalkerSettings::CrosshairInaccuracyScale.Read(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::General, StalkerSettings::MinimapSizeKey))
+	{
+		SetMinimapSize(StalkerSettings::ReadMinimapSize(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::General, StalkerSettings::MinimapZoom.Key))
+	{
+		SetMinimapZoom(StalkerSettings::MinimapZoom.Read(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::General, StalkerSettings::MinimapIconsScale.Key))
+	{
+		SetMinimapIconsScale(StalkerSettings::MinimapIconsScale.Read(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::General, StalkerSettings::MapIconsScale.Key))
+	{
+		SetMapIconsScale(StalkerSettings::MapIconsScale.Read(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::General, StalkerSettings::HideUIKey))
+	{
+		SetHideUI(StalkerSettings::IsUIHidden(Settings));
+	}
+
+	if (Settings.HasSetting(ESettingsType::Sound, StalkerSettings::MasterVolume.Key))
+	{
+		SetMasterVolume(StalkerSettings::MasterVolume.Read(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::Sound, StalkerSettings::GameVolume.Key))
+	{
+		SetGameVolume(StalkerSettings::GameVolume.Read(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::Sound, StalkerSettings::MusicVolume.Key))
+	{
+		SetMusicVolume(StalkerSettings::MusicVolume.Read(Settings));
+	}
+
+	if (Settings.HasSetting(ESettingsType::Controls, StalkerSettings::HorizontalSensitivity.Key))
+	{
+		SetHorizontalSensitivity(StalkerSettings::HorizontalSensitivity.Read(Settings));
+	}
+	if (Settings.HasSetting(ESettingsType::Controls, StalkerSettings::VerticalSensitivity.Key))
+	{
+		SetVerticalSensitivity(StalkerSettings::VerticalSensitivity.Read(Settings));
+	}
+
+	if (!bForceOverlay)
+	{
+		bMigratedLegacyPlayerSettings = true;
 		SaveSettings();
 	}
 

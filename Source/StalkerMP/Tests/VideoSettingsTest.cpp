@@ -6,25 +6,127 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
+#include <limits>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPlayerSettingsTest, "StalkerMP.Settings.Player",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FPlayerSettingsTest::RunTest(const FString& Parameters)
 {
-	UStalkerMPGameInstance* Settings = NewObject<UStalkerMPGameInstance>();
+	// Legacy helper normalization checks (used during one-time legacy .cfg migration).
+	UStalkerMPGameInstance* LegacySettings = NewObject<UStalkerMPGameInstance>();
 	const FPlayerFloatSetting& Zoom = StalkerSettings::MinimapZoom;
-	int32 Changes = 0;
-	Settings->OnFloatSettingValueUpdatedDelegate.AddLambda([&Changes](FString, float) { ++Changes; });
-	Settings->PutFloatSettingValue(Zoom.Group, Zoom.Key, -1.f);
-	Settings->PutFloatSettingValue(Zoom.Group, Zoom.Key, -1.f);
-	TestEqual(TEXT("One notification per change"), Changes, 1);
-	TestEqual(TEXT("HUD clamps an invalid zoom"), Zoom.Read(*Settings), 0.f);
-	TestEqual(TEXT("Reading leaves the profile unchanged"), Settings->GetFloatSettingValue(Zoom.Group, Zoom.Key, 0.f), -1.f);
+	int32 LegacyChanges = 0;
+	LegacySettings->OnFloatSettingValueUpdatedDelegate.AddLambda([&LegacyChanges](FString, float) { ++LegacyChanges; });
+	LegacySettings->PutFloatSettingValue(Zoom.Group, Zoom.Key, -1.f);
+	LegacySettings->PutFloatSettingValue(Zoom.Group, Zoom.Key, -1.f);
+	TestEqual(TEXT("One notification per change"), LegacyChanges, 1);
+	TestEqual(TEXT("HUD clamps an invalid zoom"), Zoom.Read(*LegacySettings), 0.f);
+	TestEqual(TEXT("Reading leaves the profile unchanged"), LegacySettings->GetFloatSettingValue(Zoom.Group, Zoom.Key, 0.f), -1.f);
 	TestEqual(TEXT("Negative sensitivity stays inverted"), StalkerSettings::VerticalSensitivity.Normalize(-2.f), -2.f);
 	TestEqual(TEXT("Volumes cannot go below zero"), StalkerSettings::MusicVolume.Normalize(-2.f), 0.f);
-	TestEqual(TEXT("Default minimap size"), StalkerSettings::ReadMinimapSize(*Settings), 250);
-	Settings->OnFloatSettingValueUpdatedDelegate.Clear();
+	TestEqual(TEXT("Default minimap size"), StalkerSettings::ReadMinimapSize(*LegacySettings), 250);
+	LegacySettings->OnFloatSettingValueUpdatedDelegate.Clear();
+
+	// Consolidated UStalkerGameUserSettings player settings checks.
+	UStalkerGameUserSettings* UserSettings = NewObject<UStalkerGameUserSettings>();
+	UserSettings->SetToDefaults();
+
+	int32 PlayerNotifications = 0;
+	UserSettings->OnPlayerSettingsChanged.AddLambda([&PlayerNotifications](const UStalkerGameUserSettings&)
+	{
+		++PlayerNotifications;
+	});
+
+	// Reading defaults must never mutate or broadcast.
+	TestEqual(TEXT("Default CrosshairLinesGap"), UserSettings->GetCrosshairLinesGap(), 0.0f);
+	TestEqual(TEXT("Default CrosshairLinesLength"), UserSettings->GetCrosshairLinesLength(), 10.0f);
+	TestEqual(TEXT("Default CrosshairLinesThickness"), UserSettings->GetCrosshairLinesThickness(), 2.0f);
+	TestEqual(TEXT("Default CrosshairInaccuracyScale"), UserSettings->GetCrosshairInaccuracyScale(), 1.0f);
+	TestEqual(TEXT("Default MinimapSize"), UserSettings->GetMinimapSize(), 250);
+	TestEqual(TEXT("Default MinimapZoom"), UserSettings->GetMinimapZoom(), 8.0f);
+	TestEqual(TEXT("Default MinimapIconsScale"), UserSettings->GetMinimapIconsScale(), 1.0f);
+	TestEqual(TEXT("Default MapIconsScale"), UserSettings->GetMapIconsScale(), 1.0f);
+	TestFalse(TEXT("Default HideUI is false"), UserSettings->GetHideUI());
+	TestEqual(TEXT("Default MasterVolume"), UserSettings->GetMasterVolume(), 1.0f);
+	TestEqual(TEXT("Default GameVolume"), UserSettings->GetGameVolume(), 1.0f);
+	TestEqual(TEXT("Default MusicVolume"), UserSettings->GetMusicVolume(), 1.0f);
+	TestEqual(TEXT("Default HorizontalSensitivity"), UserSettings->GetHorizontalSensitivity(), 1.0f);
+	TestEqual(TEXT("Default VerticalSensitivity"), UserSettings->GetVerticalSensitivity(), 1.0f);
+	TestEqual(TEXT("Reading getters never broadcasts"), PlayerNotifications, 0);
+
+	// Clamping & normalization
+	UserSettings->SetCrosshairLinesGap(-5.0f);
+	TestEqual(TEXT("CrosshairLinesGap clamps below 0"), UserSettings->GetCrosshairLinesGap(), 0.0f);
+	UserSettings->SetCrosshairLinesLength(std::numeric_limits<float>::quiet_NaN());
+	TestEqual(TEXT("CrosshairLinesLength NaN falls back to default"), UserSettings->GetCrosshairLinesLength(), 10.0f);
+	UserSettings->SetMinimapSize(-100);
+	TestEqual(TEXT("MinimapSize clamps below 0"), UserSettings->GetMinimapSize(), 0);
+	UserSettings->SetMasterVolume(-0.5f);
+	TestEqual(TEXT("MasterVolume clamps below 0"), UserSettings->GetMasterVolume(), 0.0f);
+	UserSettings->SetGameVolume(2.5f);
+	TestEqual(TEXT("GameVolume clamps above 1"), UserSettings->GetGameVolume(), 1.0f);
+	UserSettings->SetMusicVolume(0.4f);
+	TestEqual(TEXT("MusicVolume stores valid value"), UserSettings->GetMusicVolume(), 0.4f);
+	UserSettings->SetHorizontalSensitivity(-1.75f);
+	TestEqual(TEXT("Negative horizontal sensitivity stays inverted"), UserSettings->GetHorizontalSensitivity(), -1.75f);
+	UserSettings->SetVerticalSensitivity(std::numeric_limits<float>::quiet_NaN());
+	TestEqual(TEXT("Vertical sensitivity NaN falls back to default"), UserSettings->GetVerticalSensitivity(), 1.0f);
+	UserSettings->SetHideUI(true);
+	TestTrue(TEXT("HideUI updates"), UserSettings->GetHideUI());
+
+	// Delegate broadcast (without saving to disk)
+	UserSettings->ApplyPlayerSettings(false);
+	TestEqual(TEXT("ApplyPlayerSettings broadcasts once"), PlayerNotifications, 1);
+
+	// ResetVideoSettingsToDefaults must preserve General, Sound, and sensitivity settings
+	UserSettings->ResetVideoSettingsToDefaults();
+	TestEqual(TEXT("ResetVideoSettings preserves MusicVolume"), UserSettings->GetMusicVolume(), 0.4f);
+	TestEqual(TEXT("ResetVideoSettings preserves HorizontalSensitivity"), UserSettings->GetHorizontalSensitivity(), -1.75f);
+	TestTrue(TEXT("ResetVideoSettings preserves HideUI"), UserSettings->GetHideUI());
+
+	// Keybind-only Controls.cfg should not trigger legacy player settings import
+	UStalkerMPGameInstance* KeybindsOnly = NewObject<UStalkerMPGameInstance>();
+	KeybindsOnly->PutStringSettingValue(ESettingsType::Controls, TEXT("Jump"), TEXT("SpaceBar,False,False,False,False"));
+	TestFalse(TEXT("Keybind-only Controls.cfg does not import player settings"),
+		UserSettings->ImportLegacyPlayerSettings(*KeybindsOnly, true));
+
+	// Legacy General.cfg, Sound.cfg, and Controls.cfg sensitivity import (overlay mode)
+	UStalkerMPGameInstance* LegacyPlayer = NewObject<UStalkerMPGameInstance>();
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::General, StalkerSettings::CrosshairLinesGap.Key, 4.5f);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::General, StalkerSettings::CrosshairLinesLength.Key, 14.0f);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::General, StalkerSettings::CrosshairLinesThickness.Key, 3.0f);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::General, StalkerSettings::CrosshairInaccuracyScale.Key, 1.5f);
+	LegacyPlayer->PutIntSettingValue(ESettingsType::General, StalkerSettings::MinimapSizeKey, 320);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::General, StalkerSettings::MinimapZoom.Key, 12.0f);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::General, StalkerSettings::MinimapIconsScale.Key, 1.25f);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::General, StalkerSettings::MapIconsScale.Key, 1.5f);
+	LegacyPlayer->PutIntSettingValue(ESettingsType::General, StalkerSettings::HideUIKey, 1);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::Sound, StalkerSettings::MasterVolume.Key, 0.8f);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::Sound, StalkerSettings::GameVolume.Key, 0.6f);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::Sound, StalkerSettings::MusicVolume.Key, 0.25f);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::Controls, StalkerSettings::HorizontalSensitivity.Key, 1.8f);
+	LegacyPlayer->PutFloatSettingValue(ESettingsType::Controls, StalkerSettings::VerticalSensitivity.Key, -0.9f);
+
+	UserSettings->SetFieldOfView(105);
+	TestTrue(TEXT("Legacy player settings overlay import succeeds"), UserSettings->ImportLegacyPlayerSettings(*LegacyPlayer, true));
+	TestEqual(TEXT("Player overlay import preserves video FOV"), UserSettings->GetFieldOfView(), 105);
+	TestEqual(TEXT("Imported CrosshairLinesGap"), UserSettings->GetCrosshairLinesGap(), 4.5f);
+	TestEqual(TEXT("Imported CrosshairLinesLength"), UserSettings->GetCrosshairLinesLength(), 14.0f);
+	TestEqual(TEXT("Imported CrosshairLinesThickness"), UserSettings->GetCrosshairLinesThickness(), 3.0f);
+	TestEqual(TEXT("Imported CrosshairInaccuracyScale"), UserSettings->GetCrosshairInaccuracyScale(), 1.5f);
+	TestEqual(TEXT("Imported MinimapSize"), UserSettings->GetMinimapSize(), 320);
+	TestEqual(TEXT("Imported MinimapZoom"), UserSettings->GetMinimapZoom(), 12.0f);
+	TestEqual(TEXT("Imported MinimapIconsScale"), UserSettings->GetMinimapIconsScale(), 1.25f);
+	TestEqual(TEXT("Imported MapIconsScale"), UserSettings->GetMapIconsScale(), 1.5f);
+	TestTrue(TEXT("Imported HideUI"), UserSettings->GetHideUI());
+	TestEqual(TEXT("Imported MasterVolume"), UserSettings->GetMasterVolume(), 0.8f);
+	TestEqual(TEXT("Imported GameVolume"), UserSettings->GetGameVolume(), 0.6f);
+	TestEqual(TEXT("Imported MusicVolume"), UserSettings->GetMusicVolume(), 0.25f);
+	TestEqual(TEXT("Imported HorizontalSensitivity"), UserSettings->GetHorizontalSensitivity(), 1.8f);
+	TestEqual(TEXT("Imported VerticalSensitivity"), UserSettings->GetVerticalSensitivity(), -0.9f);
+
+	UserSettings->OnPlayerSettingsChanged.Clear();
 	return true;
 }
 

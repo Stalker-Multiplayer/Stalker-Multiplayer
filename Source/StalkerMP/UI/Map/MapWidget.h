@@ -75,13 +75,12 @@ protected:
 private:
 
 	UFUNCTION()
-		void OnFloatSettingUpdated(FString Key, float Value);
-
-	UFUNCTION()
 		void CreatePOIWidgets();
 
 
 protected:
+
+	virtual void OnPlayerSettingsChanged(const UStalkerGameUserSettings& Settings) override;
 
 	UFUNCTION()
 		virtual void SetMaterial(UMaterialInterface* MaterialInterface, FVector2D TheTextureSize);

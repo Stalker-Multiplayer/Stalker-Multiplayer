@@ -27,13 +27,12 @@ class STALKERMP_API UMinimapWidget : public UHideableWidget
 
 protected:
 
-	virtual void OnIntSettingUpdated(FString Key, int Value) override;
+	virtual void OnPlayerSettingsChanged(const UStalkerGameUserSettings& Settings) override;
 
 
 public:
 
 	virtual void NativeConstruct() override;
-	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 
@@ -64,12 +63,6 @@ protected:
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
-
-private:
-
-	UFUNCTION()
-		void OnFloatSettingUpdated(FString Key, float Value);
-
 
 protected:
 

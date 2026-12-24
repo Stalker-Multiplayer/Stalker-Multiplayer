@@ -158,8 +158,7 @@ protected:
 
 	virtual bool IsMenuOrLobby() const { return false; }
 
-	UFUNCTION()
-		void OnFloatSettingUpdated(FString Key, float Value);
+	void OnPlayerSettingsChanged(const UStalkerGameUserSettings& PlayerSettings);
 
 	void OnVideoSettingsApplied(const UStalkerGameUserSettings& VideoSettings);
 

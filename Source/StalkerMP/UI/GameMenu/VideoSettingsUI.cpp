@@ -608,7 +608,7 @@ void UVideoSettingsUI::BuildSettingItems()
 		{
 			if (UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
 			{
-				Settings->SetToDefaults();
+				Settings->ResetVideoSettingsToDefaults();
 				ApplyNonResolutionChange(*Settings);
 			}
 		});

@@ -2,7 +2,7 @@
 
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/Input/ControlBinding.h"
-#include "StalkerMP/Settings/PlayerSettings.h"
+#include "StalkerMP/Settings/StalkerGameUserSettings.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
 #define LOCTEXT_NAMESPACE "ControlsSettings"
@@ -46,30 +46,36 @@ void UControlsSettingsUI::BuildSettingItems()
 		LOCTEXT("HorizontalSensitivity", "Horizontal Sensitivity"),
 		LOCTEXT("HorizontalSensitivityDesc", "Horizontal mouse look speed. Negative values invert the axis."),
 		-5.0f, 5.0f, 0.05f, false, FText::GetEmpty(),
-		[this]()
+		[]()
 		{
-			UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-			return Settings ? StalkerSettings::HorizontalSensitivity.Read(*Settings) : StalkerSettings::HorizontalSensitivity.DefaultValue;
+			UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings();
+			return Settings ? Settings->GetHorizontalSensitivity() : 1.0f;
 		},
-		[this](float Value)
+		[](float Value)
 		{
-			ApplyFloatSetting(StalkerSettings::HorizontalSensitivity.Group, StalkerSettings::HorizontalSensitivity.Key,
-				StalkerSettings::HorizontalSensitivity.Normalize(Value));
+			if (UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+			{
+				Settings->SetHorizontalSensitivity(Value);
+				Settings->ApplyPlayerSettings(true);
+			}
 		});
 
 	AddScalar(
 		LOCTEXT("VerticalSensitivity", "Vertical Sensitivity"),
 		LOCTEXT("VerticalSensitivityDesc", "Vertical mouse look speed. Negative values invert the axis."),
 		-5.0f, 5.0f, 0.05f, false, FText::GetEmpty(),
-		[this]()
+		[]()
 		{
-			UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-			return Settings ? StalkerSettings::VerticalSensitivity.Read(*Settings) : StalkerSettings::VerticalSensitivity.DefaultValue;
+			UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings();
+			return Settings ? Settings->GetVerticalSensitivity() : 1.0f;
 		},
-		[this](float Value)
+		[](float Value)
 		{
-			ApplyFloatSetting(StalkerSettings::VerticalSensitivity.Group, StalkerSettings::VerticalSensitivity.Key,
-				StalkerSettings::VerticalSensitivity.Normalize(Value));
+			if (UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+			{
+				Settings->SetVerticalSensitivity(Value);
+				Settings->ApplyPlayerSettings(true);
+			}
 		});
 
 	// Key Bindings

@@ -25,6 +25,7 @@ void UStalkerMPGameInstance::Init()
 		{
 			UserSettings->LoadSettings();
 			UserSettings->ImportLegacyVideoSettings(*this, bUsingCustomSettingsDir);
+			UserSettings->ImportLegacyPlayerSettings(*this, bUsingCustomSettingsDir);
 		}
 	}
 }

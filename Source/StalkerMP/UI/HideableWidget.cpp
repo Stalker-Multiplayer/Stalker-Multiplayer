@@ -2,48 +2,38 @@
 
 
 #include "HideableWidget.h"
-#include "StalkerMP/Settings/PlayerSettings.h"
 
-#include "StalkerMP/StalkerMPGameInstance.h"
+#include "StalkerMP/Settings/StalkerGameUserSettings.h"
 
 void UHideableWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-	if (!Settings)
+	if (UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
 	{
-		return;
+		Settings->OnPlayerSettingsChanged.AddUObject(this, &UHideableWidget::OnPlayerSettingsChanged);
+		OnPlayerSettingsChanged(*Settings);
 	}
-
-	Settings->OnIntSettingValueUpdatedDelegate.AddUObject(this, &UHideableWidget::OnIntSettingUpdated);
-
-	OnIntSettingUpdated(
-		StalkerSettings::HideUIKey,
-		StalkerSettings::IsUIHidden(*Settings));
 }
 
 void UHideableWidget::NativeDestruct()
 {
-	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
+	if (UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
 	{
-		Settings->OnIntSettingValueUpdatedDelegate.RemoveAll(this);
+		Settings->OnPlayerSettingsChanged.RemoveAll(this);
 	}
 	Super::NativeDestruct();
 }
 
-void UHideableWidget::OnIntSettingUpdated(FString Key, int Value)
+void UHideableWidget::OnPlayerSettingsChanged(const UStalkerGameUserSettings& Settings)
 {
-	if (Key.Equals(StalkerSettings::HideUIKey))
+	if (Settings.GetHideUI())
 	{
-		if (Value > 0)
-		{
-			Hide();
-		}
-		else
-		{
-			Show();
-		}
+		Hide();
+	}
+	else
+	{
+		Show();
 	}
 }
 

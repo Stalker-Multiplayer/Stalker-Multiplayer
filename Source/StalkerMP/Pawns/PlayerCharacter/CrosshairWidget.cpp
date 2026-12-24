@@ -2,38 +2,27 @@
 
 
 #include "CrosshairWidget.h"
-#include "StalkerMP/Settings/PlayerSettings.h"
 
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
-#include "StalkerMP/StalkerMPGameInstance.h"
+#include "StalkerMP/Settings/StalkerGameUserSettings.h"
 
 
 void UCrosshairWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-	if (!Settings)
+	if (UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
 	{
-		return;
+		OnPlayerSettingsChanged(*Settings);
+		Settings->OnPlayerSettingsChanged.AddUObject(this, &UCrosshairWidget::OnPlayerSettingsChanged);
 	}
-
-	SetLinesGap(StalkerSettings::CrosshairLinesGap.Read(*Settings));
-
-	SetLinesSize(
-		StalkerSettings::CrosshairLinesLength.Read(*Settings),
-		StalkerSettings::CrosshairLinesThickness.Read(*Settings));
-
-	SetInaccuracyScale(StalkerSettings::CrosshairInaccuracyScale.Read(*Settings));
-
-	Settings->OnFloatSettingValueUpdatedDelegate.AddUObject(this, &UCrosshairWidget::OnFloatSettingUpdated);
 }
 
 void UCrosshairWidget::NativeDestruct()
 {
-	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
+	if (UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
 	{
-		Settings->OnFloatSettingValueUpdatedDelegate.RemoveAll(this);
+		Settings->OnPlayerSettingsChanged.RemoveAll(this);
 	}
 	Super::NativeDestruct();
 }
@@ -79,22 +68,9 @@ void UCrosshairWidget::SetInaccuracyScale(float TheInacuracyScale)
 	InacuracyScale = TheInacuracyScale;
 }
 
-void UCrosshairWidget::OnFloatSettingUpdated(FString Key, float Value)
+void UCrosshairWidget::OnPlayerSettingsChanged(const UStalkerGameUserSettings& Settings)
 {
-	if (Key.Equals(StalkerSettings::CrosshairLinesGap.Key))
-	{
-		SetLinesGap(Value);
-	}
-	else if (Key.Equals(StalkerSettings::CrosshairLinesLength.Key))
-	{
-		SetLinesSize(Value, LinesThickness);
-	}
-	else if (Key.Equals(StalkerSettings::CrosshairLinesThickness.Key))
-	{
-		SetLinesSize(LinesLength, Value);
-	}
-	else if (Key.Equals(StalkerSettings::CrosshairInaccuracyScale.Key))
-	{
-		SetInaccuracyScale(Value);
-	}
+	SetLinesGap(Settings.GetCrosshairLinesGap());
+	SetLinesSize(Settings.GetCrosshairLinesLength(), Settings.GetCrosshairLinesThickness());
+	SetInaccuracyScale(Settings.GetCrosshairInaccuracyScale());
 }

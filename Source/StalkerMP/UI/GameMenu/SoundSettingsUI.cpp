@@ -1,7 +1,6 @@
 #include "SoundSettingsUI.h"
 
-#include "StalkerMP/Settings/PlayerSettings.h"
-#include "StalkerMP/StalkerMPGameInstance.h"
+#include "StalkerMP/Settings/StalkerGameUserSettings.h"
 
 #define LOCTEXT_NAMESPACE "SoundSettings"
 
@@ -13,48 +12,57 @@ void USoundSettingsUI::BuildSettingItems()
 		LOCTEXT("MasterVolume", "Master Volume"),
 		LOCTEXT("MasterVolumeDesc", "Overall volume for all game audio."),
 		0.0f, 100.0f, 1.0f, true, LOCTEXT("UnitPercent", "%"),
-		[this]()
+		[]()
 		{
-			UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-			const float Normalized = Settings ? StalkerSettings::MasterVolume.Read(*Settings) : StalkerSettings::MasterVolume.DefaultValue;
+			UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings();
+			const float Normalized = Settings ? Settings->GetMasterVolume() : 1.0f;
 			return FMath::Clamp(Normalized * 100.0f, 0.0f, 100.0f);
 		},
-		[this](float Percent)
+		[](float Percent)
 		{
-			ApplyFloatSetting(StalkerSettings::MasterVolume.Group, StalkerSettings::MasterVolume.Key,
-				StalkerSettings::MasterVolume.Normalize(Percent / 100.0f));
+			if (UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+			{
+				Settings->SetMasterVolume(Percent / 100.0f);
+				Settings->ApplyPlayerSettings(true);
+			}
 		});
 
 	AddScalar(
 		LOCTEXT("GameVolume", "Effects & Environment Volume"),
 		LOCTEXT("GameVolumeDesc", "Volume of weapons, footsteps, ambient sounds, and anomalies."),
 		0.0f, 100.0f, 1.0f, true, LOCTEXT("UnitPercent", "%"),
-		[this]()
+		[]()
 		{
-			UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-			const float Normalized = Settings ? StalkerSettings::GameVolume.Read(*Settings) : StalkerSettings::GameVolume.DefaultValue;
+			UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings();
+			const float Normalized = Settings ? Settings->GetGameVolume() : 1.0f;
 			return FMath::Clamp(Normalized * 100.0f, 0.0f, 100.0f);
 		},
-		[this](float Percent)
+		[](float Percent)
 		{
-			ApplyFloatSetting(StalkerSettings::GameVolume.Group, StalkerSettings::GameVolume.Key,
-				StalkerSettings::GameVolume.Normalize(Percent / 100.0f));
+			if (UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+			{
+				Settings->SetGameVolume(Percent / 100.0f);
+				Settings->ApplyPlayerSettings(true);
+			}
 		});
 
 	AddScalar(
 		LOCTEXT("MusicVolume", "Music Volume"),
 		LOCTEXT("MusicVolumeDesc", "Volume of main menu and ambient music."),
 		0.0f, 100.0f, 1.0f, true, LOCTEXT("UnitPercent", "%"),
-		[this]()
+		[]()
 		{
-			UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-			const float Normalized = Settings ? StalkerSettings::MusicVolume.Read(*Settings) : StalkerSettings::MusicVolume.DefaultValue;
+			UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings();
+			const float Normalized = Settings ? Settings->GetMusicVolume() : 1.0f;
 			return FMath::Clamp(Normalized * 100.0f, 0.0f, 100.0f);
 		},
-		[this](float Percent)
+		[](float Percent)
 		{
-			ApplyFloatSetting(StalkerSettings::MusicVolume.Group, StalkerSettings::MusicVolume.Key,
-				StalkerSettings::MusicVolume.Normalize(Percent / 100.0f));
+			if (UStalkerGameUserSettings* Settings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+			{
+				Settings->SetMusicVolume(Percent / 100.0f);
+				Settings->ApplyPlayerSettings(true);
+			}
 		});
 }
 

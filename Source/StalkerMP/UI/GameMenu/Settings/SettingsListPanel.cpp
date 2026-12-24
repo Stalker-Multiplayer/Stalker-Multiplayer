@@ -1,7 +1,6 @@
 #include "SettingsListPanel.h"
 
 #include "CommonTextBlock.h"
-#include "StalkerMP/StalkerMPGameInstance.h"
 
 // ------------------------------------------------------------------------- UStalkerSettingsListView --------------------------------------------------------------------------
 
@@ -151,24 +150,6 @@ USettingItemAction* USettingsListPanel::AddAction(const FText& Name, const FText
 	Item->IsEnabledGetter = MoveTemp(IsEnabledGetter);
 	SettingItems.Add(Item);
 	return Item;
-}
-
-void USettingsListPanel::ApplyIntSetting(ESettingsType Type, const FString& Key, int32 Value)
-{
-	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
-	{
-		Settings->PutIntSettingValue(Type, Key, Value);
-		Settings->SaveSettings(Type);
-	}
-}
-
-void USettingsListPanel::ApplyFloatSetting(ESettingsType Type, const FString& Key, float Value)
-{
-	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
-	{
-		Settings->PutFloatSettingValue(Type, Key, Value);
-		Settings->SaveSettings(Type);
-	}
 }
 
 void USettingsListPanel::HandleItemHovered(UObject* Item, bool bIsHovered)

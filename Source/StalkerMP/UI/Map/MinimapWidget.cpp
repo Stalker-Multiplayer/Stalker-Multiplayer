@@ -1,13 +1,12 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "MinimapWidget.h"
-#include "StalkerMP/Settings/PlayerSettings.h"
 
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
 #include "StalkerMP/GameModes/BaseGameState.h"
 #include "Engine/World.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
-#include "StalkerMP/StalkerMPGameInstance.h"
+#include "StalkerMP/Settings/StalkerGameUserSettings.h"
 
 #include "Components/Image.h"
 #include "Components/CanvasPanelSlot.h"
@@ -20,8 +19,7 @@ void UMinimapWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-	if (!Settings || !GetWorld())
+	if (!GetWorld())
 	{
 		return;
 	}
@@ -34,26 +32,7 @@ void UMinimapWidget::NativeConstruct()
 		CmPerPixel = LevelDataActor->MapCmPerPixel;
 		TextureSize = LevelDataActor->MapTextureSize;
 		TextureOffset = LevelDataActor->MapTextureOffset;
-
-		Size = StalkerSettings::ReadMinimapSize(*Settings);
-		SetSize(Size);
-
-		Zoom = StalkerSettings::MinimapZoom.Read(*Settings);
-		SetZoom(Zoom);
-
-		SetIconsScale(StalkerSettings::MinimapIconsScale.Read(*Settings));
 	}
-
-	Settings->OnFloatSettingValueUpdatedDelegate.AddUObject(this, &UMinimapWidget::OnFloatSettingUpdated);
-}
-
-void UMinimapWidget::NativeDestruct()
-{
-	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
-	{
-		Settings->OnFloatSettingValueUpdatedDelegate.RemoveAll(this);
-	}
-	Super::NativeDestruct();
 }
 
 void UMinimapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -129,26 +108,11 @@ void UMinimapWidget::SetIconsScale(float TheScale)
 	}
 }
 
-void UMinimapWidget::OnFloatSettingUpdated(FString Key, float Value)
+void UMinimapWidget::OnPlayerSettingsChanged(const UStalkerGameUserSettings& Settings)
 {
-	if (Key.Equals(StalkerSettings::MinimapZoom.Key))
-	{
-		Zoom = Value;
-		SetZoom(Zoom);
-	}
-	else if (Key.Equals(StalkerSettings::MinimapIconsScale.Key))
-	{
-		SetIconsScale(Value);
-	}
-}
+	Super::OnPlayerSettingsChanged(Settings);
 
-void UMinimapWidget::OnIntSettingUpdated(FString Key, int Value)
-{
-	Super::OnIntSettingUpdated(Key, Value);
-
-	if (Key.Equals(StalkerSettings::MinimapSizeKey))
-	{
-		Size = Value;
-		SetSize(Size);
-	}
+	SetSize(static_cast<float>(Settings.GetMinimapSize()));
+	SetZoom(Settings.GetMinimapZoom());
+	SetIconsScale(Settings.GetMinimapIconsScale());
 }

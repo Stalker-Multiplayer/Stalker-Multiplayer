@@ -1,14 +1,13 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "MapWidget.h"
-#include "StalkerMP/Settings/PlayerSettings.h"
 
 #include "StalkerMP/DataClasses/BaseLevelDataActor.h"
 #include "StalkerMP/GameModes/BaseGameState.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
+#include "StalkerMP/Settings/StalkerGameUserSettings.h"
 #include "StalkerMP/UI/Map/MapPOIActor.h"
 #include "StalkerMP/UI/Map/MapPOIWidget.h"
-#include "StalkerMP/StalkerMPGameInstance.h"
 
 #include "Components/Image.h"
 #include "Components/Overlay.h"
@@ -29,8 +28,7 @@ void UMapWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-	if (!Settings || !GetWorld())
+	if (!GetWorld())
 	{
 		return;
 	}
@@ -50,13 +48,9 @@ void UMapWidget::NativeConstruct()
 		{
 			CanvasPanelSlot->SetSize(TextureSize);
 		}
-
-		SetIconsScale(StalkerSettings::MapIconsScale.Read(*Settings));
 	}
 
 	GetWorld()->GetTimerManager().SetTimer(CreatePOIWidgetsTimerHandle, this, &UMapWidget::CreatePOIWidgets, 1, false, 0.0);
-
-	Settings->OnFloatSettingValueUpdatedDelegate.AddUObject(this, &UMapWidget::OnFloatSettingUpdated);
 }
 
 void UMapWidget::NativeDestruct()
@@ -73,10 +67,6 @@ void UMapWidget::NativeDestruct()
 		}
 	}
 	POIWidgets.Reset();
-	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
-	{
-		Settings->OnFloatSettingValueUpdatedDelegate.RemoveAll(this);
-	}
 	Super::NativeDestruct();
 }
 
@@ -270,10 +260,8 @@ FVector2D UMapWidget::WorldCoordsToMapCoords(float X, float Y)
 		+ TextureOffset * Zoom;
 }
 
-void UMapWidget::OnFloatSettingUpdated(FString Key, float Value)
+void UMapWidget::OnPlayerSettingsChanged(const UStalkerGameUserSettings& Settings)
 {
-	if (Key.Equals(StalkerSettings::MapIconsScale.Key))
-	{
-		SetIconsScale(Value);
-	}
+	Super::OnPlayerSettingsChanged(Settings);
+	SetIconsScale(Settings.GetMapIconsScale());
 }

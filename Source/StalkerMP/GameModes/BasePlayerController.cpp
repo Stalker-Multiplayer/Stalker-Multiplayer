@@ -1,7 +1,6 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "BasePlayerController.h"
-#include "StalkerMP/Settings/PlayerSettings.h"
 #include "StalkerMP/DevTools/DevToolsComponent.h"
 
 #include "StalkerMP/GameModes/BaseGameState.h"
@@ -47,28 +46,21 @@ void ABasePlayerController::BeginPlay()
 			{
 				Sessions->OnNetworkFailure.AddUObject(this, &ABasePlayerController::OnNetworkFailure);
 			}
-
-			Instance->OnFloatSettingValueUpdatedDelegate.AddUObject(this, &ABasePlayerController::OnFloatSettingUpdated);
-
-			OnFloatSettingUpdated(StalkerSettings::HorizontalSensitivity.Key, StalkerSettings::HorizontalSensitivity.Read(*Instance));
-			OnFloatSettingUpdated(StalkerSettings::VerticalSensitivity.Key, StalkerSettings::VerticalSensitivity.Read(*Instance));
-
-			OnFloatSettingUpdated(StalkerSettings::MasterVolume.Key, StalkerSettings::MasterVolume.Read(*Instance));
-			OnFloatSettingUpdated(StalkerSettings::GameVolume.Key, StalkerSettings::GameVolume.Read(*Instance));
-			OnFloatSettingUpdated(StalkerSettings::MusicVolume.Key, StalkerSettings::MusicVolume.Read(*Instance));
-
-			if (MasterSoundMix)
-			{
-				UGameplayStatics::PushSoundMixModifier(this, MasterSoundMix);
-				bSoundMixActive = true;
-			}
 		}
 
-		if (UStalkerGameUserSettings* VideoSettings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+		if (MasterSoundMix)
 		{
-			VideoSettings->OnVideoSettingsApplied.AddUObject(this, &ABasePlayerController::OnVideoSettingsApplied);
-			VideoSettings->SetMenuOrLobbyFPSCapActive(IsMenuOrLobby());
-			VideoSettings->ApplyAllSettings(GetWorld(), true, false);
+			UGameplayStatics::PushSoundMixModifier(this, MasterSoundMix);
+			bSoundMixActive = true;
+		}
+
+		if (UStalkerGameUserSettings* UserSettings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+		{
+			UserSettings->OnVideoSettingsApplied.AddUObject(this, &ABasePlayerController::OnVideoSettingsApplied);
+			UserSettings->OnPlayerSettingsChanged.AddUObject(this, &ABasePlayerController::OnPlayerSettingsChanged);
+			OnPlayerSettingsChanged(*UserSettings);
+			UserSettings->SetMenuOrLobbyFPSCapActive(IsMenuOrLobby());
+			UserSettings->ApplyAllSettings(GetWorld(), true, false);
 		}
 
 		GameMenuUI = GameMenuUIClass ? CreateWidget<UGameMenuUI>(this, GameMenuUIClass) : nullptr;
@@ -118,13 +110,13 @@ void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	if (IsLocalController())
 	{
-		if (UStalkerGameUserSettings* VideoSettings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
+		if (UStalkerGameUserSettings* UserSettings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
 		{
-			VideoSettings->OnVideoSettingsApplied.RemoveAll(this);
+			UserSettings->OnVideoSettingsApplied.RemoveAll(this);
+			UserSettings->OnPlayerSettingsChanged.RemoveAll(this);
 		}
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
 		{
-			Instance->OnFloatSettingValueUpdatedDelegate.RemoveAll(this);
 			if (UStalkerSessionSubsystem* Sessions = Instance->GetSubsystem<UStalkerSessionSubsystem>())
 			{
 				Sessions->OnNetworkFailure.RemoveAll(this);
@@ -296,28 +288,13 @@ void ABasePlayerController::Client_OnPlayerDied_Implementation(const FString &Pl
 	}
 }
 
-void ABasePlayerController::OnFloatSettingUpdated(FString Key, float Value)
+void ABasePlayerController::OnPlayerSettingsChanged(const UStalkerGameUserSettings& PlayerSettings)
 {
-	if (Key.Equals(StalkerSettings::MasterVolume.Key))
-	{
-		UGameplayStatics::SetSoundMixClassOverride(GetWorld(), MasterSoundMix, MasterSoundClass, Value, 1, 0, true);
-	}
-	else if (Key.Equals(StalkerSettings::GameVolume.Key))
-	{
-		UGameplayStatics::SetSoundMixClassOverride(GetWorld(), MasterSoundMix, GameSoundClass, Value, 1, 0, true);
-	}
-	else if (Key.Equals(StalkerSettings::MusicVolume.Key))
-	{
-		UGameplayStatics::SetSoundMixClassOverride(GetWorld(), MasterSoundMix, MusicSoundClass, Value, 1, 0, true);
-	}
-	else if (Key.Equals(StalkerSettings::HorizontalSensitivity.Key))
-	{
-		SetHorizontalSensitivity(Value);
-	}
-	else if (Key.Equals(StalkerSettings::VerticalSensitivity.Key))
-	{
-		SetVerticalSensitivity(Value);
-	}
+	UGameplayStatics::SetSoundMixClassOverride(GetWorld(), MasterSoundMix, MasterSoundClass, PlayerSettings.GetMasterVolume(), 1, 0, true);
+	UGameplayStatics::SetSoundMixClassOverride(GetWorld(), MasterSoundMix, GameSoundClass, PlayerSettings.GetGameVolume(), 1, 0, true);
+	UGameplayStatics::SetSoundMixClassOverride(GetWorld(), MasterSoundMix, MusicSoundClass, PlayerSettings.GetMusicVolume(), 1, 0, true);
+	SetHorizontalSensitivity(PlayerSettings.GetHorizontalSensitivity());
+	SetVerticalSensitivity(PlayerSettings.GetVerticalSensitivity());
 }
 
 void ABasePlayerController::OnVideoSettingsApplied(const UStalkerGameUserSettings& VideoSettings)

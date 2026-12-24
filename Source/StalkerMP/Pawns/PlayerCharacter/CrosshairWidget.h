@@ -9,6 +9,8 @@
 #include "Blueprint/UserWidget.h"
 #include "CrosshairWidget.generated.h"
 
+class UStalkerGameUserSettings;
+
 /**
  * 
  */
@@ -58,8 +60,7 @@ private:
 
 private:
 
-	UFUNCTION()
-		void OnFloatSettingUpdated(FString Key, float Value);
+	void OnPlayerSettingsChanged(const UStalkerGameUserSettings& Settings);
 
 	UFUNCTION()
 		void SetLinesGap(float TheLinesGap);

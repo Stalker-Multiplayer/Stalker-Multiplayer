@@ -8,7 +8,6 @@
 
 class ABasePlayerController;
 class UCommonTextBlock;
-enum class ESettingsType : uint8;
 
 /**
  * CommonListView subclass that maps each USettingItemBase subclass to its dedicated Entry Widget Blueprint.
@@ -65,9 +64,6 @@ protected:
 		TFunction<FInputChord(bool)> Getter, TFunction<void(const FInputChord&, const FInputChord&)> Setter);
 	USettingItemAction* AddAction(const FText& Name, const FText& Description, const FText& ActionLabel,
 		TFunction<void()> OnExecute, TFunction<bool()> IsEnabledGetter = nullptr);
-
-	void ApplyIntSetting(ESettingsType Type, const FString& Key, int32 Value);
-	void ApplyFloatSetting(ESettingsType Type, const FString& Key, float Value);
 
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidget))
 	TObjectPtr<UStalkerSettingsListView> ListView_Settings;
