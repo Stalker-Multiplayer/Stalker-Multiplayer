@@ -3,10 +3,8 @@
 
 #include "ZoomableCameraManager.h"
 
-#include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/Levels/WeatherActor.h"
 #include "StalkerMP/Settings/StalkerGameUserSettings.h"
-#include "StalkerMP/Settings/VideoSettings.h"
 
 #include "EngineUtils.h"
 
@@ -23,11 +21,6 @@ void AZoomableCameraManager::BeginPlay()
 		OnVideoSettingsApplied(*VideoSettings);
 		VideoSettings->OnVideoSettingsApplied.AddUObject(this, &AZoomableCameraManager::OnVideoSettingsApplied);
 	}
-	else if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
-	{
-		OnIntSettingUpdated(StalkerVideo::FieldOfView.Key, StalkerVideo::FieldOfView.Read(*Settings));
-		Settings->OnIntSettingValueUpdatedDelegate.AddUObject(this, &AZoomableCameraManager::OnIntSettingUpdated);
-	}
 
 	for (TActorIterator<AWeatherActor> ActorItr(GetWorld()); ActorItr; ++ActorItr)
 	{
@@ -42,10 +35,6 @@ void AZoomableCameraManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UStalkerGameUserSettings* VideoSettings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
 	{
 		VideoSettings->OnVideoSettingsApplied.RemoveAll(this);
-	}
-	if (UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>())
-	{
-		Settings->OnIntSettingValueUpdatedDelegate.RemoveAll(this);
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -72,15 +61,6 @@ void AZoomableCameraManager::UpdateCamera(float DeltaTime)
 	}
 
 	Super::UpdateCamera(DeltaTime);
-}
-
-void AZoomableCameraManager::OnIntSettingUpdated(FString Key, int Value)
-{
-	if (Key.Equals(StalkerVideo::FieldOfView.Key))
-	{
-		BaseFieldOfView = FMath::Clamp(Value, 60, 120);
-		SetZoomScale(ZoomScale);
-	}
 }
 
 void AZoomableCameraManager::OnVideoSettingsApplied(const UStalkerGameUserSettings& VideoSettings)

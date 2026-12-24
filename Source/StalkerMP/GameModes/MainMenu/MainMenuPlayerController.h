@@ -11,7 +11,6 @@
 class UMainMenuUI;
 class ULoadingUI;
 class UServerBrowserUI;
-class USoundConcurrency;
 
 /**
  * 

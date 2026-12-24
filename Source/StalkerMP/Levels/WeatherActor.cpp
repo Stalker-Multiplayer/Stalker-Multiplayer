@@ -513,7 +513,6 @@ void AWeatherActor::BeginPlay()
 	}
 	else if (GetWorld()->IsGameWorld())
 	{
-		bAdjustDaylight = UGameplayStatics::GetCurrentLevelName(this, true) == TEXT("Zaton");
 		AtmospherePostProcess->bEnabled = true;
 		VolumetricCloud->SetVisibility(true);
 		VolumetricCloud->SetHiddenInGame(false);
@@ -668,39 +667,6 @@ void AWeatherActor::RefreshWeather(double ServerTime)
 	{
 		Update(static_cast<float>(CurrentTime), Current, Next);
 	}
-}
-
-void AWeatherActor::AdjustDaylight(FWeatherTimeOfDayData& Weather) const
-{
-	// The directional light also supplies moonlight. Fade the adjustment with the sky, fog and blowouts.
-	const FString CurrentWeatherType = GetCurrentWeatherType();
-	const FString NextWeatherType = GetNextWeatherType();
-	const FLinearColor& Sky = Weather.SkyLightColor;
-	const float Luminance = Sky.R * 0.2126f + Sky.G * 0.7152f + Sky.B * 0.0722f;
-	const float Blend = FMath::Clamp(WeatherLerpValue, 0.f, 1.f);
-	const float NormalWeather = FMath::Lerp(CurrentWeatherType.StartsWith(TEXT("blowout")) ? 0.f : 1.f,
-		NextWeatherType.StartsWith(TEXT("blowout")) ? 0.f : 1.f, Blend);
-	const float Daylight = NormalWeather * FMath::SmoothStep(0.021f, 0.046f, Luminance)
-		* (1.f - FMath::SmoothStep(0.05f, 0.15f, Weather.FogDensity));
-	if (Daylight == 0.f)
-	{
-		return;
-	}
-
-	const auto ClearSkyWeight = [](const FString& Type)
-	{
-		return Type == TEXT("clear") ? 1.f : (Type == TEXT("partly") ? 0.25f : 0.f);
-	};
-	const float Clear = FMath::Lerp(ClearSkyWeight(CurrentWeatherType), ClearSkyWeight(NextWeatherType), Blend);
-	const float LowSun = 1.f - FMath::SmoothStep(0.047f, 0.066f, Luminance);
-
-	// Strengthen direct sunlight at noon and bring out shaded surfaces towards evening.
-	Weather.SunLightIntensity *= 1.f + Daylight * (0.25f + 0.20f * Clear);
-	Weather.SkyLightIntensity *= 1.f + Daylight * (0.14f + Clear * (0.06f + 0.24f * LowSun));
-	const float SkyScale = 1.f - 0.10f * Daylight * Clear;
-	Weather.SkyColor.R *= SkyScale;
-	Weather.SkyColor.G *= SkyScale;
-	Weather.SkyColor.B *= SkyScale;
 }
 
 void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeatherTimeOfDayData NextWeatherData)

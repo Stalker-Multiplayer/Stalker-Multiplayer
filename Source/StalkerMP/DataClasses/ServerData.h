@@ -3,8 +3,6 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "OnlineSessionSettings.h"
-#include "GameFramework/Actor.h"
 #include "ServerData.generated.h"
 
 /**

@@ -28,7 +28,6 @@ private:
 	void AddSection(const TSharedRef<SVerticalBox>& Sections, const FText& Title,
 		const TSharedRef<SWidget>& Body, bool bInitiallyExpanded = true) const;
 	TSharedRef<SWidget> MakeButton(const FText& Label, TFunction<void()> Action) const;
-	TSharedRef<SWidget> MakeWeatherButton(const FString& WeatherType, bool bSpecial);
 	TSharedRef<SWidget> MakeWeatherChecklist();
 
 	void ApplyTime();

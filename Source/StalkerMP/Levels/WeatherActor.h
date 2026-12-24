@@ -41,7 +41,6 @@ private:
 	int32 CurrentIndex = INDEX_NONE;
 	double CurrentTime = 0.0;
 	float WeatherLerpValue = 0.f;
-	bool bAdjustDaylight = false;
 	TArray<FString> AllowedWeathers;
 	FTimerHandle DayCycleTimer;
 	int32 QuarterDayDuration = 0;
@@ -148,7 +147,6 @@ private:
 
 	void RefreshWeather(double ServerTime);
 	void AdvanceDayCycle();
-	void AdjustDaylight(FWeatherTimeOfDayData& Weather) const;
 	void ApplyOverride(FTimecode Start, const TArray<FWeatherForecastKey>& Middle, FTimecode End, bool bKeepSun);
 	static FWeatherTimeOfDayData LerpWeatherF(const FWeatherTimeOfDayData& Before, const FWeatherTimeOfDayData& After, float Time);
 

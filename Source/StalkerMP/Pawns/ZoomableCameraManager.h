@@ -56,9 +56,6 @@ protected:
 
 protected:
 
-	UFUNCTION()
-		void OnIntSettingUpdated(FString Key, int Value);
-
 	void OnVideoSettingsApplied(const UStalkerGameUserSettings& VideoSettings);
 
 

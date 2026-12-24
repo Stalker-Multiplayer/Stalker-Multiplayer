@@ -30,7 +30,6 @@ AItemSpawner::AItemSpawner()
 	SpawnBox->SetCanEverAffectNavigation(false);
 	SpawnBox->SetEnableGravity(false);
 	SpawnBox->bApplyImpulseOnDamage = false;
-	SpawnBox->SetCanEverAffectNavigation(false);
 	SpawnBox->SetAreaClassOverride(nullptr);
 
 #if WITH_EDITORONLY_DATA

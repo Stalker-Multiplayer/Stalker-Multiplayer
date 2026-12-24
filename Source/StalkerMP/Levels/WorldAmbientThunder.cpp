@@ -18,7 +18,6 @@ AWorldAmbientThunder::AWorldAmbientThunder()
 	PrimaryActorTick.bStartWithTickEnabled = false;
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	SetNetCullDistanceSquared(40000000000.0f);
 
 	DefaultComponent = CreateDefaultSubobject<USceneComponent>(TEXT("DefaultComponent"));
 	DefaultComponent->SetMobility(EComponentMobility::Static);

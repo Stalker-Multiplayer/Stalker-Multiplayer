@@ -602,7 +602,6 @@ void AFirearmWeaponItem::FinishReload()
 void AFirearmWeaponItem::ResetReload()
 {
 	GetWorld()->GetTimerManager().ClearTimer(ReloadTimerHandle);
-	GetWorld()->GetTimerManager().ClearTimer(ReloadSoundTimerHandle);
 	if (IsValid(ReloadAudioComponent))
 	{
 		ReloadAudioComponent->Stop();

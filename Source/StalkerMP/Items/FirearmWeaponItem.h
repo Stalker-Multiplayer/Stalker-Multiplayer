@@ -91,9 +91,6 @@ private:
 		FTimerHandle ReloadTimerHandle;
 
 	UPROPERTY()
-		FTimerHandle ReloadSoundTimerHandle;
-
-	UPROPERTY()
 		UAudioComponent* ReloadAudioComponent;
 
 

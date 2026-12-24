@@ -20,7 +20,6 @@ AMapPOIActor::AMapPOIActor()
 	POIBox->SetCanEverAffectNavigation(false);
 	POIBox->SetEnableGravity(false);
 	POIBox->bApplyImpulseOnDamage = false;
-	POIBox->SetCanEverAffectNavigation(false);
 	POIBox->SetAreaClassOverride(nullptr);
 
 #if WITH_EDITORONLY_DATA

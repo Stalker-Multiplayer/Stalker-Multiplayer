@@ -248,11 +248,6 @@ TSharedRef<SWidget> SDevToolsPanel::MakeButton(const FText& Label, TFunction<voi
 	return SNew(SButton).ButtonColorAndOpacity(FLinearColor(0.12f, 0.14f, 0.14f, 1.f)).OnClicked_Lambda([Action = MoveTemp(Action)]() { Action(); return FReply::Handled(); })[SNew(STextBlock).Text(Label).Justification(ETextJustify::Center)];
 }
 
-TSharedRef<SWidget> SDevToolsPanel::MakeWeatherButton(const FString& WeatherType, bool bSpecial)
-{
-	return MakeButton(FText::FromString(DisplayWeather(WeatherType)), [this, WeatherType, bSpecial]() { ApplyWeather(WeatherType, bSpecial); });
-}
-
 TSharedRef<SWidget> SDevToolsPanel::MakeWeatherChecklist()
 {
 	TSharedRef<SVerticalBox> Body = SNew(SVerticalBox);

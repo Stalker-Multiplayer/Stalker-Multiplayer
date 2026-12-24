@@ -36,9 +36,6 @@ private:
 
 	int LastHitEffectAttackId = 0;
 
-	UPROPERTY()
-		FTimerHandle HitDetectionTimerHandle;
-
 
 protected:
 

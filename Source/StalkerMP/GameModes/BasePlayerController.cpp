@@ -13,7 +13,6 @@
 #include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/Online/StalkerSessionSubsystem.h"
 #include "StalkerMP/Settings/StalkerGameUserSettings.h"
-#include "StalkerMP/Settings/VideoSettings.h"
 #include "StalkerMP/Input/ControlBinding.h"
 #include "GameFramework/PlayerInput.h"
 
@@ -50,7 +49,6 @@ void ABasePlayerController::BeginPlay()
 			}
 
 			Instance->OnFloatSettingValueUpdatedDelegate.AddUObject(this, &ABasePlayerController::OnFloatSettingUpdated);
-			Instance->OnIntSettingValueUpdatedDelegate.AddUObject(this, &ABasePlayerController::OnIntSettingUpdated);
 
 			OnFloatSettingUpdated(StalkerSettings::HorizontalSensitivity.Key, StalkerSettings::HorizontalSensitivity.Read(*Instance));
 			OnFloatSettingUpdated(StalkerSettings::VerticalSensitivity.Key, StalkerSettings::VerticalSensitivity.Read(*Instance));
@@ -127,7 +125,6 @@ void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
 		{
 			Instance->OnFloatSettingValueUpdatedDelegate.RemoveAll(this);
-			Instance->OnIntSettingValueUpdatedDelegate.RemoveAll(this);
 			if (UStalkerSessionSubsystem* Sessions = Instance->GetSubsystem<UStalkerSessionSubsystem>())
 			{
 				Sessions->OnNetworkFailure.RemoveAll(this);
@@ -321,16 +318,6 @@ void ABasePlayerController::OnFloatSettingUpdated(FString Key, float Value)
 	{
 		SetVerticalSensitivity(Value);
 	}
-	else if (Key.Equals(StalkerVideo::BrightnessKey))
-	{
-		FString Command = FString::Printf(TEXT("r.gamma %f"), Value);
-		ConsoleCommand(*Command);
-	}
-}
-
-void ABasePlayerController::OnIntSettingUpdated(FString Key, int Value)
-{
-	// Video settings are now managed by UStalkerGameUserSettings::ApplyNonResolutionSettings().
 }
 
 void ABasePlayerController::OnVideoSettingsApplied(const UStalkerGameUserSettings& VideoSettings)

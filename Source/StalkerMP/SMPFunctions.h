@@ -33,9 +33,6 @@ public:
 public:
 
 	UFUNCTION()
-		static FTimecode ParseTimeString(FString TimeString);
-
-	UFUNCTION()
 		static FTimecode SecondsToTimecode(int SecondsVal);
 
 	UFUNCTION()

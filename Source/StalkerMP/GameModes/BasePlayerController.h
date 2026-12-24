@@ -161,9 +161,6 @@ protected:
 	UFUNCTION()
 		void OnFloatSettingUpdated(FString Key, float Value);
 
-	UFUNCTION()
-		void OnIntSettingUpdated(FString Key, int Value);
-
 	void OnVideoSettingsApplied(const UStalkerGameUserSettings& VideoSettings);
 
 

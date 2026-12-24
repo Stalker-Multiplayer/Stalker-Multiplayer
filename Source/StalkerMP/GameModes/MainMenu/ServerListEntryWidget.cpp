@@ -7,8 +7,6 @@
 #include "StalkerMP/Online/StalkerSessionSubsystem.h"
 #include "Engine/GameInstance.h"
 
-#include "OnlineSessionSettings.h"
-
 
 
 void UServerListEntryWidget::NativeOnListItemObjectSet(UObject* ListItemObject)

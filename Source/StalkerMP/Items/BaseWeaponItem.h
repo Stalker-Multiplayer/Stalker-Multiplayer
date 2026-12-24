@@ -121,13 +121,7 @@ protected:
 		UParticleSystem* FireEffect;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effects")
-		UParticleSystem* SecondaryFireEffect;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effects")
 		USoundBase* FireSound;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effects")
-		USoundBase* SecondaryFireSound;
 
 
 	// Etc

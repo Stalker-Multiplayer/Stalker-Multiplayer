@@ -47,11 +47,18 @@ bool FStalkerVideoSettingsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Reading a value never rewrites it"), Settings->GetIntSettingValue(
 		ESettingsType::Video, StalkerVideo::FieldOfView.Key, 0), 190);
 
+	const FVideoIntSetting LegacyIntSettings[] = {
+		StalkerVideo::AntialiasingMethod, StalkerVideo::AntialiasingQuality, StalkerVideo::EffectsQuality,
+		StalkerVideo::PostProcessQuality, StalkerVideo::ShadowQuality, StalkerVideo::TextureQuality,
+		StalkerVideo::AmbientOcclusion, StalkerVideo::Bloom, StalkerVideo::Parallax,
+		StalkerVideo::FoliageDensity, StalkerVideo::FoliageDistance, StalkerVideo::ShowFPS,
+		StalkerVideo::FPSLimit, StalkerVideo::VSync
+	};
 	TSet<FString> Keys;
-	for (const FVideoIntSetting& Setting : StalkerVideo::AdvancedSettings)
+	for (const FVideoIntSetting& Setting : LegacyIntSettings)
 	{
 		const FString Key(Setting.Key);
-		TestFalse(Key + TEXT(" duplicate advanced setting"), Keys.Contains(Key));
+		TestFalse(Key + TEXT(" duplicate legacy video setting"), Keys.Contains(Key));
 		Keys.Add(Key);
 		TestEqual(Key + TEXT(" fallback"), Setting.Read(*Settings), Setting.DefaultValue);
 	}
