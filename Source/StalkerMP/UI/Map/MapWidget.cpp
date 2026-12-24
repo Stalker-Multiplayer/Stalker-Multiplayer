@@ -82,14 +82,22 @@ void UMapWidget::NativeDestruct()
 
 void UMapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
 	if (IsValid(PlayerController) && IsValid(PlayerController->GetPawn()))
 	{
 		FVector PlayerPawnLocation = PlayerController->GetPawn()->GetActorLocation();
 		FVector2D PlayerIconOffset = WorldCoordsToMapCoords(PlayerPawnLocation.X, PlayerPawnLocation.Y);
 
-		GetPlayerImage()->SetRenderTranslation(PlayerIconOffset);
-		GetPlayerLookDirectionImage()->SetRenderTranslation(PlayerIconOffset);
-		GetPlayerLookDirectionImage()->SetRenderTransformAngle(PlayerController->GetControlRotation().Yaw + 90);
+		if (UImage* PlayerImage = GetPlayerImage())
+		{
+			PlayerImage->SetRenderTranslation(PlayerIconOffset);
+		}
+		if (UImage* LookDirectionImage = GetPlayerLookDirectionImage())
+		{
+			LookDirectionImage->SetRenderTranslation(PlayerIconOffset);
+			LookDirectionImage->SetRenderTransformAngle(PlayerController->GetControlRotation().Yaw + 90);
+		}
 
 		for (UMapPOIWidget* POIWidget : POIWidgets)
 		{
@@ -176,7 +184,10 @@ void UMapWidget::CreatePOIWidgets()
 
 void UMapWidget::SetMaterial(UMaterialInterface* MaterialInterface, FVector2D TheTextureSize)
 {
-	GetMapImage()->SetBrushFromMaterial(MaterialInterface);
+	if (UImage* MapImage = GetMapImage())
+	{
+		MapImage->SetBrushFromMaterial(MaterialInterface);
+	}
 }
 
 void UMapWidget::SetZoom(float TheZoom)
@@ -187,7 +198,10 @@ void UMapWidget::SetZoom(float TheZoom)
 	}
 	const FVector2D NewOffset = Zoom > 0 ? Offset * TheZoom / Zoom : FVector2D::ZeroVector;
 	Zoom = TheZoom;
-	GetMapImage()->SetRenderScale(FVector2D(Zoom, Zoom));
+	if (UImage* MapImage = GetMapImage())
+	{
+		MapImage->SetRenderScale(FVector2D(Zoom, Zoom));
+	}
 	SetOffset(NewOffset);
 }
 
@@ -218,8 +232,14 @@ void UMapWidget::SetOffset(FVector2D TheOffset)
 void UMapWidget::SetIconsScale(float TheScale)
 {
 	FVector2D ScaleVector = FVector2D(TheScale, TheScale);
-	GetPlayerImage()->SetRenderScale(ScaleVector);
-	GetPlayerLookDirectionImage()->SetRenderScale(ScaleVector);
+	if (UImage* PlayerImage = GetPlayerImage())
+	{
+		PlayerImage->SetRenderScale(ScaleVector);
+	}
+	if (UImage* LookDirectionImage = GetPlayerLookDirectionImage())
+	{
+		LookDirectionImage->SetRenderScale(ScaleVector);
+	}
 }
 
 void UMapWidget::ZoomIn()

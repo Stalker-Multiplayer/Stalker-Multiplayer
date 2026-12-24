@@ -71,6 +71,14 @@ private:
 	float LastSunDiskVisibility = -1.f;
 	float LastShadowAmount = -1.f;
 
+	// Cached MaterialParameterCollection writes so Update() skips redundant updates.
+	TWeakObjectPtr<UMaterialParameterCollection> LastMaterialParameterCollection;
+	float LastMPCWetness = -1.f;
+	float LastMPCWindIntensity = -1.f;
+	FLinearColor LastMPCSunLightVector = FLinearColor(-1.f, -1.f, -1.f, -1.f);
+	FLinearColor LastMPCSunLightColor = FLinearColor(-1.f, -1.f, -1.f, -1.f);
+	float LastMPCSunLightIntensity = -1.f;
+
 protected:
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)

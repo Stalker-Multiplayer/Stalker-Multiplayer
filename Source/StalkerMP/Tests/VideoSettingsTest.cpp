@@ -3,6 +3,7 @@
 #include "StalkerMP/Settings/PlayerSettings.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 
@@ -106,6 +107,22 @@ bool FStalkerGameUserSettingsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Legacy FoliageDistance maps to ViewDistanceQuality"), UserSettings->GetViewDistanceQuality(), 1);
 	TestEqual(TEXT("FPSLimit imported"), UserSettings->GetFPSLimitInt(), 60);
 	TestTrue(TEXT("VSync imported"), UserSettings->IsVSyncEnabled());
+
+	// Verify runtime AA CVar updates are not blocked by ECVF_SetByProjectSetting.
+	if (IConsoleVariable* AACVar = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod")))
+	{
+		const int32 OriginalAA = AACVar->GetInt();
+
+		UserSettings->SetAntiAliasingMethod(1);
+		UserSettings->ApplyNonResolutionSettings();
+		TestEqual(TEXT("GameUserSettings can switch r.AntiAliasingMethod to FXAA"), AACVar->GetInt(), 1);
+
+		UserSettings->SetAntiAliasingMethod(4);
+		UserSettings->ApplyNonResolutionSettings();
+		TestEqual(TEXT("GameUserSettings can switch r.AntiAliasingMethod back to TSR"), AACVar->GetInt(), 4);
+
+		AACVar->SetWithCurrentPriority(OriginalAA);
+	}
 	return true;
 }
 #endif

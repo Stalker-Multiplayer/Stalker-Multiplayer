@@ -20,6 +20,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Kismet/KismetMathLibrary.h"
@@ -418,6 +419,8 @@ void AWeatherActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 void AWeatherActor::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+	bHasAppliedRenderState = false;
+	LastMaterialParameterCollection.Reset();
 	EnsureUE5Atmosphere();
 }
 
@@ -480,6 +483,8 @@ void AWeatherActor::EnsureUE5Atmosphere()
 void AWeatherActor::BeginPlay()
 {
 	Super::BeginPlay();
+	bHasAppliedRenderState = false;
+	LastMaterialParameterCollection.Reset();
 	EnsureUE5Atmosphere();
 	if (GetNetMode() != NM_DedicatedServer && !RainNiagaraComponent)
 	{
@@ -740,15 +745,42 @@ void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeath
 	const float SunDiskVisibility = SunAboveHorizon * FMath::Clamp(1.0f - FMath::SmoothStep(0.32f, 0.62f, Modifier.CloudCoverage), 0.0f, 1.0f);
 	const float TargetShadowAmount = FMath::Lerp(0.45f, Modifier.ShadowAmount, TimeOfDay.DayFactor);
 
-	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WetnessParameterName, Modifier.Wetness);
-	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WindIntensityParameterName, Modifier.WindIntensity);
-	UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightVectorParameterName, FLinearColor(CurrentSunRotation.Vector()));
-	UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightColorParameterName, SunColor);
-	UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, SunLightIntensityParameterName, SunIntensity);
-
 	const bool bForceApply = !bHasAppliedRenderState;
 	constexpr float ColorTolerance = 0.002f;
 	constexpr float ScalarTolerance = 0.002f;
+
+	if (MaterialParameterCollection)
+	{
+		const bool bForceApplyMPC = bForceApply || LastMaterialParameterCollection.Get() != MaterialParameterCollection;
+		LastMaterialParameterCollection = MaterialParameterCollection;
+
+		if (bForceApplyMPC || !FMath::IsNearlyEqual(LastMPCWetness, Modifier.Wetness, ScalarTolerance))
+		{
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WetnessParameterName, Modifier.Wetness);
+			LastMPCWetness = Modifier.Wetness;
+		}
+		if (bForceApplyMPC || !FMath::IsNearlyEqual(LastMPCWindIntensity, Modifier.WindIntensity, ScalarTolerance))
+		{
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, WindIntensityParameterName, Modifier.WindIntensity);
+			LastMPCWindIntensity = Modifier.WindIntensity;
+		}
+		const FLinearColor SunLightVectorColor(CurrentSunRotation.Vector());
+		if (bForceApplyMPC || !LastMPCSunLightVector.Equals(SunLightVectorColor, 0.0005f))
+		{
+			UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightVectorParameterName, SunLightVectorColor);
+			LastMPCSunLightVector = SunLightVectorColor;
+		}
+		if (bForceApplyMPC || !LastMPCSunLightColor.Equals(SunColor, ColorTolerance))
+		{
+			UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), MaterialParameterCollection, SunLightColorParameterName, SunColor);
+			LastMPCSunLightColor = SunColor;
+		}
+		if (bForceApplyMPC || !FMath::IsNearlyEqual(LastMPCSunLightIntensity, SunIntensity, ScalarTolerance))
+		{
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), MaterialParameterCollection, SunLightIntensityParameterName, SunIntensity);
+			LastMPCSunLightIntensity = SunIntensity;
+		}
+	}
 
 	if (bForceApply || !LastSunRotation.Equals(CurrentSunRotation, 0.0005f))
 	{

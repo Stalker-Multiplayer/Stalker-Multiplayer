@@ -9,16 +9,22 @@ void UFirearmWeaponFPPAnimation::NativeInitializeAnimation()
 {
 	Super::NativeInitializeAnimation();
 
-	if (Weapon)
+	FirearmWeapon = Cast<AFirearmWeaponItem>(Weapon);
+	if (IsValid(FirearmWeapon))
 	{
-		FirearmWeapon = (AFirearmWeaponItem*)Weapon;
-		ReloadAnimationRate = ReloadAnimationLength / FirearmWeapon->GetReloadTime();
+		const float ReloadTime = FirearmWeapon->GetReloadTime();
+		if (ReloadTime > KINDA_SMALL_NUMBER)
+		{
+			ReloadAnimationRate = ReloadAnimationLength / ReloadTime;
+		}
 	}
 }
 
 void UFirearmWeaponFPPAnimation::NativeUpdateAnimation(float DeltaTimeX)
 {
-	if (FirearmWeapon)
+	Super::NativeUpdateAnimation(DeltaTimeX);
+
+	if (IsValid(FirearmWeapon))
 	{
 		UpdateIsReloading();
 	}
@@ -26,10 +32,16 @@ void UFirearmWeaponFPPAnimation::NativeUpdateAnimation(float DeltaTimeX)
 
 void UFirearmWeaponFPPAnimation::UpdateIsReloading()
 {
-	IsReloading = FirearmWeapon->GetIsReloading();
+	if (IsValid(FirearmWeapon))
+	{
+		IsReloading = FirearmWeapon->GetIsReloading();
+	}
 }
 
 void UFirearmWeaponFPPAnimation::PlayReloadSound()
 {
-	FirearmWeapon->PlayReloadSound();
+	if (IsValid(FirearmWeapon))
+	{
+		FirearmWeapon->PlayReloadSound();
+	}
 }

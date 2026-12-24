@@ -3,10 +3,12 @@
 
 #include "MeleeWeaponItem.h"
 
+#include "StalkerMP/Health/HealthComponent.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/Character.h"
 #include "TimerManager.h"
 
 
@@ -35,7 +37,9 @@ void AMeleeWeaponItem::FireOnce()
 			SpawnHitEffects(HitResult);
 		}
 		Server_SpawnHitEffects(HitResult);
-		if (Cast<APlayerCharacter>(HitResult.GetActor()))
+		AActor* HitActor = HitResult.GetActor();
+		if (Cast<APlayerCharacter>(HitActor)
+			|| (IsValid(HitActor) && HitActor->CanBeDamaged() && HitActor->FindComponentByClass<UHealthComponent>()))
 		{
 			OnHit(HitResult, 1, currentAttackId);
 		}
@@ -76,8 +80,9 @@ bool AMeleeWeaponItem::IsValidHit(const FHitResult& SweepResult) const
 	const FVector Origin = PlayerCharacter->GetActorLocation();
 	const float MaxReachSquared = FMath::Square(350.0f);
 	// A large world mesh may have a distant pivot. Check its contact point instead.
+	const bool bIsCharacter = Cast<ACharacter>(SweepResult.GetActor()) != nullptr;
 	return FVector::DistSquared(Origin, SweepResult.ImpactPoint) <= MaxReachSquared
-		&& (!Cast<APlayerCharacter>(SweepResult.GetActor())
+		&& (!bIsCharacter
 			|| FVector::DistSquared(Origin, SweepResult.GetActor()->GetActorLocation()) <= MaxReachSquared);
 }
 

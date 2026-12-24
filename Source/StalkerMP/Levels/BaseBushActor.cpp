@@ -49,8 +49,6 @@ void ABaseBushActor::BeginPlay()
 				}
 			}
 		}
-
-		GetWorld()->GetTimerManager().SetTimer(PlaySoundsTimerHandle, this, &ABaseBushActor::PlaySounds, PlaySoundDelay, true);
 	}
 }
 
@@ -68,7 +66,10 @@ void ABaseBushActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		GetWorld()->GetTimerManager().ClearTimer(PlaySoundsTimerHandle);
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(PlaySoundsTimerHandle);
+		}
 		Map_TouchedBushes.Empty();
 
 		for (const TWeakObjectPtr<UStaticMeshComponent>& BoundMesh : BoundMeshes)
@@ -87,9 +88,13 @@ void ABaseBushActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ABaseBushActor::OnBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	if (IsValid(OtherActor))
+	if (IsValid(OtherActor) && BushTouchSound)
 	{
 		Map_TouchedBushes.FindOrAdd(OtherActor).Array.AddUnique(OverlappedComponent);
+		if (UWorld* World = GetWorld(); World && PlaySoundDelay > 0.f && !World->GetTimerManager().IsTimerActive(PlaySoundsTimerHandle))
+		{
+			World->GetTimerManager().SetTimer(PlaySoundsTimerHandle, this, &ABaseBushActor::PlaySounds, PlaySoundDelay, true);
+		}
 	}
 }
 
@@ -101,12 +106,21 @@ void ABaseBushActor::OnEndOverlap(UPrimitiveComponent* OverlappedComponent, AAct
 		if (Bushes->Array.Num() == 0)
 		{
 			Map_TouchedBushes.Remove(OtherActor);
+			if (Map_TouchedBushes.IsEmpty())
+			{
+				if (UWorld* World = GetWorld())
+				{
+					World->GetTimerManager().ClearTimer(PlaySoundsTimerHandle);
+				}
+			}
 		}
 	}
 }
 
 void ABaseBushActor::PlaySounds()
 {
+	constexpr float MinBushSoundSpeedSq = 100.f; // 10 cm/s
+
 	for (auto It = Map_TouchedBushes.CreateIterator(); It; ++It)
 	{
 		AActor* OtherActor = It.Key();
@@ -116,10 +130,22 @@ void ABaseBushActor::PlaySounds()
 			continue;
 		}
 
-		if (OtherActorSpeedForDefaultVolume > 0)
+		if (OtherActorSpeedForDefaultVolume > 0.f)
 		{
-			UGameplayStatics::SpawnSoundAtLocation(GetWorld(), BushTouchSound, OtherActor->GetActorLocation(), FRotator::ZeroRotator,
-				OtherActor->GetVelocity().Size() / OtherActorSpeedForDefaultVolume);
+			const float SpeedSq = OtherActor->GetVelocity().SizeSquared();
+			if (SpeedSq >= MinBushSoundSpeedSq)
+			{
+				UGameplayStatics::SpawnSoundAtLocation(GetWorld(), BushTouchSound, OtherActor->GetActorLocation(), FRotator::ZeroRotator,
+					FMath::Sqrt(SpeedSq) / OtherActorSpeedForDefaultVolume);
+			}
+		}
+	}
+
+	if (Map_TouchedBushes.IsEmpty())
+	{
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(PlaySoundsTimerHandle);
 		}
 	}
 }

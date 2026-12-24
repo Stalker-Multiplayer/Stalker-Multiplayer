@@ -10,6 +10,7 @@
 #include "StalkerMP/Items/WeaponFPPAnimation.h"
 #include "StalkerMP/Items/WeaponTPPAnimation.h"
 #include "StalkerMP/DamageTypes/BulletDamageType.h"
+#include "StalkerMP/Health/HealthComponent.h"
 
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -228,32 +229,41 @@ void ABaseWeaponItem::Server_OnHit_Implementation(const FHitResult& SweepResult,
 		return;
 	}
 
-	APlayerCharacter* DamagedCharacter = Cast<APlayerCharacter>(SweepResult.GetActor());
-	if (!DamagedCharacter || DamagedCharacter->GetIsDead())
+	AActor* HitActor = SweepResult.GetActor();
+	if (APlayerCharacter* DamagedCharacter = Cast<APlayerCharacter>(HitActor))
 	{
+		if (DamagedCharacter->GetIsDead())
+		{
+			return;
+		}
+
+		const EBodyPart BodyPart = DamagedCharacter->BoneToBodyPart(SweepResult.BoneName);
+		float BodyPartScale = 1.0f;
+		switch (BodyPart)
+		{
+		case EBodyPart::Head:
+			BodyPartScale = HeadDamageScale;
+			break;
+		case EBodyPart::Arm:
+			BodyPartScale = ArmDamageScale;
+			break;
+		case EBodyPart::Leg:
+			BodyPartScale = LegDamageScale;
+			break;
+		default:
+			break;
+		}
+
+		AArmorItem* Armor = DamagedCharacter->GetArmorItem();
+		const float ArmorScale = Armor ? 1.0f - Armor->GetBulletDamageReduction(BodyPart) : 1.0f;
+		DamagedCharacter->TakeDamage(BaseDamage * BodyPartScale * ArmorScale * DamageScale, FDamageEvent(UBulletDamageType::StaticClass()), PlayerCharacter->GetController(), PlayerCharacter);
 		return;
 	}
 
-	const EBodyPart BodyPart = DamagedCharacter->BoneToBodyPart(SweepResult.BoneName);
-	float BodyPartScale = 1.0f;
-	switch (BodyPart)
+	if (IsValid(HitActor) && HitActor->CanBeDamaged() && HitActor->FindComponentByClass<UHealthComponent>())
 	{
-	case EBodyPart::Head:
-		BodyPartScale = HeadDamageScale;
-		break;
-	case EBodyPart::Arm:
-		BodyPartScale = ArmDamageScale;
-		break;
-	case EBodyPart::Leg:
-		BodyPartScale = LegDamageScale;
-		break;
-	default:
-		break;
+		HitActor->TakeDamage(BaseDamage * DamageScale, FDamageEvent(UBulletDamageType::StaticClass()), PlayerCharacter->GetController(), PlayerCharacter);
 	}
-
-	AArmorItem* Armor = DamagedCharacter->GetArmorItem();
-	const float ArmorScale = Armor ? 1.0f - Armor->GetBulletDamageReduction(BodyPart) : 1.0f;
-	DamagedCharacter->TakeDamage(BaseDamage * BodyPartScale * ArmorScale * DamageScale, FDamageEvent(UBulletDamageType::StaticClass()), PlayerCharacter->GetController(), PlayerCharacter);
 }
 
 bool ABaseWeaponItem::Server_OnHit_Validate(const FHitResult& SweepResult, float DamageScale, int attackId)

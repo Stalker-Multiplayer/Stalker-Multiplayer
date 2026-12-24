@@ -7,6 +7,12 @@
 
 void UTooltipWidget::SetTexts(FText Title, FText Details)
 {
-	GetTooltipTitleBox()->SetText(Title);
-	GetTooltipDetailsBox()->SetText(Details);
+	if (UTextBlock* TitleBox = GetTooltipTitleBox())
+	{
+		TitleBox->SetText(Title);
+	}
+	if (UTextBlock* DetailsBox = GetTooltipDetailsBox())
+	{
+		DetailsBox->SetText(Details);
+	}
 }

@@ -58,12 +58,20 @@ void UMinimapWidget::NativeDestruct()
 
 void UMinimapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
 	if (IsValid(PlayerController) && IsValid(PlayerController->GetPawn()))
 	{
 		FVector PlayerPawnLocation = PlayerController->GetPawn()->GetActorLocation();
 
-		GetMinimapImage()->SetRenderTranslation(WorldPosToMinimapOffset(PlayerPawnLocation.X, PlayerPawnLocation.Y));
-		GetPlayerLookDirectionImage()->SetRenderTransformAngle(PlayerController->GetControlRotation().Yaw + 90);
+		if (UImage* MinimapImage = GetMinimapImage())
+		{
+			MinimapImage->SetRenderTranslation(WorldPosToMinimapOffset(PlayerPawnLocation.X, PlayerPawnLocation.Y));
+		}
+		if (UImage* LookDirectionImage = GetPlayerLookDirectionImage())
+		{
+			LookDirectionImage->SetRenderTransformAngle(PlayerController->GetControlRotation().Yaw + 90);
+		}
 	}
 }
 
@@ -83,7 +91,10 @@ FVector2D UMinimapWidget::WorldPosToMinimapOffset(float PosX, float PosY)
 
 void UMinimapWidget::SetMaterial(UMaterialInterface* MaterialInterface)
 {
-	GetMinimapImage()->SetBrushFromMaterial(MaterialInterface);
+	if (UImage* MinimapImage = GetMinimapImage())
+	{
+		MinimapImage->SetBrushFromMaterial(MaterialInterface);
+	}
 }
 
 void UMinimapWidget::SetSize(float TheSize)
@@ -99,14 +110,23 @@ void UMinimapWidget::SetSize(float TheSize)
 void UMinimapWidget::SetZoom(float TheZoom)
 {
 	Zoom = TheZoom;
-	GetMinimapImage()->SetRenderScale(FVector2D(Zoom, Zoom));
+	if (UImage* MinimapImage = GetMinimapImage())
+	{
+		MinimapImage->SetRenderScale(FVector2D(Zoom, Zoom));
+	}
 }
 
 void UMinimapWidget::SetIconsScale(float TheScale)
 {
 	FVector2D ScaleVector = FVector2D(TheScale, TheScale);
-	GetPlayerImage()->SetRenderScale(ScaleVector);
-	GetPlayerLookDirectionImage()->SetRenderScale(ScaleVector);
+	if (UImage* PlayerImage = GetPlayerImage())
+	{
+		PlayerImage->SetRenderScale(ScaleVector);
+	}
+	if (UImage* LookDirectionImage = GetPlayerLookDirectionImage())
+	{
+		LookDirectionImage->SetRenderScale(ScaleVector);
+	}
 }
 
 void UMinimapWidget::OnFloatSettingUpdated(FString Key, float Value)
