@@ -33,12 +33,22 @@ protected:
 public:
 
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
 
 private:
+
+	UPROPERTY(Transient)
+		TObjectPtr<UImage> CachedMinimapImage;
+
+	UPROPERTY(Transient)
+		TObjectPtr<UImage> CachedPlayerImage;
+
+	UPROPERTY(Transient)
+		TObjectPtr<UImage> CachedPlayerLookDirectionImage;
 
 
 protected:
@@ -59,10 +69,14 @@ protected:
 		FVector2D TextureOffset = FVector2D(0, 0);
 
 	UPROPERTY()
-		ABasePlayerController* PlayerController;
+		TObjectPtr<ABasePlayerController> PlayerController;
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
+
+private:
+
+	void CacheWidgetReferences();
 
 protected:
 

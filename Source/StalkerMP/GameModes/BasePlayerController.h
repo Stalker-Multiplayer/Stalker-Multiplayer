@@ -91,13 +91,13 @@ protected:
 	// HUD
 
 	UPROPERTY()
-		UGameMenuUI* GameMenuUI;
+		TObjectPtr<UGameMenuUI> GameMenuUI;
 
 	UPROPERTY()
-		USettingsUI* SettingsUI;
+		TObjectPtr<USettingsUI> SettingsUI;
 
 	UPROPERTY()
-		UGameUI* BaseGameUI;
+		TObjectPtr<UGameUI> BaseGameUI;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
 		TSubclassOf<UGameMenuUI> GameMenuUIClass;
@@ -111,19 +111,19 @@ protected:
 	bool bSoundMixActive = false;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USoundMix* MasterSoundMix;
+		TObjectPtr<USoundMix> MasterSoundMix;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USoundClass* MasterSoundClass;
+		TObjectPtr<USoundClass> MasterSoundClass;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USoundClass* GameSoundClass;
+		TObjectPtr<USoundClass> GameSoundClass;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USoundClass* MusicSoundClass;
+		TObjectPtr<USoundClass> MusicSoundClass;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		UMaterialParameterCollection* MaterialParameterCollection;
+		TObjectPtr<UMaterialParameterCollection> MaterialParameterCollection;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		FName UseParallaxParameterName = FName(TEXT("UseParallax"));
@@ -164,6 +164,8 @@ protected:
 
 
 	// General
+
+	void ApplyInputConfig(bool bUIActive);
 
 	UFUNCTION()
 		virtual void OnMenuButtonPressed();

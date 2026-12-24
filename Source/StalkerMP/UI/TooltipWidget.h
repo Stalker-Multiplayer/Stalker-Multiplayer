@@ -19,6 +19,17 @@ class STALKERMP_API UTooltipWidget : public UUserWidget
 
 
 
+// ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
+
+private:
+
+	UPROPERTY(Transient)
+		TObjectPtr<UTextBlock> CachedTooltipTitleBox;
+
+	UPROPERTY(Transient)
+		TObjectPtr<UTextBlock> CachedTooltipDetailsBox;
+
+
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
 protected:
@@ -31,6 +42,9 @@ protected:
 
 
 public:
+
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 
 	UFUNCTION()
 		void SetTexts(FText Title, FText Details);

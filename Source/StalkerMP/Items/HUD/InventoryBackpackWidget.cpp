@@ -8,7 +8,6 @@
 #include "StalkerMP/Items/HUD/ItemDragWidget.h"
 #include "StalkerMP/Items/InventoryComponent.h"
 
-#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Blueprint/DragDropOperation.h"
 #include "Components/CanvasPanel.h"
@@ -93,7 +92,7 @@ void UInventoryBackpackWidget::AddItemWidget(UItemWidget* ItemWidget, FIntPoint 
 		Canvas->AddChildToCanvas(ItemWidget);
 		ItemWidget->FixIconSize();
 	}
-	if (UCanvasPanelSlot* SlotInGrid = UWidgetLayoutLibrary::SlotAsCanvasSlot(ItemWidget))
+	if (UCanvasPanelSlot* SlotInGrid = Cast<UCanvasPanelSlot>(ItemWidget->Slot))
 	{
 		SlotInGrid->SetPosition(FVector2D(UInventoryUI::CELL_SIZE_PIXELS * Position.X, UInventoryUI::CELL_SIZE_PIXELS * Position.Y));
 	}

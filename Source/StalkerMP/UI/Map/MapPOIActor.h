@@ -28,7 +28,7 @@ public:
 protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UBoxComponent* POIBox;
+		TObjectPtr<UBoxComponent> POIBox;
 
 
 public:

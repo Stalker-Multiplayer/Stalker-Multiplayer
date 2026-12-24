@@ -36,7 +36,7 @@ protected:
 private:
 
 	UPROPERTY()
-		UServerData* ServerData;
+		TObjectPtr<UServerData> ServerData;
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------

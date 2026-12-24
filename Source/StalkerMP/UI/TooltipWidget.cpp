@@ -5,14 +5,44 @@
 #include "Components/TextBlock.h"
 
 
+void UTooltipWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	if (!CachedTooltipTitleBox)
+	{
+		CachedTooltipTitleBox = GetTooltipTitleBox();
+	}
+	if (!CachedTooltipDetailsBox)
+	{
+		CachedTooltipDetailsBox = GetTooltipDetailsBox();
+	}
+}
+
+void UTooltipWidget::NativeDestruct()
+{
+	CachedTooltipTitleBox = nullptr;
+	CachedTooltipDetailsBox = nullptr;
+	Super::NativeDestruct();
+}
+
 void UTooltipWidget::SetTexts(FText Title, FText Details)
 {
-	if (UTextBlock* TitleBox = GetTooltipTitleBox())
+	if (!CachedTooltipTitleBox)
 	{
-		TitleBox->SetText(Title);
+		CachedTooltipTitleBox = GetTooltipTitleBox();
 	}
-	if (UTextBlock* DetailsBox = GetTooltipDetailsBox())
+	if (!CachedTooltipDetailsBox)
 	{
-		DetailsBox->SetText(Details);
+		CachedTooltipDetailsBox = GetTooltipDetailsBox();
+	}
+
+	if (IsValid(CachedTooltipTitleBox))
+	{
+		CachedTooltipTitleBox->SetText(Title);
+	}
+	if (IsValid(CachedTooltipDetailsBox))
+	{
+		CachedTooltipDetailsBox->SetText(Details);
 	}
 }

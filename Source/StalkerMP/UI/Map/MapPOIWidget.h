@@ -27,7 +27,10 @@ class STALKERMP_API UMapPOIWidget : public UUserWidget
 private:
 
 	UPROPERTY()
-		AMapPOIActor* MapPOIActor;
+		TObjectPtr<AMapPOIActor> MapPOIActor;
+
+	UPROPERTY(Transient)
+		TObjectPtr<UImage> CachedImageWidget;
 
 
 
@@ -36,11 +39,16 @@ private:
 
 public:
 
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+
 	UFUNCTION()
 		void SetPOIActor(AMapPOIActor* TheMapPOIActor);
 
 	UFUNCTION(BlueprintImplementableEvent, BlueprintCosmetic)
 		UImage* GetImageWidget();
+
+	UImage* GetCachedImageWidget();
 
 	UFUNCTION()
 		FVector GetPOILocation();

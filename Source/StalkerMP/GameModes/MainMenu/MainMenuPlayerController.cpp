@@ -19,41 +19,61 @@ void AMainMenuPlayerController::BeginPlay()
 
 	if (IsLocalController())
 	{
-		SetInputMode(FInputModeGameAndUI());
-		bShowMouseCursor = true;
+		if (MainMenuUIClass)
+		{
+			MainMenuUI = CreateWidget<UMainMenuUI>(this, MainMenuUIClass);
+			if (IsValid(MainMenuUI))
+			{
+				MainMenuUI->AddToViewport(MAIN_MENU_ZORDER);
+			}
+		}
 
-		MainMenuUI = CreateWidget<UMainMenuUI>(this, MainMenuUIClass);
-		MainMenuUI->AddToViewport(MAIN_MENU_ZORDER);
+		if (ServerBrowserUIClass)
+		{
+			ServerBrowserUI = CreateWidget<UServerBrowserUI>(this, ServerBrowserUIClass);
+			if (IsValid(ServerBrowserUI))
+			{
+				ServerBrowserUI->AddToViewport(SERVER_BROWSER_ZORDER);
+			}
+		}
 
-		ServerBrowserUI = CreateWidget<UServerBrowserUI>(this, ServerBrowserUIClass);
-		ServerBrowserUI->AddToViewport(SERVER_BROWSER_ZORDER);
-
-		LoadingUI = CreateWidget<ULoadingUI>(this, LoadingUIClass);
-		LoadingUI->AddToViewport(LOADING_UI_ZORDER);
+		if (LoadingUIClass)
+		{
+			LoadingUI = CreateWidget<ULoadingUI>(this, LoadingUIClass);
+			if (IsValid(LoadingUI))
+			{
+				LoadingUI->AddToViewport(LOADING_UI_ZORDER);
+			}
+		}
 
 		ShowMainMenu();
 
-		UGameplayStatics::PlaySound2D(GetWorld(), BackgroundAudio);
+		if (BackgroundAudio)
+		{
+			UGameplayStatics::PlaySound2D(GetWorld(), BackgroundAudio);
+		}
 	}
 }
 
 void AMainMenuPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (MainMenuUI)
+	if (IsValid(MainMenuUI))
 	{
 		MainMenuUI->RemoveFromParent();
-		MainMenuUI = nullptr;
 	}
-	if (ServerBrowserUI)
+	MainMenuUI = nullptr;
+
+	if (IsValid(ServerBrowserUI))
 	{
 		ServerBrowserUI->RemoveFromParent();
-		ServerBrowserUI = nullptr;
 	}
-	if (LoadingUI)
+	ServerBrowserUI = nullptr;
+
+	if (IsValid(LoadingUI))
 	{
 		LoadingUI->RemoveFromParent();
-		LoadingUI = nullptr;
 	}
+	LoadingUI = nullptr;
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -66,15 +86,23 @@ bool AMainMenuPlayerController::IsAnyMenuVisible()
 void AMainMenuPlayerController::OnNetworkFailure(ENetworkFailure::Type FailureType, FString ErrorString)
 {
 	ShowServerBrowser();
-	ServerBrowserUI->ShowErrorMessage(true, FText::FromString(ErrorString));
+	if (IsValid(ServerBrowserUI))
+	{
+		ServerBrowserUI->ShowErrorMessage(true, FText::FromString(ErrorString));
+	}
 }
 
 void AMainMenuPlayerController::OnMenuButtonPressed()
 {
-	if (SettingsUI->GetVisibility() == ESlateVisibility::Visible)
+	if (IsValid(SettingsUI) && SettingsUI->GetVisibility() == ESlateVisibility::Visible)
 	{
 		ShowSettingsUI(false);
+		return;
+	}
 
+	if (IsValid(ServerBrowserUI) && ServerBrowserUI->GetVisibility() == ESlateVisibility::Visible)
+	{
+		ShowMainMenu();
 		return;
 	}
 }
@@ -86,23 +114,53 @@ void AMainMenuPlayerController::ConnectToServer(FName ServerAddress)
 
 void AMainMenuPlayerController::ShowMainMenu()
 {
-	MainMenuUI->SetVisibility(ESlateVisibility::Visible);
-	ServerBrowserUI->SetVisibility(ESlateVisibility::Collapsed);
-	LoadingUI->SetVisibility(ESlateVisibility::Collapsed);
+	if (IsValid(MainMenuUI))
+	{
+		MainMenuUI->SetVisibility(ESlateVisibility::Visible);
+	}
+	if (IsValid(ServerBrowserUI))
+	{
+		ServerBrowserUI->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (IsValid(LoadingUI))
+	{
+		LoadingUI->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	UpdateMouseControl();
 }
 
 void AMainMenuPlayerController::ShowServerBrowser()
 {
-	MainMenuUI->SetVisibility(ESlateVisibility::Collapsed);
-	ServerBrowserUI->SetVisibility(ESlateVisibility::Visible);
-	ServerBrowserUI->RefreshList();
-	LoadingUI->SetVisibility(ESlateVisibility::Collapsed);
+	if (IsValid(MainMenuUI))
+	{
+		MainMenuUI->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (IsValid(ServerBrowserUI))
+	{
+		ServerBrowserUI->SetVisibility(ESlateVisibility::Visible);
+		ServerBrowserUI->RefreshList();
+	}
+	if (IsValid(LoadingUI))
+	{
+		LoadingUI->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	UpdateMouseControl();
 }
 
 void AMainMenuPlayerController::ShowLoadingScreen()
 {
-	MainMenuUI->SetVisibility(ESlateVisibility::Collapsed);
-	ServerBrowserUI->SetVisibility(ESlateVisibility::Collapsed);
-	LoadingUI->SetVisibility(ESlateVisibility::Visible);
+	if (IsValid(MainMenuUI))
+	{
+		MainMenuUI->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (IsValid(ServerBrowserUI))
+	{
+		ServerBrowserUI->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (IsValid(LoadingUI))
+	{
+		LoadingUI->SetVisibility(ESlateVisibility::Visible);
+	}
 	ShowSettingsUI(false);
+	UpdateMouseControl();
 }

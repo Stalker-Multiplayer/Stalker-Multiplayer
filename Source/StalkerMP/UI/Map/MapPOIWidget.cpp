@@ -8,11 +8,36 @@
 #include "Components/Image.h"
 #include "GameFramework/PlayerController.h"
 
+void UMapPOIWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	if (!CachedImageWidget)
+	{
+		CachedImageWidget = GetImageWidget();
+	}
+}
+
+void UMapPOIWidget::NativeDestruct()
+{
+	CachedImageWidget = nullptr;
+	Super::NativeDestruct();
+}
+
+UImage* UMapPOIWidget::GetCachedImageWidget()
+{
+	if (!CachedImageWidget)
+	{
+		CachedImageWidget = GetImageWidget();
+	}
+	return CachedImageWidget.Get();
+}
+
 void UMapPOIWidget::SetPOIActor(AMapPOIActor* TheMapPOIActor)
 {
 	MapPOIActor = TheMapPOIActor;
 
-	UImage* Image = GetImageWidget();
+	UImage* Image = GetCachedImageWidget();
 	if (!IsValid(MapPOIActor) || !MapPOIActor->TooltipWidgetClass.Get() || !Image || !GetOwningPlayer())
 	{
 		return;

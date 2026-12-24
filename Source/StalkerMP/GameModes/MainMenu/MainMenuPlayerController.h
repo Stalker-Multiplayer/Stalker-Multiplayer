@@ -54,13 +54,13 @@ private:
 
 
 	UPROPERTY()
-		UMainMenuUI* MainMenuUI;
+		TObjectPtr<UMainMenuUI> MainMenuUI;
 
 	UPROPERTY()
-		UServerBrowserUI* ServerBrowserUI;
+		TObjectPtr<UServerBrowserUI> ServerBrowserUI;
 
 	UPROPERTY()
-		ULoadingUI* LoadingUI;
+		TObjectPtr<ULoadingUI> LoadingUI;
 
 
 protected:
@@ -75,7 +75,7 @@ protected:
 		TSubclassOf<ULoadingUI> LoadingUIClass;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USoundBase* BackgroundAudio;
+		TObjectPtr<USoundBase> BackgroundAudio;
 
 
 public:

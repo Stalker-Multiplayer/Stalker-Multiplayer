@@ -5,6 +5,8 @@
 #include "StalkerMP/Online/StalkerSessionSubsystem.h"
 #include "Engine/GameInstance.h"
 
+#define LOCTEXT_NAMESPACE "StalkerServerBrowser"
+
 void UServerBrowserUI::NativeConstruct()
 {
 	Super::NativeConstruct();
@@ -40,16 +42,16 @@ void UServerBrowserUI::OnJoinSessionComplete(const FString& TravelURL, EOnJoinSe
 		}
 		break;
 	case EOnJoinSessionCompleteResult::SessionIsFull:
-		ShowErrorMessage(true, FText::FromString("Session is full"));
+		ShowErrorMessage(true, LOCTEXT("SessionIsFull", "Session is full"));
 		break;
 	case EOnJoinSessionCompleteResult::SessionDoesNotExist:
-		ShowErrorMessage(true, FText::FromString("Session does not exist"));
+		ShowErrorMessage(true, LOCTEXT("SessionDoesNotExist", "Session does not exist"));
 		break;
 	case EOnJoinSessionCompleteResult::CouldNotRetrieveAddress:
-		ShowErrorMessage(true, FText::FromString("Could not retrieve address"));
+		ShowErrorMessage(true, LOCTEXT("CouldNotRetrieveAddress", "Could not retrieve address"));
 		break;
 	case EOnJoinSessionCompleteResult::UnknownError:
-		ShowErrorMessage(true, FText::FromString("Unknown error"));
+		ShowErrorMessage(true, LOCTEXT("UnknownError", "Unknown error"));
 		break;
 	}
 }
@@ -58,7 +60,7 @@ void UServerBrowserUI::RefreshList()
 {
 	if (UStalkerSessionSubsystem* Sessions = UGameInstance::GetSubsystem<UStalkerSessionSubsystem>(GetGameInstance()))
 	{
-		ShowProgressMessage(true, FText::FromString("Searching..."));
+		ShowProgressMessage(true, LOCTEXT("Searching", "Searching..."));
 		Sessions->FindServers();
 	}
 }
@@ -73,18 +75,18 @@ void UServerBrowserUI::CancelCurrentProgress()
 
 void UServerBrowserUI::OnServersFound(const TArray<UServerData*>& Servers)
 {
-	ShowProgressMessage(false, FText::FromString(""));
+	ShowProgressMessage(false, FText::GetEmpty());
 	SetServersList(Servers);
 
 	if (Servers.Num() <= 0)
 	{
-		ShowErrorMessage(true, FText::FromString("No servers found"));
+		ShowErrorMessage(true, LOCTEXT("NoServersFound", "No servers found"));
 	}
 }
 
 void UServerBrowserUI::OnFindServersCanceled(bool Successful)
 {
-	ShowProgressMessage(false, FText::FromString(""));
+	ShowProgressMessage(false, FText::GetEmpty());
 }
 
 void UServerBrowserUI::CloseServerBrowser()
@@ -97,7 +99,7 @@ void UServerBrowserUI::CloseServerBrowser()
 
 void UServerBrowserUI::CloseErrorMessage()
 {
-	ShowErrorMessage(false, FText::FromString(""));
+	ShowErrorMessage(false, FText::GetEmpty());
 }
 
 void UServerBrowserUI::ConnectToServer(FName ServerAddress)
@@ -107,3 +109,5 @@ void UServerBrowserUI::ConnectToServer(FName ServerAddress)
 		Controller->ConnectToServer(ServerAddress);
 	}
 }
+
+#undef LOCTEXT_NAMESPACE

@@ -31,10 +31,13 @@ private:
 		FTimerHandle KilledPlayerVisibleTimerHandler;
 
 	UPROPERTY()
-		UMinimapWidget* MinimapWidget;
+		TObjectPtr<UMinimapWidget> MinimapWidget;
 
 	UPROPERTY()
-		UMapWidget* MapWidget;
+		TObjectPtr<UMapWidget> MapWidget;
+
+	UPROPERTY(Transient)
+		TObjectPtr<UCanvasPanel> CachedRootCanvas;
 
 
 protected:
@@ -60,6 +63,7 @@ protected:
 
 public:
 
+	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
 	UFUNCTION(BlueprintCallable)

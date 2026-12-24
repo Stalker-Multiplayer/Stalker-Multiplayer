@@ -55,7 +55,7 @@ bool UGameMenuUI::NativeOnHandleBackAction()
 
 FReply UGameMenuUI::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (InKeyEvent.GetKey() == EKeys::Escape)
+	if (InKeyEvent.GetKey() == EKeys::Escape && !InKeyEvent.IsRepeat())
 	{
 		Resume();
 		return FReply::Handled();

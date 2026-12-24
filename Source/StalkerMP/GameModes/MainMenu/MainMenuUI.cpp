@@ -13,15 +13,24 @@ FString UMainMenuUI::GetGameVersion()
 
 void UMainMenuUI::OpenServerBrowser()
 {
-	GetOwningPlayer<AMainMenuPlayerController>()->ShowServerBrowser();
+	if (AMainMenuPlayerController* Controller = GetOwningPlayer<AMainMenuPlayerController>())
+	{
+		Controller->ShowServerBrowser();
+	}
 }
 
 void UMainMenuUI::OpenSettings()
 {
-	GetOwningPlayer<AMainMenuPlayerController>()->ShowSettingsUI(true);
+	if (AMainMenuPlayerController* Controller = GetOwningPlayer<AMainMenuPlayerController>())
+	{
+		Controller->ShowSettingsUI(true);
+	}
 }
 
 void UMainMenuUI::QuitGame()
 {
-	GetOwningPlayer<AMainMenuPlayerController>()->QuitToDesktop();
+	if (AMainMenuPlayerController* Controller = GetOwningPlayer<AMainMenuPlayerController>())
+	{
+		Controller->QuitToDesktop();
+	}
 }

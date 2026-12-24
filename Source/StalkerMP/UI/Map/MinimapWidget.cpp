@@ -10,13 +10,28 @@
 
 #include "Components/Image.h"
 #include "Components/CanvasPanelSlot.h"
-#include "Blueprint/WidgetLayoutLibrary.h"
 #include "GameFramework/Pawn.h"
-#include "Kismet/GameplayStatics.h"
 
+void UMinimapWidget::CacheWidgetReferences()
+{
+	if (!CachedMinimapImage)
+	{
+		CachedMinimapImage = GetMinimapImage();
+	}
+	if (!CachedPlayerImage)
+	{
+		CachedPlayerImage = GetPlayerImage();
+	}
+	if (!CachedPlayerLookDirectionImage)
+	{
+		CachedPlayerLookDirectionImage = GetPlayerLookDirectionImage();
+	}
+}
 
 void UMinimapWidget::NativeConstruct()
 {
+	CacheWidgetReferences();
+
 	Super::NativeConstruct();
 
 	if (!GetWorld())
@@ -35,6 +50,14 @@ void UMinimapWidget::NativeConstruct()
 	}
 }
 
+void UMinimapWidget::NativeDestruct()
+{
+	CachedMinimapImage = nullptr;
+	CachedPlayerImage = nullptr;
+	CachedPlayerLookDirectionImage = nullptr;
+	Super::NativeDestruct();
+}
+
 void UMinimapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
@@ -43,13 +66,13 @@ void UMinimapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	{
 		FVector PlayerPawnLocation = PlayerController->GetPawn()->GetActorLocation();
 
-		if (UImage* MinimapImage = GetMinimapImage())
+		if (IsValid(CachedMinimapImage))
 		{
-			MinimapImage->SetRenderTranslation(WorldPosToMinimapOffset(PlayerPawnLocation.X, PlayerPawnLocation.Y));
+			CachedMinimapImage->SetRenderTranslation(WorldPosToMinimapOffset(PlayerPawnLocation.X, PlayerPawnLocation.Y));
 		}
-		if (UImage* LookDirectionImage = GetPlayerLookDirectionImage())
+		if (IsValid(CachedPlayerLookDirectionImage))
 		{
-			LookDirectionImage->SetRenderTransformAngle(PlayerController->GetControlRotation().Yaw + 90);
+			CachedPlayerLookDirectionImage->SetRenderTransformAngle(PlayerController->GetControlRotation().Yaw + 90);
 		}
 	}
 }
@@ -70,17 +93,16 @@ FVector2D UMinimapWidget::WorldPosToMinimapOffset(float PosX, float PosY)
 
 void UMinimapWidget::SetMaterial(UMaterialInterface* MaterialInterface)
 {
-	if (UImage* MinimapImage = GetMinimapImage())
+	if (IsValid(CachedMinimapImage))
 	{
-		MinimapImage->SetBrushFromMaterial(MaterialInterface);
+		CachedMinimapImage->SetBrushFromMaterial(MaterialInterface);
 	}
 }
 
 void UMinimapWidget::SetSize(float TheSize)
 {
 	Size = TheSize;
-	UCanvasPanelSlot* CanvasPanelSlot = UWidgetLayoutLibrary::SlotAsCanvasSlot(this);
-	if (CanvasPanelSlot)
+	if (UCanvasPanelSlot* CanvasPanelSlot = Cast<UCanvasPanelSlot>(Slot))
 	{
 		CanvasPanelSlot->SetSize(FVector2D(Size, Size));
 	}
@@ -89,22 +111,22 @@ void UMinimapWidget::SetSize(float TheSize)
 void UMinimapWidget::SetZoom(float TheZoom)
 {
 	Zoom = TheZoom;
-	if (UImage* MinimapImage = GetMinimapImage())
+	if (IsValid(CachedMinimapImage))
 	{
-		MinimapImage->SetRenderScale(FVector2D(Zoom, Zoom));
+		CachedMinimapImage->SetRenderScale(FVector2D(Zoom, Zoom));
 	}
 }
 
 void UMinimapWidget::SetIconsScale(float TheScale)
 {
 	FVector2D ScaleVector = FVector2D(TheScale, TheScale);
-	if (UImage* PlayerImage = GetPlayerImage())
+	if (IsValid(CachedPlayerImage))
 	{
-		PlayerImage->SetRenderScale(ScaleVector);
+		CachedPlayerImage->SetRenderScale(ScaleVector);
 	}
-	if (UImage* LookDirectionImage = GetPlayerLookDirectionImage())
+	if (IsValid(CachedPlayerLookDirectionImage))
 	{
-		LookDirectionImage->SetRenderScale(ScaleVector);
+		CachedPlayerLookDirectionImage->SetRenderScale(ScaleVector);
 	}
 }
 

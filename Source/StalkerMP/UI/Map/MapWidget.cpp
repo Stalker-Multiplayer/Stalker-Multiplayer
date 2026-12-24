@@ -13,10 +13,8 @@
 #include "Components/Overlay.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/OverlaySlot.h"
-#include "Blueprint/WidgetLayoutLibrary.h"
-#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
-#include "Kismet/GameplayStatics.h"
 #include "Engine/UserInterfaceSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -24,8 +22,30 @@
 #include "TimerManager.h"
 #include "UnrealClient.h"
 
+void UMapWidget::CacheWidgetReferences()
+{
+	if (!CachedPOIWidgetsOverlay)
+	{
+		CachedPOIWidgetsOverlay = GetPOIWidgetsOverlay();
+	}
+	if (!CachedMapImage)
+	{
+		CachedMapImage = GetMapImage();
+	}
+	if (!CachedPlayerImage)
+	{
+		CachedPlayerImage = GetPlayerImage();
+	}
+	if (!CachedPlayerLookDirectionImage)
+	{
+		CachedPlayerLookDirectionImage = GetPlayerLookDirectionImage();
+	}
+}
+
 void UMapWidget::NativeConstruct()
 {
+	CacheWidgetReferences();
+
 	Super::NativeConstruct();
 
 	if (!GetWorld())
@@ -43,14 +63,13 @@ void UMapWidget::NativeConstruct()
 		TextureOffset = LevelDataActor->MapTextureOffset;
 		SetZoom(LevelDataActor->MapDefaultZoom);
 
-		UCanvasPanelSlot* CanvasPanelSlot = UWidgetLayoutLibrary::SlotAsCanvasSlot(this);
-		if (CanvasPanelSlot)
+		if (UCanvasPanelSlot* CanvasPanelSlot = Cast<UCanvasPanelSlot>(Slot))
 		{
 			CanvasPanelSlot->SetSize(TextureSize);
 		}
 	}
 
-	GetWorld()->GetTimerManager().SetTimer(CreatePOIWidgetsTimerHandle, this, &UMapWidget::CreatePOIWidgets, 1, false, 0.0);
+	CreatePOIWidgetsTimerHandle = GetWorld()->GetTimerManager().SetTimerForNextTick(this, &UMapWidget::CreatePOIWidgets);
 }
 
 void UMapWidget::NativeDestruct()
@@ -67,6 +86,10 @@ void UMapWidget::NativeDestruct()
 		}
 	}
 	POIWidgets.Reset();
+	CachedPOIWidgetsOverlay = nullptr;
+	CachedMapImage = nullptr;
+	CachedPlayerImage = nullptr;
+	CachedPlayerLookDirectionImage = nullptr;
 	Super::NativeDestruct();
 }
 
@@ -79,14 +102,14 @@ void UMapWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 		FVector PlayerPawnLocation = PlayerController->GetPawn()->GetActorLocation();
 		FVector2D PlayerIconOffset = WorldCoordsToMapCoords(PlayerPawnLocation.X, PlayerPawnLocation.Y);
 
-		if (UImage* PlayerImage = GetPlayerImage())
+		if (IsValid(CachedPlayerImage))
 		{
-			PlayerImage->SetRenderTranslation(PlayerIconOffset);
+			CachedPlayerImage->SetRenderTranslation(PlayerIconOffset);
 		}
-		if (UImage* LookDirectionImage = GetPlayerLookDirectionImage())
+		if (IsValid(CachedPlayerLookDirectionImage))
 		{
-			LookDirectionImage->SetRenderTranslation(PlayerIconOffset);
-			LookDirectionImage->SetRenderTransformAngle(PlayerController->GetControlRotation().Yaw + 90);
+			CachedPlayerLookDirectionImage->SetRenderTranslation(PlayerIconOffset);
+			CachedPlayerLookDirectionImage->SetRenderTransformAngle(PlayerController->GetControlRotation().Yaw + 90);
 		}
 
 		for (UMapPOIWidget* POIWidget : POIWidgets)
@@ -107,10 +130,10 @@ FReply UMapWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FP
 {
 	if (InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton))
 	{
-		return UWidgetBlueprintLibrary::Handled().NativeReply;
+		return FReply::Handled();
 	}
 
-	return UWidgetBlueprintLibrary::Unhandled().NativeReply;
+	return FReply::Unhandled();
 }
 
 FReply UMapWidget::NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
@@ -122,27 +145,24 @@ FReply UMapWidget::NativeOnMouseMove(const FGeometry& InGeometry, const FPointer
 		if (ViewportScale > 0)
 		{
 			SetOffset(Offset + InMouseEvent.GetCursorDelta() / ViewportScale);
-			return UWidgetBlueprintLibrary::Handled().NativeReply;
+			return FReply::Handled();
 		}
 	}
 
-	return UWidgetBlueprintLibrary::Unhandled().NativeReply;
+	return FReply::Unhandled();
 }
 
 void UMapWidget::CreatePOIWidgets()
 {
-	UOverlay* Overlay = GetPOIWidgetsOverlay();
+	UOverlay* Overlay = CachedPOIWidgetsOverlay.Get();
 	if (!Overlay || !GetWorld() || Zoom <= 0)
 	{
 		return;
 	}
 
-	TArray<AActor*> FoundActors;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AMapPOIActor::StaticClass(), FoundActors);
-
-	for (AActor* Actor : FoundActors)
+	for (TActorIterator<AMapPOIActor> It(GetWorld()); It; ++It)
 	{
-		AMapPOIActor* MapPOIActor = Cast<AMapPOIActor>(Actor);
+		AMapPOIActor* MapPOIActor = *It;
 		if (!IsValid(MapPOIActor) || !MapPOIActor->POIWidgetClass.Get())
 		{
 			continue;
@@ -156,7 +176,7 @@ void UMapWidget::CreatePOIWidgets()
 		POIWidget->SetPOIActor(MapPOIActor);
 		if (MapPOIActor->MatchBoxSize)
 		{
-			if (UImage* Image = POIWidget->GetImageWidget())
+			if (UImage* Image = POIWidget->GetCachedImageWidget())
 			{
 				const FVector Scale = MapPOIActor->GetActorScale3D();
 				Image->SetDesiredSizeOverride(WorldCoordsToMapCoords(Scale.X, Scale.Y) / Zoom * 200);
@@ -174,9 +194,9 @@ void UMapWidget::CreatePOIWidgets()
 
 void UMapWidget::SetMaterial(UMaterialInterface* MaterialInterface, FVector2D TheTextureSize)
 {
-	if (UImage* MapImage = GetMapImage())
+	if (IsValid(CachedMapImage))
 	{
-		MapImage->SetBrushFromMaterial(MaterialInterface);
+		CachedMapImage->SetBrushFromMaterial(MaterialInterface);
 	}
 }
 
@@ -188,9 +208,9 @@ void UMapWidget::SetZoom(float TheZoom)
 	}
 	const FVector2D NewOffset = Zoom > 0 ? Offset * TheZoom / Zoom : FVector2D::ZeroVector;
 	Zoom = TheZoom;
-	if (UImage* MapImage = GetMapImage())
+	if (IsValid(CachedMapImage))
 	{
-		MapImage->SetRenderScale(FVector2D(Zoom, Zoom));
+		CachedMapImage->SetRenderScale(FVector2D(Zoom, Zoom));
 	}
 	SetOffset(NewOffset);
 }
@@ -222,13 +242,13 @@ void UMapWidget::SetOffset(FVector2D TheOffset)
 void UMapWidget::SetIconsScale(float TheScale)
 {
 	FVector2D ScaleVector = FVector2D(TheScale, TheScale);
-	if (UImage* PlayerImage = GetPlayerImage())
+	if (IsValid(CachedPlayerImage))
 	{
-		PlayerImage->SetRenderScale(ScaleVector);
+		CachedPlayerImage->SetRenderScale(ScaleVector);
 	}
-	if (UImage* LookDirectionImage = GetPlayerLookDirectionImage())
+	if (IsValid(CachedPlayerLookDirectionImage))
 	{
-		LookDirectionImage->SetRenderScale(ScaleVector);
+		CachedPlayerLookDirectionImage->SetRenderScale(ScaleVector);
 	}
 }
 

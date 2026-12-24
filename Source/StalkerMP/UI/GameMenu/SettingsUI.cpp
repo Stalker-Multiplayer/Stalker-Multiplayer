@@ -58,7 +58,7 @@ bool USettingsUI::NativeOnHandleBackAction()
 
 FReply USettingsUI::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (InKeyEvent.GetKey() == EKeys::Escape)
+	if (InKeyEvent.GetKey() == EKeys::Escape && !InKeyEvent.IsRepeat())
 	{
 		CloseSettings();
 		return FReply::Handled();

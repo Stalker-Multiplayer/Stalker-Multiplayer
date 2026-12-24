@@ -11,6 +11,13 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 
+void UGameUI::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	CachedRootCanvas = GetRootCanvas();
+}
+
 void UGameUI::NativeDestruct()
 {
 	if (UWorld* World = GetWorld())
@@ -18,12 +25,18 @@ void UGameUI::NativeDestruct()
 		World->GetTimerManager().ClearTimer(KilledPlayerVisibleTimerHandler);
 	}
 
+	CachedRootCanvas = nullptr;
+
 	Super::NativeDestruct();
 }
 
 void UGameUI::SetPlayerController(ABasePlayerController* ThePlayerController)
 {
-	UCanvasPanel* Canvas = GetRootCanvas();
+	if (!CachedRootCanvas)
+	{
+		CachedRootCanvas = GetRootCanvas();
+	}
+	UCanvasPanel* Canvas = CachedRootCanvas.Get();
 	if (!IsValid(ThePlayerController) || !Canvas)
 	{
 		return;

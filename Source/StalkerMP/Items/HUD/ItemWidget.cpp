@@ -12,7 +12,6 @@
 
 #include "Components/CanvasPanelSlot.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
-#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/DragDropOperation.h"
 
 
@@ -53,36 +52,37 @@ FReply UItemWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const F
 {
 	if (!IsValid(Item))
 	{
-		return UWidgetBlueprintLibrary::Unhandled().NativeReply;
+		return FReply::Unhandled();
 	}
 
 	if (InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton))
 	{
 		DragOffset = InGeometry.AbsoluteToLocal(InMouseEvent.GetScreenSpacePosition());
 		return UWidgetBlueprintLibrary::DetectDragIfPressed(InMouseEvent, this, EKeys::LeftMouseButton).NativeReply;
-	} else if (InMouseEvent.IsMouseButtonDown(EKeys::RightMouseButton))
+	}
+	else if (InMouseEvent.IsMouseButtonDown(EKeys::RightMouseButton))
 	{
 		Interact();
-		return UWidgetBlueprintLibrary::Handled().NativeReply;
+		return FReply::Handled();
 	}
 
-	return UWidgetBlueprintLibrary::Unhandled().NativeReply;
+	return FReply::Unhandled();
 }
 
 FReply UItemWidget::NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
 	if (!IsValid(Item))
 	{
-		return UWidgetBlueprintLibrary::Unhandled().NativeReply;
+		return FReply::Unhandled();
 	}
 
 	if (InMouseEvent.IsMouseButtonDown(EKeys::LeftMouseButton))
 	{
 		Interact();
-		return UWidgetBlueprintLibrary::Handled().NativeReply;
+		return FReply::Handled();
 	}
 
-	return UWidgetBlueprintLibrary::Unhandled().NativeReply;
+	return FReply::Unhandled();
 }
 
 void UItemWidget::NativeOnDragDetected(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent, UDragDropOperation*& OutOperation)
@@ -147,8 +147,7 @@ void UItemWidget::SetItem(ABaseItem* TheItem)
 
 void UItemWidget::FixIconSize()
 {
-	UCanvasPanelSlot* CanvasPanelSlot = UWidgetLayoutLibrary::SlotAsCanvasSlot(this);
-	if (CanvasPanelSlot)
+	if (UCanvasPanelSlot* CanvasPanelSlot = Cast<UCanvasPanelSlot>(Slot))
 	{
 		CanvasPanelSlot->SetSize(IconImageSize);
 	}

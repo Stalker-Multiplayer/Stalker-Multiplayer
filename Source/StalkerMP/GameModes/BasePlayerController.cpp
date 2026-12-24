@@ -37,8 +37,7 @@ void ABasePlayerController::BeginPlay()
 
 	if (IsLocalController())
 	{
-		SetInputMode(FInputModeGameOnly());
-		bShowMouseCursor = false;
+		ApplyInputConfig(IsMenuOrLobby());
 
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
 		{
@@ -317,6 +316,12 @@ void ABasePlayerController::OnVideoSettingsApplied(const UStalkerGameUserSetting
 
 void ABasePlayerController::OnMenuButtonPressed()
 {
+	if (IsValid(SettingsUI) && SettingsUI->GetVisibility() == ESlateVisibility::Visible)
+	{
+		ShowSettingsUI(false);
+		return;
+	}
+
 	if (IsAnyMenuVisible())
 	{
 		HideAllUI(true);
@@ -392,48 +397,75 @@ void ABasePlayerController::UpdateMouseControl()
 	}
 }
 
-void ABasePlayerController::SetMouseVisible(bool Visible)
+void ABasePlayerController::ApplyInputConfig(bool bUIActive)
 {
-	if (!IsLocalController() || bShowMouseCursor == Visible)
+	if (!IsLocalController())
 	{
 		return;
 	}
 
 	ULocalPlayer* LocalPlayer = GetLocalPlayer();
-	if (!LocalPlayer || !LocalPlayer->ViewportClient || !LocalPlayer->ViewportClient->Viewport)
-	{
-		return;
-	}
+	UCommonUIActionRouterBase* ActionRouter = LocalPlayer
+		? ULocalPlayer::GetSubsystem<UCommonUIActionRouterBase>(LocalPlayer)
+		: nullptr;
 
-	FViewport* Viewport = LocalPlayer->ViewportClient->Viewport;
-	UCommonUIActionRouterBase* ActionRouter = ULocalPlayer::GetSubsystem<UCommonUIActionRouterBase>(LocalPlayer);
-	if (Visible)
+	if (bUIActive)
 	{
-		SetInputMode(FInputModeGameAndUI());
 		if (ActionRouter)
 		{
 			ActionRouter->SetActiveUIInputConfig(FUIInputConfig(ECommonInputMode::All, EMouseCaptureMode::NoCapture, false));
 		}
-		Viewport->SetMouse(Viewport->GetSizeXY().X / 2, Viewport->GetSizeXY().Y / 2);
+		else
+		{
+			SetInputMode(FInputModeGameAndUI());
+		}
 	}
 	else
 	{
-		SetInputMode(FInputModeGameOnly());
 		if (ActionRouter)
 		{
 			ActionRouter->SetActiveUIInputConfig(FUIInputConfig(ECommonInputMode::Game, EMouseCaptureMode::CapturePermanently));
 		}
+		else
+		{
+			SetInputMode(FInputModeGameOnly());
+		}
+
 		if (FSlateApplication::IsInitialized())
 		{
 			FSlateApplication::Get().SetAllUserFocusToGameViewport();
 		}
 	}
-	bShowMouseCursor = Visible;
+
+	SetShowMouseCursor(bUIActive);
+}
+
+void ABasePlayerController::SetMouseVisible(bool Visible)
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	const bool bChanged = (bShowMouseCursor != Visible);
+	ApplyInputConfig(Visible);
+
+	if (Visible && bChanged)
+	{
+		if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
+		{
+			if (LocalPlayer->ViewportClient && LocalPlayer->ViewportClient->Viewport)
+			{
+				FViewport* Viewport = LocalPlayer->ViewportClient->Viewport;
+				Viewport->SetMouse(Viewport->GetSizeXY().X / 2, Viewport->GetSizeXY().Y / 2);
+			}
+		}
+	}
 }
 
 void ABasePlayerController::ShowGameMenuUI(bool Show)
 {
-	if (GameMenuUI)
+	if (IsValid(GameMenuUI))
 	{
 		GameMenuUI->SetVisibility(Show ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		if (Show)
@@ -450,7 +482,7 @@ void ABasePlayerController::ShowGameMenuUI(bool Show)
 
 void ABasePlayerController::ShowSettingsUI(bool Show)
 {
-	if (SettingsUI)
+	if (IsValid(SettingsUI))
 	{
 		SettingsUI->SetVisibility(Show ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		if (Show)
@@ -460,6 +492,10 @@ void ABasePlayerController::ShowSettingsUI(bool Show)
 		else
 		{
 			SettingsUI->DeactivateWidget();
+			if (IsValid(GameMenuUI) && GameMenuUI->GetVisibility() == ESlateVisibility::Visible)
+			{
+				GameMenuUI->SetFocus();
+			}
 		}
 		UpdateMouseControl();
 	}

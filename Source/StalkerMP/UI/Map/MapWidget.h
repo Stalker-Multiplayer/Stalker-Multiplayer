@@ -43,10 +43,22 @@ private:
 
 
 	UPROPERTY()
-		TArray<UMapPOIWidget*> POIWidgets;
+		TArray<TObjectPtr<UMapPOIWidget>> POIWidgets;
 
 	UPROPERTY()
 		FTimerHandle CreatePOIWidgetsTimerHandle;
+
+	UPROPERTY(Transient)
+		TObjectPtr<UOverlay> CachedPOIWidgetsOverlay;
+
+	UPROPERTY(Transient)
+		TObjectPtr<UImage> CachedMapImage;
+
+	UPROPERTY(Transient)
+		TObjectPtr<UImage> CachedPlayerImage;
+
+	UPROPERTY(Transient)
+		TObjectPtr<UImage> CachedPlayerLookDirectionImage;
 
 
 protected:
@@ -67,12 +79,14 @@ protected:
 		FVector2D Offset = FVector2D(0, 0);
 
 	UPROPERTY()
-		ABasePlayerController* PlayerController;
+		TObjectPtr<ABasePlayerController> PlayerController;
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
 private:
+
+	void CacheWidgetReferences();
 
 	UFUNCTION()
 		void CreatePOIWidgets();
