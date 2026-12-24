@@ -18,7 +18,7 @@ AItemSpawner::AItemSpawner()
 	PrimaryActorTick.bCanEverTick = false;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 
-	//bNetLoadOnClient = false;
+	// Keep bNetLoadOnClient enabled so clients can count spawners in BRSpawnZonePOIActor::BeginPlay().
 	SetActorHiddenInGame(true);
 
 	SpawnBox = CreateDefaultSubobject<UBoxComponent>(TEXT("SpawnBox"));

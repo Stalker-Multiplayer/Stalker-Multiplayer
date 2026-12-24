@@ -8,7 +8,6 @@
 
 class AController;
 class UAbilitySystemComponent;
-class UDamageType;
 class UHealthComponent;
 class USoundBase;
 class UZoneHealthSet;
@@ -75,9 +74,7 @@ protected:
 	void Multicast_PlayHurtSound();
 
 private:
-	UFUNCTION()
-	void HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
-		AController* InstigatedBy, AActor* DamageCauser);
+	void HandleDamageApplied(float ActualDamage, AActor* DamageCauser, AController* InstigatedBy, FGameplayTag DamageTypeTag);
 
 	UFUNCTION()
 	void OnRep_IsDead();

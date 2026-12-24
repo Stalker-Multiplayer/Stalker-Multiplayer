@@ -41,7 +41,7 @@
 
 ### 3.2. Урон, лечение и смерть
 - Вся логика изменения HP на сервере проходит через [UHealthComponent](Source/StalkerMP/Health/HealthComponent.cpp) → мгновенные эффекты GAS → [UZoneHealthSet](Source/StalkerMP/Health/ZoneHealthSet.cpp).
-- `ReceiveDamage` (через `OnTakeAnyDamage`) и урон падения в `Landed` вызывают `TryApplyDamage`; `AMedicineItem::AfterUse` вызывает `TryHeal`.
+- Оружие (`ABaseWeaponItem::Server_OnHit_Implementation`) и урон падения (`APlayerCharacter::Landed`) вызывают `UHealthComponent::TryApplyDamage` напрямую с тегами `Damage.Type.Bullet` / `Damage.Type.Fall`; `AMedicineItem::AfterUse` вызывает `TryHeal`. Реакции на полученный урон (эффект боли у игрока, `UAISense_Damage` и звук боли у NPC) подписаны на серверный делегат `UHealthComponent::OnDamageApplied`.
 - При длительном лечении (`BandageItem`, `FirstAidKitItem`) `DoLongAction` запускает серверный таймер. Спринт, потеря управления, смерть или смена `InventoryRevision` (включая потерю и возврат предмета) отменяют или инвалидируют завершение.
 - При первом переходе HP к `0` на сервере срабатывает `OnOutOfHealth` → `APlayerCharacter::Die`: выставляется `IsDead`, один раз спавнится [ADeadBodyBackpack](Source/StalkerMP/Items/DeadBodyBackpack.cpp) и переносится инвентарь. `OnRep_IsDead` восстанавливает состояние тела у поздних клиентов; звук смерти уходит через `Unreliable` multicast.
 

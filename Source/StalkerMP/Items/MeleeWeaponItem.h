@@ -68,7 +68,7 @@ protected:
 	UFUNCTION(Server, Reliable, WithValidation)
 		void Server_SpawnHitEffects(const FHitResult &SweepResult);
 
-	UFUNCTION(NetMulticast, Reliable)
+	UFUNCTION(NetMulticast, Unreliable)
 		void Multicast_SpawnHitEffects(const FHitResult &SweepResult);
 
 

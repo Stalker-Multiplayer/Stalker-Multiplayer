@@ -8,6 +8,9 @@ namespace ZoneGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Data_RadiationRemoval, "Data.RadiationRemoval");
 	UE_DEFINE_GAMEPLAY_TAG(Data_RadiationResistance, "Data.RadiationResistance");
 
+	UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Bullet, "Damage.Type.Bullet");
+	UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Fall, "Damage.Type.Fall");
+
 	UE_DEFINE_GAMEPLAY_TAG(Hazard_Radiation, "Hazard.Radiation");
 	UE_DEFINE_GAMEPLAY_TAG(Immunity_Hazard_Radiation, "Immunity.Hazard.Radiation");
 	UE_DEFINE_GAMEPLAY_TAG(State_Hazard_Radiation, "State.Hazard.Radiation");

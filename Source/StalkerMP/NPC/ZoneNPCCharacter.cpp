@@ -5,7 +5,6 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
-#include "GameFramework/DamageType.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "Perception/AISense_Damage.h"
@@ -45,6 +44,7 @@ void AZoneNPCCharacter::PostInitializeComponents()
 	{
 		AbilitySystem->InitAbilityActorInfo(this, this);
 		HealthComponent->OnOutOfHealth.BindUObject(this, &AZoneNPCCharacter::Die);
+		HealthComponent->OnDamageApplied.AddUObject(this, &AZoneNPCCharacter::HandleDamageApplied);
 		HealthComponent->InitializeHealth(*AbilitySystem, *HealthSet, InitialMaxHealth);
 
 		if (!InitialTags.IsEmpty())
@@ -57,20 +57,10 @@ void AZoneNPCCharacter::PostInitializeComponents()
 void AZoneNPCCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-
-	if (HasAuthority() && !bIsDead)
-	{
-		OnTakeAnyDamage.AddUniqueDynamic(this, &AZoneNPCCharacter::HandleTakeAnyDamage);
-	}
 }
 
 void AZoneNPCCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (HasAuthority())
-	{
-		OnTakeAnyDamage.RemoveDynamic(this, &AZoneNPCCharacter::HandleTakeAnyDamage);
-	}
-
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -94,27 +84,23 @@ float AZoneNPCCharacter::GetRadiationResistance() const
 	return bIsDead || !HealthSet ? 0.f : HealthSet->GetRadiationResistance();
 }
 
-void AZoneNPCCharacter::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
-	AController* InstigatedBy, AActor* DamageCauser)
+void AZoneNPCCharacter::HandleDamageApplied(float ActualDamage, AActor* DamageCauser, AController* InstigatedBy, FGameplayTag DamageTypeTag)
 {
-	if (HasAuthority() && !bIsDead && HealthComponent)
+	if (HasAuthority() && !bIsDead && ActualDamage > 0.f)
 	{
-		if (HealthComponent->TryApplyDamage(Damage, InstigatedBy, DamageCauser, DamageType) > 0.f && !bIsDead)
+		AActor* InstigatorActor = InstigatedBy ? static_cast<AActor*>(InstigatedBy->GetPawn()) : nullptr;
+		if (!InstigatorActor)
 		{
-			AActor* InstigatorActor = InstigatedBy ? static_cast<AActor*>(InstigatedBy->GetPawn()) : nullptr;
-			if (!InstigatorActor)
-			{
-				InstigatorActor = DamageCauser;
-			}
-			UAISense_Damage::ReportDamageEvent(
-				GetWorld(),
-				this,
-				InstigatorActor,
-				Damage,
-				InstigatorActor ? InstigatorActor->GetActorLocation() : GetActorLocation(),
-				GetActorLocation());
-			Multicast_PlayHurtSound();
+			InstigatorActor = DamageCauser;
 		}
+		UAISense_Damage::ReportDamageEvent(
+			GetWorld(),
+			this,
+			InstigatorActor,
+			ActualDamage,
+			InstigatorActor ? InstigatorActor->GetActorLocation() : GetActorLocation(),
+			GetActorLocation());
+		Multicast_PlayHurtSound();
 	}
 }
 
@@ -134,7 +120,6 @@ void AZoneNPCCharacter::Die(AController* InstigatedBy, AActor* DamageCauser)
 	}
 
 	bIsDead = true;
-	OnTakeAnyDamage.RemoveDynamic(this, &AZoneNPCCharacter::HandleTakeAnyDamage);
 	ApplyDeathState();
 	OnNPCDead.Broadcast(this);
 	ForceNetUpdate();

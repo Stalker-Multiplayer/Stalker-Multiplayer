@@ -8,7 +8,6 @@
 #include "AbilitySystemComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
-#include "GameFramework/DamageType.h"
 #include "GameFramework/Pawn.h"
 
 UHealthComponent::UHealthComponent()
@@ -67,6 +66,7 @@ void UHealthComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		OutOfHealthHandle.Reset();
 	}
 	OnOutOfHealth.Unbind();
+	OnDamageApplied.Clear();
 	Attributes = nullptr;
 	Super::EndPlay(EndPlayReason);
 }
@@ -137,14 +137,14 @@ void UHealthComponent::RemoveRadiationSicknessEffect()
 	RadiationSicknessHandle.Invalidate();
 }
 
-float UHealthComponent::TryApplyDamage(float Amount, AController* InstigatedBy, AActor* DamageCauser, const UDamageType* DamageType)
+float UHealthComponent::TryApplyDamage(float Amount, AController* InstigatedBy, AActor* DamageCauser, FGameplayTag DamageTypeTag)
 {
-	return Apply(EChange::Damage, Amount, InstigatedBy, DamageCauser, DamageType);
+	return Apply(EChange::Damage, Amount, InstigatedBy, DamageCauser, DamageTypeTag);
 }
 
 float UHealthComponent::TryHeal(float Amount, AActor* Source)
 {
-	return Apply(EChange::Healing, Amount, nullptr, Source, nullptr);
+	return Apply(EChange::Healing, Amount, nullptr, Source, FGameplayTag());
 }
 
 float UHealthComponent::TryRemoveRadiation(float Amount, AActor* Source)
@@ -186,7 +186,7 @@ float UHealthComponent::TryRemoveRadiation(float Amount, AActor* Source)
 	return FMath::Max(0.f, Previous - Current);
 }
 
-float UHealthComponent::Apply(EChange Change, float Amount, AController* InstigatedBy, AActor* Source, const UDamageType* DamageType)
+float UHealthComponent::Apply(EChange Change, float Amount, AController* InstigatedBy, AActor* Source, FGameplayTag DamageTypeTag)
 {
 	AActor* Body = GetOwner();
 	if (!IsValid(Body) || !Body->HasAuthority() || Body->IsActorBeingDestroyed() || !Attributes || !GetWorld())
@@ -202,7 +202,8 @@ float UHealthComponent::Apply(EChange Change, float Amount, AController* Instiga
 		UE_LOG(LogStalkerPlayer, Verbose,
 			TEXT("Health body=%s id=%u time=%.3f change=%s amount=%g instigator=%s source=%s type=%s old=%g new=%g result=%s"),
 			*Body->GetName(), Id, GetWorld()->GetTimeSeconds(), bDamage ? TEXT("damage") : TEXT("healing"), Amount,
-			*GetNameSafe(InstigatedBy), *GetNameSafe(Source), *GetNameSafe(DamageType), Previous, Current, Result);
+			*GetNameSafe(InstigatedBy), *GetNameSafe(Source),
+			DamageTypeTag.IsValid() ? *DamageTypeTag.ToString() : TEXT("None"), Previous, Current, Result);
 	};
 
 	if (bApplyingChange || Previous <= 0.f || !FMath::IsFinite(Amount) || Amount <= 0.f
@@ -230,10 +231,6 @@ float UHealthComponent::Apply(EChange Change, float Amount, AController* Instiga
 	}
 	FGameplayEffectContextHandle Context = AbilitySystem->MakeEffectContext();
 	Context.AddInstigator(bDamage ? Initiator : Body, Source);
-	if (DamageType)
-	{
-		Context.AddSourceObject(DamageType);
-	}
 
 	const TSubclassOf<UGameplayEffect> Effect = bDamage ? UZoneDamageEffect::StaticClass() : UZoneHealEffect::StaticClass();
 	const FGameplayEffectSpecHandle Spec = AbilitySystem->MakeOutgoingSpec(Effect, 1.f, Context);
@@ -243,6 +240,10 @@ float UHealthComponent::Apply(EChange Change, float Amount, AController* Instiga
 		return 0.f;
 	}
 	Spec.Data->SetSetByCallerMagnitude(bDamage ? ZoneHealth::Damage : ZoneHealth::Healing, Amount);
+	if (bDamage && DamageTypeTag.IsValid())
+	{
+		Spec.Data->AddDynamicAssetTag(DamageTypeTag);
+	}
 
 	const FActiveGameplayEffectHandle Result = AbilitySystem->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
 	if (!Attributes || !IsValid(Body) || Body->IsActorBeingDestroyed())
@@ -258,5 +259,9 @@ float UHealthComponent::Apply(EChange Change, float Amount, AController* Instiga
 	}
 
 	LogRequest(TEXT("applied"), Current);
+	if (bDamage)
+	{
+		OnDamageApplied.Broadcast(Delta, Source, InstigatedBy, DamageTypeTag);
+	}
 	return Delta;
 }

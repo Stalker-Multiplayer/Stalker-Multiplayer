@@ -10,7 +10,6 @@
 #include "AbilitySystemComponent.h"
 #include "GameplayEffectComponents/TargetTagRequirementsGameplayEffectComponent.h"
 #include "GameFramework/Controller.h"
-#include "GameFramework/DamageType.h"
 #include <limits>
 
 TEST_CLASS_WITH_FLAGS(InstantEffects, "StalkerMP.Health", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -64,7 +63,7 @@ TEST_CLASS_WITH_FLAGS(InstantEffects, "StalkerMP.Health", EAutomationTestFlags::
 	TEST_METHOD(EffectPreservesContextAndRejectsReentry)
 	{
 		auto& Source = SpawnOtherBody();
-		const UDamageType* DamageType = GetDefault<UDamageType>();
+		const FGameplayTag DamageTypeTag = ZoneGameplayTags::Damage_Type_Bullet;
 		int32 Applications = 0;
 		const FDelegateHandle Applied = ASC->OnGameplayEffectAppliedDelegateToSelf.AddLambda(
 			[&](UAbilitySystemComponent*, const FGameplayEffectSpec& Spec, FActiveGameplayEffectHandle)
@@ -73,16 +72,56 @@ TEST_CLASS_WITH_FLAGS(InstantEffects, "StalkerMP.Health", EAutomationTestFlags::
 				const FGameplayEffectContextHandle& Context = Spec.GetContext();
 				ASSERT_THAT(IsNull(Context.GetInstigator()));
 				ASSERT_THAT(IsTrue(Context.GetEffectCauser() == &Source));
-				ASSERT_THAT(IsTrue(Context.GetSourceObject() == DamageType));
+				ASSERT_THAT(IsTrue(Spec.GetDynamicAssetTags().HasTagExact(DamageTypeTag)));
 				if (Applications == 1)
 				{
 					ASSERT_THAT(IsNear(0.f, Health->TryHeal(1.f), Tolerance));
 				}
 			});
-		Health->TryApplyDamage(2.f, nullptr, &Source, DamageType);
+		Health->TryApplyDamage(2.f, nullptr, &Source, DamageTypeTag);
 		ASC->OnGameplayEffectAppliedDelegateToSelf.Remove(Applied);
 		ASSERT_THAT(AreEqual(1, Applications));
 		ASSERT_THAT(IsNear(98.f, Body->GetHealth(), Tolerance));
+	}
+
+	TEST_METHOD(DamageTypeTagAndOnDamageAppliedDelegate)
+	{
+		auto& Source = SpawnOtherBody();
+		int32 CallbackCount = 0;
+		float LastDamage = 0.f;
+		AActor* LastCauser = nullptr;
+		AController* LastInstigator = nullptr;
+		FGameplayTag LastTag;
+
+		const FDelegateHandle Handle = Health->OnDamageApplied.AddLambda(
+			[&](float ActualDamage, AActor* DamageCauser, AController* InstigatedBy, FGameplayTag DamageTypeTag)
+			{
+				++CallbackCount;
+				LastDamage = ActualDamage;
+				LastCauser = DamageCauser;
+				LastInstigator = InstigatedBy;
+				LastTag = DamageTypeTag;
+			});
+
+		ASSERT_THAT(IsNear(15.f, Health->TryApplyDamage(15.f, nullptr, &Source, ZoneGameplayTags::Damage_Type_Bullet), Tolerance));
+		ASSERT_THAT(AreEqual(1, CallbackCount));
+		ASSERT_THAT(IsNear(15.f, LastDamage, Tolerance));
+		ASSERT_THAT(IsTrue(LastCauser == &Source));
+		ASSERT_THAT(IsNull(LastInstigator));
+		ASSERT_THAT(IsTrue(LastTag == ZoneGameplayTags::Damage_Type_Bullet));
+
+		ASSERT_THAT(IsNear(10.f, Health->TryApplyDamage(10.f, nullptr, Body, ZoneGameplayTags::Damage_Type_Fall), Tolerance));
+		ASSERT_THAT(AreEqual(2, CallbackCount));
+		ASSERT_THAT(IsNear(10.f, LastDamage, Tolerance));
+		ASSERT_THAT(IsTrue(LastCauser == Body));
+		ASSERT_THAT(IsTrue(LastTag == ZoneGameplayTags::Damage_Type_Fall));
+
+		// Healing and invalid damage must not trigger OnDamageApplied.
+		Health->TryHeal(5.f, Body);
+		Health->TryApplyDamage(0.f, nullptr, &Source, ZoneGameplayTags::Damage_Type_Bullet);
+		ASSERT_THAT(AreEqual(2, CallbackCount));
+
+		Health->OnDamageApplied.Remove(Handle);
 	}
 
 	TEST_METHOD(InvalidAmountsLeaveHealthUnchanged)

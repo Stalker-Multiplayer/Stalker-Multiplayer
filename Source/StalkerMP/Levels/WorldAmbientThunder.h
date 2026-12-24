@@ -101,7 +101,7 @@ private:
 	UFUNCTION()
 		void ShowThunder();
 
-	UFUNCTION(NetMulticast, Reliable)
+	UFUNCTION(NetMulticast, Unreliable)
 		void Multicast_ShowThunder(FRotator LightRotator, int ThunderSoundIndex, float NewSoundDelay);
 
 	UFUNCTION()

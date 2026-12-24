@@ -151,7 +151,7 @@ protected:
 	UFUNCTION(Server, Reliable, WithValidation)
 		void Server_OnAttack(const TArray<FTransform>& SpawnTransforms, const TArray<int>& attackIds);
 
-	UFUNCTION(NetMulticast, Reliable)
+	UFUNCTION(NetMulticast, Unreliable)
 		void Multicast_OnAttack(const TArray<FTransform>& SpawnTransforms);
 
 	UFUNCTION(Server, Reliable, WithValidation)

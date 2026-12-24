@@ -104,7 +104,7 @@ void AMeleeWeaponItem::Server_SpawnHitEffects_Implementation(const FHitResult &S
 
 bool AMeleeWeaponItem::Server_SpawnHitEffects_Validate(const FHitResult &SweepResult)
 {
-	return true;
+	return !SweepResult.ImpactPoint.ContainsNaN() && !SweepResult.Location.ContainsNaN();
 }
 
 void AMeleeWeaponItem::Multicast_SpawnHitEffects_Implementation(const FHitResult &SweepResult)

@@ -492,11 +492,10 @@ private:
 
 	// Status
 
-	UFUNCTION()
-		void ReceiveDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser);
+	void HandleDamageApplied(float ActualDamage, AActor* DamageCauser, AController* InstigatedBy, FGameplayTag DamageTypeTag);
 
 	UFUNCTION(Client, Reliable)
-		void Client_OnDamageReceived(float Damage, const UDamageType* DamageType, AActor* DamageCauser);
+		void Client_OnDamageReceived(float Damage);
 
 	UFUNCTION()
 		void Die(AController* InstigatedBy, AActor* DamageCauser);
@@ -736,10 +735,10 @@ public:
 	UFUNCTION(Client, Reliable, BlueprintCallable)
 		void Client_PlaySound(USoundBase* Sound);
 
-	UFUNCTION(NetMulticast, Reliable, BlueprintCallable)
+	UFUNCTION(NetMulticast, Unreliable, BlueprintCallable)
 		void Multicast_PlaySound(USoundBase* Sound);
 
-	UFUNCTION(NetMulticast, Reliable, BlueprintCallable)
+	UFUNCTION(NetMulticast, Unreliable, BlueprintCallable)
 		void Multicast_PlaySoundAttached(USoundBase* Sound);
 
 	UFUNCTION()

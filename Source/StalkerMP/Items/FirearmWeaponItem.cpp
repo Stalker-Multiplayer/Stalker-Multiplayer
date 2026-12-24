@@ -44,6 +44,7 @@ void AFirearmWeaponItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AFirearmWeaponItem, HasSilencer);
 	DOREPLIFETIME(AFirearmWeaponItem, HasLauncher);
 	DOREPLIFETIME(AFirearmWeaponItem, IsReloading);
+	DOREPLIFETIME_CONDITION(AFirearmWeaponItem, Ammo, COND_OwnerOnly);
 }
 
 void AFirearmWeaponItem::BeginPlay()
@@ -98,11 +99,6 @@ void AFirearmWeaponItem::AddItemDetailArguments(FFormatNamedArguments& Args) con
 void AFirearmWeaponItem::SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter)
 {
 	Super::SetPlayerCharacter(ThePlayerCharacter);
-
-	if (ThePlayerCharacter && HasAuthority())
-	{
-		Client_UpdateAmmo(Ammo);
-	}
 }
 
 void AFirearmWeaponItem::OnUnequipped()
@@ -124,11 +120,6 @@ void AFirearmWeaponItem::OnUnequipped()
 	RecoilFrameRemaining = 0.0f;
 	CurrentVerticalRecoil = 0.0f;
 	CurrentHorizontalRecoil = 0.0f;
-}
-
-void AFirearmWeaponItem::OnPossess()
-{
-	Client_UpdateAmmo(Ammo);
 }
 
 
@@ -560,11 +551,6 @@ void AFirearmWeaponItem::Server_StartReload_Implementation()
 	GetWorld()->GetTimerManager().SetTimer(ReloadTimerHandle, this, &AFirearmWeaponItem::OnReloadStep, ReloadTime, false);
 }
 
-bool AFirearmWeaponItem::Server_StartReload_Validate()
-{
-	return true;
-}
-
 void AFirearmWeaponItem::OnReloadStep()
 {
 	if (!HasAuthority() || !IsReloading)
@@ -581,7 +567,6 @@ void AFirearmWeaponItem::OnReloadStep()
 	const int AmmoToAdd = ReloadType == EReloadType::Single ? 1 : FMath::Min(Available, MaxAmmo - Ammo);
 	InventoryComponent->RemoveFromStacks(AmmoItemClass, AmmoToAdd);
 	Ammo += AmmoToAdd;
-	Client_UpdateAmmo(Ammo);
 
 	if (ReloadType == EReloadType::Single && CanReload())
 	{
@@ -650,14 +635,9 @@ void AFirearmWeaponItem::Server_CancelReload_Implementation()
 	ResetReload();
 }
 
-bool AFirearmWeaponItem::Server_CancelReload_Validate()
+void AFirearmWeaponItem::OnRep_Ammo()
 {
-	return true;
-}
-
-void AFirearmWeaponItem::Client_UpdateAmmo_Implementation(int NewAmmo)
-{
-	Ammo = NewAmmo;
+	Ammo = FMath::Max(0, Ammo);
 }
 
 float AFirearmWeaponItem::GetMaxBulletSpreadRad() const
@@ -673,7 +653,6 @@ float AFirearmWeaponItem::GetInaccuracyRad()
 void AFirearmWeaponItem::SetAmmo(int NewAmmo)
 {
 	Ammo = NewAmmo;
-	Client_UpdateAmmo(NewAmmo);
 }
 
 // ------------------------------------------------------------------------- Effects --------------------------------------------------------------------------

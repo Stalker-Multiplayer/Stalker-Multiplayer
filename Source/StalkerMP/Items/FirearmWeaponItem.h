@@ -45,7 +45,6 @@ private:
 	virtual void AddItemDetailArguments(FFormatNamedArguments& Args) const override;
 	virtual void SetPlayerCharacter(APlayerCharacter* ThePlayerCharacter) override;
 	virtual void OnUnequipped() override;
-	virtual void OnPossess() override;
 
 	virtual bool CanFire() override;
 	virtual void StartFiring() override;
@@ -133,7 +132,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Firing")
 		int MaxAmmo = 1;
 
-	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Firing")
+	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, ReplicatedUsing = OnRep_Ammo, Category = "Firing")
 		int Ammo = 0;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Firing")
@@ -221,8 +220,8 @@ private:
 	void UpdateRecoil(float DeltaSeconds, APlayerController& LocalController);
 	void UpdateInaccuracy(float DeltaSeconds, APlayerCharacter& Character);
 
-	UFUNCTION(Client, Reliable)
-		void Client_UpdateAmmo(int NewAmmo);
+	UFUNCTION()
+		void OnRep_Ammo();
 
 
 	// Etc
@@ -234,7 +233,7 @@ private:
 	UFUNCTION()
 		void OnRep_IsReloading();
 
-	UFUNCTION(Server, Reliable, WithValidation)
+	UFUNCTION(Server, Reliable)
 		void Server_StartReload();
 
 	UFUNCTION()
@@ -243,7 +242,7 @@ private:
 	UFUNCTION(Client, Reliable)
 		void Client_CancelReload();
 
-	UFUNCTION(Server, Reliable, WithValidation)
+	UFUNCTION(Server, Reliable)
 		void Server_CancelReload();
 
 	UFUNCTION()

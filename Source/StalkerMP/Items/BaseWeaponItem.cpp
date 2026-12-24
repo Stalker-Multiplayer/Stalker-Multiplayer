@@ -9,13 +9,12 @@
 #include "StalkerMP/Items/InventoryComponent.h"
 #include "StalkerMP/Items/WeaponFPPAnimation.h"
 #include "StalkerMP/Items/WeaponTPPAnimation.h"
-#include "StalkerMP/DamageTypes/BulletDamageType.h"
+#include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
 #include "StalkerMP/Health/HealthComponent.h"
 
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
-#include "Engine/DamageEvents.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
@@ -201,7 +200,7 @@ void ABaseWeaponItem::Server_OnAttack_Implementation(const TArray<FTransform>& S
 
 bool ABaseWeaponItem::Server_OnAttack_Validate(const TArray<FTransform>& SpawnTransforms, const TArray<int>& attackIds)
 {
-	return true;
+	return SpawnTransforms.Num() <= 64 && attackIds.Num() <= 64;
 }
 
 void ABaseWeaponItem::Multicast_OnAttack_Implementation(const TArray<FTransform>& SpawnTransforms)
@@ -256,19 +255,26 @@ void ABaseWeaponItem::Server_OnHit_Implementation(const FHitResult& SweepResult,
 
 		AArmorItem* Armor = DamagedCharacter->GetArmorItem();
 		const float ArmorScale = Armor ? 1.0f - Armor->GetBulletDamageReduction(BodyPart) : 1.0f;
-		DamagedCharacter->TakeDamage(BaseDamage * BodyPartScale * ArmorScale * DamageScale, FDamageEvent(UBulletDamageType::StaticClass()), PlayerCharacter->GetController(), PlayerCharacter);
+		const float FinalDamage = BaseDamage * BodyPartScale * ArmorScale * DamageScale;
+		if (UHealthComponent* TargetHealth = DamagedCharacter->GetHealthComponent())
+		{
+			TargetHealth->TryApplyDamage(FinalDamage, PlayerCharacter->GetController(), PlayerCharacter, ZoneGameplayTags::Damage_Type_Bullet);
+		}
 		return;
 	}
 
-	if (IsValid(HitActor) && HitActor->CanBeDamaged() && HitActor->FindComponentByClass<UHealthComponent>())
+	if (IsValid(HitActor) && HitActor->CanBeDamaged())
 	{
-		HitActor->TakeDamage(BaseDamage * DamageScale, FDamageEvent(UBulletDamageType::StaticClass()), PlayerCharacter->GetController(), PlayerCharacter);
+		if (UHealthComponent* TargetHealth = HitActor->FindComponentByClass<UHealthComponent>())
+		{
+			TargetHealth->TryApplyDamage(BaseDamage * DamageScale, PlayerCharacter->GetController(), PlayerCharacter, ZoneGameplayTags::Damage_Type_Bullet);
+		}
 	}
 }
 
 bool ABaseWeaponItem::Server_OnHit_Validate(const FHitResult& SweepResult, float DamageScale, int attackId)
 {
-	return true;
+	return FMath::IsFinite(DamageScale) && DamageScale >= 0.0f && DamageScale <= 10.0f;
 }
 
 

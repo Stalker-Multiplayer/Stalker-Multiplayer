@@ -27,8 +27,6 @@
 #include "StalkerMP/Items/MeleeWeaponItem.h"
 #include "StalkerMP/Items/FirearmWeaponItem.h"
 #include "StalkerMP/Items/InventoryComponent.h"
-#include "StalkerMP/DamageTypes/BulletDamageType.h"
-#include "StalkerMP/DamageTypes/FallDamageType.h"
 
 #include "AbilitySystemComponent.h"
 #include "Components/AudioComponent.h"
@@ -42,7 +40,6 @@
 #include "Engine/Scene.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
-#include "Engine/DamageEvents.h"
 #include "Materials/MaterialInterface.h"
 #include "TimerManager.h"
 #include "Camera/CameraComponent.h"
@@ -224,6 +221,7 @@ void APlayerCharacter::PostInitializeComponents()
 	if (HasAuthority() && GetWorld() && GetWorld()->IsGameWorld())
 	{
 		HealthComponent->OnOutOfHealth.BindUObject(this, &APlayerCharacter::Die);
+		HealthComponent->OnDamageApplied.AddUObject(this, &APlayerCharacter::HandleDamageApplied);
 		HealthComponent->InitializeHealth(*AbilitySystem, *HealthSet, MaxHealth);
 	}
 }
@@ -231,12 +229,6 @@ void APlayerCharacter::PostInitializeComponents()
 void APlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-
-	if (HasAuthority() && !IsDead)
-	{
-		OnTakeAnyDamage.AddUniqueDynamic(this, &APlayerCharacter::ReceiveDamage);
-
-	}
 
 	if (!ArmorItem || GetNetMode() == NM_DedicatedServer)
 	{
@@ -261,7 +253,6 @@ void APlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (HasAuthority())
 	{
 		RemoveArmorPassiveEffect();
-		OnTakeAnyDamage.RemoveDynamic(this, &APlayerCharacter::ReceiveDamage);
 		AfterLongAction.Unbind();
 		GetWorld()->GetTimerManager().ClearAllTimersForObject(this);
 		if (EndPlayReason == EEndPlayReason::Destroyed && InventoryComponent)
@@ -409,7 +400,7 @@ void APlayerCharacter::Landed(const FHitResult& Hit)
 		{
 			const float FallDamage = -VerticalVelocity / 10.0f;
 
-			TakeDamage(FallDamage, FDamageEvent(UFallDamageType::StaticClass()), nullptr, nullptr);
+			HealthComponent->TryApplyDamage(FallDamage, GetController(), this, ZoneGameplayTags::Damage_Type_Fall);
 
 			if (FirearmWeaponItem && WeaponHoldState == EWeaponHoldState::Reloading)
 			{
@@ -658,22 +649,15 @@ void APlayerCharacter::StopAttackAnimation()
 
 // ------------------------------------------------------------------------- Status --------------------------------------------------------------------------
 
-void APlayerCharacter::ReceiveDamage(AActor* DamagedActor, float Damage, const class UDamageType* DamageType, class AController* InstigatedBy, AActor* DamageCauser)
+void APlayerCharacter::HandleDamageApplied(float ActualDamage, AActor* DamageCauser, AController* InstigatedBy, FGameplayTag DamageTypeTag)
 {
-	if (!HasAuthority() || IsDead || !FMath::IsFinite(Damage) || Damage <= 0.0f)
+	if (HasAuthority() && !IsDead && ActualDamage > 0.f)
 	{
-		return;
-	}
-
-	// Preserve the balance of existing one-shot sources. Continuous inputs use TryApplyDamage directly.
-	const float Rounded = FMath::CeilToFloat(FMath::Min(Damage, GetHealth()));
-	if (HealthComponent->TryApplyDamage(Rounded, InstigatedBy, DamageCauser, DamageType) > 0.f && !IsDead)
-	{
-		Client_OnDamageReceived(Damage, DamageType, DamageCauser);
+		Client_OnDamageReceived(ActualDamage);
 	}
 }
 
-void APlayerCharacter::Client_OnDamageReceived_Implementation(float Damage, const class UDamageType* DamageType, AActor* DamageCauser)
+void APlayerCharacter::Client_OnDamageReceived_Implementation(float Damage)
 {
 	if (!IsDead && IsLocallyControlled())
 	{
