@@ -49,25 +49,6 @@
 			"Enabled": true
 		},
 		{
-			"Name": "MeshToTerrain",
-			"Enabled": false,
-			"MarketplaceURL": "com.epicgames.launcher://ue/marketplace/content/5f247eef8a4d4392908840c455f94bcc"
-		},
-		{
-			"Name": "ImpostorBaker",
-			"Enabled": false
-		},
-		{
-			"Name": "MORT",
-			"Enabled": false,
-			"MarketplaceURL": "com.epicgames.launcher://ue/marketplace/content/f6a838d3c72b4d28b5635da50d3335e5"
-		},
-		{
-			"Name": "AssetAssistant",
-			"Enabled": false,
-			"MarketplaceURL": "com.epicgames.launcher://ue/marketplace/content/b77ea233ba3748409cdc06601b2a7969"
-		},
-		{
 			"Name": "Paper2D",
 			"Enabled": false
 		},
@@ -81,22 +62,6 @@
 		{
 			"Name": "AndroidPermission",
 			"Enabled": false
-		},
-		{
-			"Name": "MagicLeapMedia",
-			"Enabled": false,
-			"SupportedTargetPlatforms": [
-				"Lumin"
-			]
-		},
-		{
-			"Name": "MagicLeap",
-			"Enabled": false,
-			"SupportedTargetPlatforms": [
-				"Lumin",
-				"Mac",
-				"Win64"
-			]
 		},
 		{
 			"Name": "AutomationUtils",
@@ -137,10 +102,6 @@
 		{
 			"Name": "GameplayStateTree",
 			"Enabled": true
-		},
-		{
-			"Name": "MatineeToLevelSequence",
-			"Enabled": false
 		},
 		{
 			"Name": "MediaPlayerEditor",
@@ -187,10 +148,6 @@
 			"Enabled": false
 		},
 		{
-			"Name": "MLSDK",
-			"Enabled": false
-		},
-		{
 			"Name": "AndroidMedia",
 			"Enabled": false
 		},
@@ -224,10 +181,6 @@
 		},
 		{
 			"Name": "MobileLauncherProfileWizard",
-			"Enabled": false
-		},
-		{
-			"Name": "PhysXVehicles",
 			"Enabled": false
 		},
 		{
@@ -267,21 +220,6 @@
 			"Enabled": false
 		},
 		{
-			"Name": "NUTUnrealEngine4",
-			"Enabled": false
-		},
-		{
-			"Name": "NetcodeUnitTest",
-			"Enabled": false
-		},
-		{
-			"Name": "PostSplashScreen",
-			"Enabled": false,
-			"SupportedTargetPlatforms": [
-				"XboxOne"
-			]
-		},
-		{
 			"Name": "AnimationSharing",
 			"Enabled": false
 		},
@@ -314,33 +252,6 @@
 			"Enabled": false
 		},
 		{
-			"Name": "EditableMesh",
-			"Enabled": false
-		},
-		{
-			"Name": "LightPropagationVolume",
-			"Enabled": false
-		},
-		{
-			"Name": "OculusVR",
-			"Enabled": false,
-			"SupportedTargetPlatforms": [
-				"Win32",
-				"Win64",
-				"Android"
-			]
-		},
-		{
-			"Name": "SteamVR",
-			"Enabled": false,
-			"SupportedTargetPlatforms": [
-				"Win32",
-				"Win64",
-				"Linux",
-				"Mac"
-			]
-		},
-		{
 			"Name": "ProceduralMeshComponent",
 			"Enabled": false
 		},
@@ -366,6 +277,6 @@
 		}
 	],
 	"TargetPlatforms": [
-		"WindowsNoEditor"
+		"Windows"
 	]
 }
