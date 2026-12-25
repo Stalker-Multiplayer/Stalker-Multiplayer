@@ -87,43 +87,6 @@ enum class ESettingsType : uint8
 	Server				UMETA(DisplayName = "Server")
 };
 
-UENUM(BlueprintType)
-enum class EPlayerAction : uint8
-{
-	// Movement
-	MoveForward					UMETA(DisplayName = "MoveForward"),
-	MoveBackward				UMETA(DisplayName = "MoveBackward"),
-	StrafeLeft					UMETA(DisplayName = "StrafeLeft"),
-	StrafeRight					UMETA(DisplayName = "StrafeRight"),
-	Sprint						UMETA(DisplayName = "Sprint"),
-	Walk						UMETA(DisplayName = "Walk"),
-	Jump						UMETA(DisplayName = "Jump"),
-	Crouch						UMETA(DisplayName = "Crouch"),
-
-	// Firing
-	FirePrimary					UMETA(DisplayName = "FirePrimary"),
-	FireSecondary				UMETA(DisplayName = "FireSecondary"),
-	Reload						UMETA(DisplayName = "Reload"),
-	SwitchFireMode				UMETA(DisplayName = "SwitchFireMode"),
-
-	// Inventory
-	ToggleInventory				UMETA(DisplayName = "ToggleInventory"),
-	PickWeapon1					UMETA(DisplayName = "PickWeapon1"),
-	PickWeapon2					UMETA(DisplayName = "PickWeapon2"),
-	PickWeapon3					UMETA(DisplayName = "PickWeapon3"),
-	UseBandage					UMETA(DisplayName = "UseBandage"),
-	UseFirstAidKit				UMETA(DisplayName = "UseFirstAidKit"),
-
-	// Misc
-	UseAction					UMETA(DisplayName = "UseAction"),
-	ToggleMap					UMETA(DisplayName = "ToggleMap"),
-
-	// Keep existing Blueprint values stable when appending actions.
-	None						UMETA(DisplayName = "None"),
-	ToggleFlashlight			UMETA(DisplayName = "ToggleFlashlight"),
-	ThrowBolt					UMETA(DisplayName = "ThrowBolt"),
-};
-
 /**
  * 
  */

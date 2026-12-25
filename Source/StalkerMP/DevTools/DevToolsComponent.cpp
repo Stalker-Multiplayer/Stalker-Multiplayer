@@ -4,11 +4,15 @@
 #include "StalkerMP/GameModes/BaseGameMode.h"
 #include "StalkerMP/GameModes/BaseGameState.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
+#include "StalkerMP/Input/StalkerInputConfig.h"
 #include "StalkerMP/Levels/WeatherActor.h"
 #include "StalkerMP/WorldEvents/ZoneBlowoutComponent.h"
 #include "StalkerMP/WorldEvents/ZoneYardActor.h"
 #include "StalkerMP/StalkerMP.h"
 #include "Components/InputComponent.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/LocalPlayer.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
@@ -49,16 +53,58 @@ void UDevToolsComponent::BeginPlay()
 
 void UDevToolsComponent::BindInput(UInputComponent* Input)
 {
-	if (Input && BoundInput.Get() != Input)
+	if (!Input || BoundInput.Get() == Input)
 	{
-		BoundInput = Input;
-		Input->BindKey(EKeys::P, IE_Pressed, this, &UDevToolsComponent::ToggleMenu);
-		UE_LOG(LogStalkerPlayer, Log, TEXT("DevTools ready on P"));
+		return;
 	}
+
+	const UStalkerInputConfig* InputConfig = UStalkerInputConfig::Get();
+	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(Input);
+	if (!InputConfig || !EnhancedInput || !InputConfig->IA_ToggleDevTools)
+	{
+		return;
+	}
+
+	if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
+	{
+		if (ULocalPlayer* LocalPlayer = PC->GetLocalPlayer())
+		{
+			if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
+			{
+				if (InputConfig->IMC_DevTools && !Subsystem->HasMappingContext(InputConfig->IMC_DevTools))
+				{
+					Subsystem->AddMappingContext(InputConfig->IMC_DevTools, UStalkerInputConfig::PriorityDevTools);
+					bDevToolsContextAdded = true;
+				}
+			}
+		}
+	}
+
+	BoundInput = Input;
+	EnhancedInput->BindAction(InputConfig->IA_ToggleDevTools, ETriggerEvent::Started, this, &UDevToolsComponent::ToggleMenu);
+	UE_LOG(LogStalkerPlayer, Log, TEXT("DevTools ready on P"));
 }
 
 void UDevToolsComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (bDevToolsContextAdded)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
+		{
+			if (ULocalPlayer* LocalPlayer = PC->GetLocalPlayer())
+			{
+				if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
+				{
+					if (const UStalkerInputConfig* InputConfig = UStalkerInputConfig::Get(); InputConfig && InputConfig->IMC_DevTools)
+					{
+						Subsystem->RemoveMappingContext(InputConfig->IMC_DevTools);
+					}
+				}
+			}
+		}
+		bDevToolsContextAdded = false;
+	}
+
 	if (Menu)
 	{
 		if (GEngine && GEngine->GameViewport)

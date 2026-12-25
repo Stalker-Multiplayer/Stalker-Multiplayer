@@ -166,7 +166,7 @@ class STALKERMP_API USettingItemKeybind : public USettingItemBase
 	GENERATED_BODY()
 
 public:
-	EPlayerAction Action = EPlayerAction::MoveForward;
+	FName MappingName;
 	TFunction<FInputChord(bool /*bSecondary*/)> Getter;
 	TFunction<void(const FInputChord& /*Primary*/, const FInputChord& /*Secondary*/)> Setter;
 

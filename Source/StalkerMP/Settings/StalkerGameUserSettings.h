@@ -144,6 +144,19 @@ public:
 	/** Returns true when running with -SettingsDir overlay (benchmarks / Gauntlet). */
 	bool IsUsingSettingsOverlay() const { return bUsingSettingsOverlay; }
 
+	bool HasMigratedLegacyControlsCfg() const { return bMigratedLegacyControlsCfg; }
+	void MarkLegacyControlsCfgMigrated(bool bSaveToDisk = true)
+	{
+		if (!bMigratedLegacyControlsCfg)
+		{
+			bMigratedLegacyControlsCfg = true;
+			if (bSaveToDisk && !bUsingSettingsOverlay)
+			{
+				SaveSettings();
+			}
+		}
+	}
+
 	FOnStalkerVideoSettingsApplied OnVideoSettingsApplied;
 	FOnStalkerPlayerSettingsChanged OnPlayerSettingsChanged;
 
@@ -227,6 +240,9 @@ protected:
 
 	UPROPERTY(Config)
 	bool bMigratedLegacyPlayerSettings = false;
+
+	UPROPERTY(Config)
+	bool bMigratedLegacyControlsCfg = false;
 
 private:
 	bool bMenuOrLobbyFPSCap = false;

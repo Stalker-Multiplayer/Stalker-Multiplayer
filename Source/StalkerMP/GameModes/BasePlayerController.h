@@ -22,6 +22,8 @@ class USoundClass;
 class USoundMix;
 class UMaterialParameterCollection;
 class UStalkerGameUserSettings;
+class UStalkerInputConfig;
+class UEnhancedInputUserSettings;
 
 /**
  * 
@@ -58,8 +60,13 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void ReceivedPlayer() override;
 	virtual void InitInputSystem() override;
-	void ApplyControlBindings();
 	virtual void SetupInputComponent() override;
+	virtual void AcknowledgePossession(APawn* P) override;
+	virtual void OnRep_Pawn() override;
+
+	const UStalkerInputConfig* GetInputConfig() const;
+	UEnhancedInputUserSettings* GetEnhancedInputUserSettings() const;
+	void RefreshInputMappingContexts();
 
 	// Either side of the replicated PC/Pawn link can become ready first.
 	void RefreshPawnPresentation();
@@ -72,6 +79,9 @@ private:
 
 	UFUNCTION()
 	void HandlePossessedPawnChanged(APawn* PreviousPawn, APawn* NewPawn);
+
+	void InitializeEnhancedInput();
+	void RemoveAllInputMappingContexts();
 
 	TWeakObjectPtr<APlayerCharacter> PresentedCharacter;
 	bool bPresentationEnabled = false;

@@ -8,6 +8,7 @@
 
 class USphereComponent;
 class UFloatingPawnMovement;
+struct FInputActionValue;
 
 
 UCLASS()
@@ -77,6 +78,14 @@ protected:
 private:
 
 	// Movement
+
+	void HandleLook(const FInputActionValue& Value);
+	void HandleMoveForwardTriggered();
+	void HandleMoveBackwardTriggered();
+	void HandleStrafeLeftTriggered();
+	void HandleStrafeRightTriggered();
+	void HandleMoveUpTriggered();
+	void HandleMoveDownTriggered();
 
 	UFUNCTION()
 		void UpdateMovingMode();

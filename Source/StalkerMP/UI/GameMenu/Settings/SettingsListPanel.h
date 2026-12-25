@@ -60,7 +60,7 @@ protected:
 		TFunction<bool()> IsEnabledGetter = nullptr);
 	USettingItemToggle* AddToggle(const FText& Name, const FText& Description,
 		TFunction<bool()> Getter, TFunction<void(bool)> Setter, TFunction<bool()> IsEnabledGetter = nullptr);
-	USettingItemKeybind* AddKeybind(const FText& Name, const FText& Description, EPlayerAction Action,
+	USettingItemKeybind* AddKeybind(const FText& Name, const FText& Description, FName MappingName,
 		TFunction<FInputChord(bool)> Getter, TFunction<void(const FInputChord&, const FInputChord&)> Setter);
 	USettingItemAction* AddAction(const FText& Name, const FText& Description, const FText& ActionLabel,
 		TFunction<void()> OnExecute, TFunction<bool()> IsEnabledGetter = nullptr);

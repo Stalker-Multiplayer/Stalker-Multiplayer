@@ -8,12 +8,15 @@
 #include "StalkerMP/UI/GameMenu/SettingsUI.h"
 #include "StalkerMP/UI/GameUI.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
+#include "StalkerMP/Pawns/Spectator/Spectator.h"
 #include "StalkerMP/Pawns/ZoomableCameraManager.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
 #include "StalkerMP/Online/StalkerSessionSubsystem.h"
 #include "StalkerMP/Settings/StalkerGameUserSettings.h"
-#include "StalkerMP/Input/ControlBinding.h"
-#include "GameFramework/PlayerInput.h"
+#include "StalkerMP/Input/StalkerInputConfig.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "UserSettings/EnhancedInputUserSettings.h"
 
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
@@ -37,6 +40,7 @@ void ABasePlayerController::BeginPlay()
 
 	if (IsLocalController())
 	{
+		InitializeEnhancedInput();
 		ApplyInputConfig(IsMenuOrLobby());
 
 		if (UStalkerMPGameInstance* Instance = GetGameInstance<UStalkerMPGameInstance>())
@@ -109,6 +113,7 @@ void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	if (IsLocalController())
 	{
+		RemoveAllInputMappingContexts();
 		if (UStalkerGameUserSettings* UserSettings = UStalkerGameUserSettings::GetStalkerGameUserSettings())
 		{
 			UserSettings->OnVideoSettingsApplied.RemoveAll(this);
@@ -142,12 +147,26 @@ void ABasePlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ABasePlayerController::ReceivedPlayer()
 {
 	Super::ReceivedPlayer();
+	InitializeEnhancedInput();
 	RefreshPawnPresentation();
+}
+
+void ABasePlayerController::AcknowledgePossession(APawn* P)
+{
+	Super::AcknowledgePossession(P);
+	RefreshInputMappingContexts();
+}
+
+void ABasePlayerController::OnRep_Pawn()
+{
+	Super::OnRep_Pawn();
+	RefreshInputMappingContexts();
 }
 
 void ABasePlayerController::HandlePossessedPawnChanged(APawn* PreviousPawn, APawn* NewPawn)
 {
 	// Always reconcile current state. A late notification is not an instruction to rebind an old pawn.
+	RefreshInputMappingContexts();
 	RefreshPawnPresentation();
 }
 
@@ -189,15 +208,141 @@ void ABasePlayerController::RefreshPawnPresentation()
 void ABasePlayerController::InitInputSystem()
 {
 	Super::InitInputSystem();
-	ApplyControlBindings();
+	InitializeEnhancedInput();
 }
 
-void ABasePlayerController::ApplyControlBindings()
+const UStalkerInputConfig* ABasePlayerController::GetInputConfig() const
 {
-	UStalkerMPGameInstance* Settings = GetGameInstance<UStalkerMPGameInstance>();
-	if (PlayerInput && Settings)
+	return UStalkerInputConfig::Get();
+}
+
+UEnhancedInputUserSettings* ABasePlayerController::GetEnhancedInputUserSettings() const
+{
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	if (!LocalPlayer)
 	{
-		FControlBinding::ApplyAll(*PlayerInput, *Settings);
+		return nullptr;
+	}
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
+	{
+		return Subsystem->GetUserSettings();
+	}
+	return nullptr;
+}
+
+void ABasePlayerController::InitializeEnhancedInput()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	const UStalkerInputConfig* InputConfig = GetInputConfig();
+	if (!LocalPlayer || !InputConfig)
+	{
+		return;
+	}
+
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer);
+	if (!Subsystem)
+	{
+		return;
+	}
+
+	if (UEnhancedInputUserSettings* InputUserSettings = Subsystem->GetUserSettings())
+	{
+		InputConfig->RegisterUserSettingsContexts(*InputUserSettings);
+
+		UStalkerMPGameInstance* LegacySettings = GetGameInstance<UStalkerMPGameInstance>();
+		UStalkerGameUserSettings* GameSettings = UStalkerGameUserSettings::GetStalkerGameUserSettings();
+		if (LegacySettings && GameSettings && !GameSettings->HasMigratedLegacyControlsCfg())
+		{
+			const bool bSaveToDisk = !LegacySettings->IsUsingCustomSettingsDir();
+			UStalkerInputConfig::ImportLegacyControlsCfg(*InputUserSettings, *LegacySettings, bSaveToDisk);
+			GameSettings->MarkLegacyControlsCfgMigrated(bSaveToDisk);
+		}
+	}
+
+	if (InputConfig->IMC_Core && !Subsystem->HasMappingContext(InputConfig->IMC_Core))
+	{
+		Subsystem->AddMappingContext(InputConfig->IMC_Core, UStalkerInputConfig::PriorityCore);
+	}
+
+	RefreshInputMappingContexts();
+}
+
+void ABasePlayerController::RefreshInputMappingContexts()
+{
+	if (!IsLocalController())
+	{
+		return;
+	}
+
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	const UStalkerInputConfig* InputConfig = GetInputConfig();
+	if (!LocalPlayer || !InputConfig)
+	{
+		return;
+	}
+
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer);
+	if (!Subsystem)
+	{
+		return;
+	}
+
+	auto SyncContext = [Subsystem](const UInputMappingContext* Context, bool bShouldBeActive, int32 Priority)
+	{
+		if (!Context)
+		{
+			return;
+		}
+		const bool bIsActive = Subsystem->HasMappingContext(Context);
+		if (bShouldBeActive && !bIsActive)
+		{
+			Subsystem->AddMappingContext(Context, Priority);
+		}
+		else if (!bShouldBeActive && bIsActive)
+		{
+			Subsystem->RemoveMappingContext(Context);
+		}
+	};
+
+	APawn* CurrentPawn = GetPawn();
+	const bool bIsCharacter = IsValid(Cast<APlayerCharacter>(CurrentPawn));
+	const bool bIsSpectator = IsValid(Cast<ASpectator>(CurrentPawn));
+	const bool bHasMovementPawn = bIsCharacter || bIsSpectator;
+
+	SyncContext(InputConfig->IMC_Movement, bHasMovementPawn, UStalkerInputConfig::PriorityMovement);
+	SyncContext(InputConfig->IMC_Character, bIsCharacter, UStalkerInputConfig::PriorityPawn);
+	SyncContext(InputConfig->IMC_Spectator, bIsSpectator, UStalkerInputConfig::PriorityPawn);
+}
+
+void ABasePlayerController::RemoveAllInputMappingContexts()
+{
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	const UStalkerInputConfig* InputConfig = GetInputConfig();
+	if (!LocalPlayer || !InputConfig)
+	{
+		return;
+	}
+
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
+	{
+		const UInputMappingContext* Contexts[] = {
+			InputConfig->IMC_Core,
+			InputConfig->IMC_Movement,
+			InputConfig->IMC_Character,
+			InputConfig->IMC_Spectator
+		};
+		for (const UInputMappingContext* Context : Contexts)
+		{
+			if (Context && Subsystem->HasMappingContext(Context))
+			{
+				Subsystem->RemoveMappingContext(Context);
+			}
+		}
 	}
 }
 
@@ -207,10 +352,29 @@ void ABasePlayerController::SetupInputComponent()
 
 	if (IsLocalController())
 	{
-		InputComponent->BindAction(StalkerInput::Menu, IE_Pressed, this, &ABasePlayerController::OnMenuButtonPressed);
-		InputComponent->BindAction(StalkerInput::MouseWheelUp, IE_Pressed, this, &ABasePlayerController::OnMouseWheelUp);
-		InputComponent->BindAction(StalkerInput::MouseWheelDown, IE_Pressed, this, &ABasePlayerController::OnMouseWheelDown);
-		InputComponent->BindAction(StalkerInput::ToggleMap, IE_Pressed, this, &ABasePlayerController::ToggleMapUI);
+		const UStalkerInputConfig* InputConfig = GetInputConfig();
+		if (UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent))
+		{
+			if (InputConfig)
+			{
+				if (InputConfig->IA_Menu)
+				{
+					EnhancedInput->BindAction(InputConfig->IA_Menu, ETriggerEvent::Started, this, &ABasePlayerController::OnMenuButtonPressed);
+				}
+				if (InputConfig->IA_MouseWheelUp)
+				{
+					EnhancedInput->BindAction(InputConfig->IA_MouseWheelUp, ETriggerEvent::Started, this, &ABasePlayerController::OnMouseWheelUp);
+				}
+				if (InputConfig->IA_MouseWheelDown)
+				{
+					EnhancedInput->BindAction(InputConfig->IA_MouseWheelDown, ETriggerEvent::Started, this, &ABasePlayerController::OnMouseWheelDown);
+				}
+				if (InputConfig->IA_ToggleMap)
+				{
+					EnhancedInput->BindAction(InputConfig->IA_ToggleMap, ETriggerEvent::Started, this, &ABasePlayerController::ToggleMapUI);
+				}
+			}
+		}
 		if (UDevToolsComponent* Tools = FindComponentByClass<UDevToolsComponent>())
 		{
 			Tools->BindInput(InputComponent);

@@ -52,4 +52,5 @@ private:
 	TSharedPtr<SDevToolsPanel> Menu;
 
 	TWeakObjectPtr<UInputComponent> BoundInput;
+	bool bDevToolsContextAdded = false;
 };

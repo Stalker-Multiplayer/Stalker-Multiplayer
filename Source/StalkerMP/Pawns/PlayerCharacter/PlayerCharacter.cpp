@@ -1,7 +1,9 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "PlayerCharacter.h"
-#include "StalkerMP/Input/ControlBinding.h"
+#include "StalkerMP/Input/StalkerInputConfig.h"
+#include "EnhancedInputComponent.h"
+#include "InputActionValue.h"
 
 #include "PlayerFlashlight.h"
 #include "StalkerCharacterMovementComponent.h"
@@ -150,49 +152,124 @@ void APlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
-	// Set up gameplay key bindings
 	check(PlayerInputComponent);
 
-	PlayerInputComponent->BindAxis(StalkerInput::MoveForward, this, &APlayerCharacter::MoveForward);
-	PlayerInputComponent->BindAxis(StalkerInput::MoveBackward, this, &APlayerCharacter::MoveAlongForwardAxis);
-	PlayerInputComponent->BindAxis(StalkerInput::StrafeLeft, this, &APlayerCharacter::MoveRight);
-	PlayerInputComponent->BindAxis(StalkerInput::StrafeRight, this, &APlayerCharacter::MoveRight);
+	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	const UStalkerInputConfig* InputConfig = UStalkerInputConfig::Get();
+	if (!EnhancedInput || !InputConfig)
+	{
+		return;
+	}
 
-	PlayerInputComponent->BindAxis(StalkerInput::TurnRight, this, &APlayerCharacter::AddControllerYawInput);
-	PlayerInputComponent->BindAxis(StalkerInput::LookUp, this, &APlayerCharacter::AddControllerPitchInput);
+	if (InputConfig->IA_MoveForward)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_MoveForward, ETriggerEvent::Triggered, this, &APlayerCharacter::HandleMoveForwardTriggered);
+		EnhancedInput->BindAction(InputConfig->IA_MoveForward, ETriggerEvent::Completed, this, &APlayerCharacter::HandleMoveForwardCompleted);
+		EnhancedInput->BindAction(InputConfig->IA_MoveForward, ETriggerEvent::Canceled, this, &APlayerCharacter::HandleMoveForwardCompleted);
+	}
+	if (InputConfig->IA_MoveBackward)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_MoveBackward, ETriggerEvent::Triggered, this, &APlayerCharacter::HandleMoveBackwardTriggered);
+	}
+	if (InputConfig->IA_StrafeLeft)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_StrafeLeft, ETriggerEvent::Triggered, this, &APlayerCharacter::HandleStrafeLeftTriggered);
+	}
+	if (InputConfig->IA_StrafeRight)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_StrafeRight, ETriggerEvent::Triggered, this, &APlayerCharacter::HandleStrafeRightTriggered);
+	}
+	if (InputConfig->IA_Look)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Look, ETriggerEvent::Triggered, this, &APlayerCharacter::HandleLook);
+	}
 
-	PlayerInputComponent->BindAction(StalkerInput::Jump, IE_Pressed, this, &APlayerCharacter::CallJump);
-	PlayerInputComponent->BindAction(StalkerInput::Jump, IE_Released, this, &APlayerCharacter::CallStopJumping);
+	if (InputConfig->IA_Jump)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Jump, ETriggerEvent::Started, this, &APlayerCharacter::CallJump);
+		EnhancedInput->BindAction(InputConfig->IA_Jump, ETriggerEvent::Completed, this, &APlayerCharacter::CallStopJumping);
+		EnhancedInput->BindAction(InputConfig->IA_Jump, ETriggerEvent::Canceled, this, &APlayerCharacter::CallStopJumping);
+	}
+	if (InputConfig->IA_Crouch)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Crouch, ETriggerEvent::Started, this, &APlayerCharacter::CallCrouch);
+		EnhancedInput->BindAction(InputConfig->IA_Crouch, ETriggerEvent::Completed, this, &APlayerCharacter::CallUnCrouch);
+		EnhancedInput->BindAction(InputConfig->IA_Crouch, ETriggerEvent::Canceled, this, &APlayerCharacter::CallUnCrouch);
+	}
+	if (InputConfig->IA_Walk)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Walk, ETriggerEvent::Started, this, &APlayerCharacter::Walk);
+		EnhancedInput->BindAction(InputConfig->IA_Walk, ETriggerEvent::Completed, this, &APlayerCharacter::StopWalking);
+		EnhancedInput->BindAction(InputConfig->IA_Walk, ETriggerEvent::Canceled, this, &APlayerCharacter::StopWalking);
+	}
+	if (InputConfig->IA_Sprint)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Sprint, ETriggerEvent::Started, this, &APlayerCharacter::Sprint);
+		EnhancedInput->BindAction(InputConfig->IA_Sprint, ETriggerEvent::Completed, this, &APlayerCharacter::StopSprinting);
+		EnhancedInput->BindAction(InputConfig->IA_Sprint, ETriggerEvent::Canceled, this, &APlayerCharacter::StopSprinting);
+	}
 
-	PlayerInputComponent->BindAction(StalkerInput::Crouch, IE_Pressed, this, &APlayerCharacter::CallCrouch);
-	PlayerInputComponent->BindAction(StalkerInput::Crouch, IE_Released, this, &APlayerCharacter::CallUnCrouch);
+	if (InputConfig->IA_Action)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Action, ETriggerEvent::Started, this, &APlayerCharacter::DoAction);
+	}
+	if (InputConfig->IA_ToggleFlashlight)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_ToggleFlashlight, ETriggerEvent::Started, this, &APlayerCharacter::ToggleFlashlight);
+	}
+	if (InputConfig->IA_ThrowBolt)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_ThrowBolt, ETriggerEvent::Started, this, &APlayerCharacter::ThrowBolt);
+	}
 
-	PlayerInputComponent->BindAction(StalkerInput::Walk, IE_Pressed, this, &APlayerCharacter::Walk);
-	PlayerInputComponent->BindAction(StalkerInput::Walk, IE_Released, this, &APlayerCharacter::StopWalking);
+	if (InputConfig->IA_FirePrimary)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_FirePrimary, ETriggerEvent::Started, this, &APlayerCharacter::StartFiringPrimary);
+		EnhancedInput->BindAction(InputConfig->IA_FirePrimary, ETriggerEvent::Completed, this, &APlayerCharacter::StopFiringPrimary);
+		EnhancedInput->BindAction(InputConfig->IA_FirePrimary, ETriggerEvent::Canceled, this, &APlayerCharacter::StopFiringPrimary);
+	}
+	if (InputConfig->IA_FireSecondary)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_FireSecondary, ETriggerEvent::Started, this, &APlayerCharacter::StartFiringSecondary);
+		EnhancedInput->BindAction(InputConfig->IA_FireSecondary, ETriggerEvent::Completed, this, &APlayerCharacter::StopFiringSecondary);
+		EnhancedInput->BindAction(InputConfig->IA_FireSecondary, ETriggerEvent::Canceled, this, &APlayerCharacter::StopFiringSecondary);
+	}
 
-	PlayerInputComponent->BindAction(StalkerInput::Sprint, IE_Pressed, this, &APlayerCharacter::Sprint);
-	PlayerInputComponent->BindAction(StalkerInput::Sprint, IE_Released, this, &APlayerCharacter::StopSprinting);
+	if (InputConfig->IA_PickWeapon1)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_PickWeapon1, ETriggerEvent::Started, this, &APlayerCharacter::UseWeapon1);
+	}
+	if (InputConfig->IA_PickWeapon2)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_PickWeapon2, ETriggerEvent::Started, this, &APlayerCharacter::UseWeapon2);
+	}
+	if (InputConfig->IA_PickWeapon3)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_PickWeapon3, ETriggerEvent::Started, this, &APlayerCharacter::UseWeapon3);
+	}
 
-	PlayerInputComponent->BindAction(StalkerInput::Action, IE_Pressed, this, &APlayerCharacter::DoAction);
-	PlayerInputComponent->BindAction(StalkerInput::ToggleFlashlight, IE_Pressed, this, &APlayerCharacter::ToggleFlashlight);
-	PlayerInputComponent->BindAction(StalkerInput::ThrowBolt, IE_Pressed, this, &APlayerCharacter::ThrowBolt);
+	if (InputConfig->IA_UseBandage)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_UseBandage, ETriggerEvent::Started, this, &APlayerCharacter::UseBandage);
+	}
+	if (InputConfig->IA_UseFirstAidKit)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_UseFirstAidKit, ETriggerEvent::Started, this, &APlayerCharacter::UseFirstAidKit);
+	}
 
-	PlayerInputComponent->BindAction(StalkerInput::FirePrimary, IE_Pressed, this, &APlayerCharacter::StartFiringPrimary);
-	PlayerInputComponent->BindAction(StalkerInput::FirePrimary, IE_Released, this, &APlayerCharacter::StopFiringPrimary);
-	PlayerInputComponent->BindAction(StalkerInput::FireSecondary, IE_Pressed, this, &APlayerCharacter::StartFiringSecondary);
-	PlayerInputComponent->BindAction(StalkerInput::FireSecondary, IE_Released, this, &APlayerCharacter::StopFiringSecondary);
+	if (InputConfig->IA_Reload)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Reload, ETriggerEvent::Started, this, &APlayerCharacter::ReloadWeapon);
+	}
+	if (InputConfig->IA_SwitchFireMode)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_SwitchFireMode, ETriggerEvent::Started, this, &APlayerCharacter::SwitchWeaponFireMode);
+	}
 
-	PlayerInputComponent->BindAction(StalkerInput::PickWeapon1, IE_Pressed, this, &APlayerCharacter::UseWeapon1);
-	PlayerInputComponent->BindAction(StalkerInput::PickWeapon2, IE_Pressed, this, &APlayerCharacter::UseWeapon2);
-	PlayerInputComponent->BindAction(StalkerInput::PickWeapon3, IE_Pressed, this, &APlayerCharacter::UseWeapon3);
-
-	PlayerInputComponent->BindAction(StalkerInput::UseBandage, IE_Pressed, this, &APlayerCharacter::UseBandage);
-	PlayerInputComponent->BindAction(StalkerInput::UseFirstAidKit, IE_Pressed, this, &APlayerCharacter::UseFirstAidKit);
-
-	PlayerInputComponent->BindAction(StalkerInput::Reload, IE_Pressed, this, &APlayerCharacter::ReloadWeapon);
-	PlayerInputComponent->BindAction(StalkerInput::SwitchFireMode, IE_Pressed, this, &APlayerCharacter::SwitchWeaponFireMode);
-
-	PlayerInputComponent->BindAction(StalkerInput::ToggleInventory, IE_Pressed, this, &APlayerCharacter::ToggleInventory);
+	if (InputConfig->IA_ToggleInventory)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_ToggleInventory, ETriggerEvent::Started, this, &APlayerCharacter::ToggleInventory);
+	}
 }
 
 void APlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -485,6 +562,44 @@ void APlayerCharacter::UpdateAngles(float DeltaTime)
 	CameraLocationOffset.X = 0;
 	CameraLocationOffset.Z += StandCrouchCameraDiff * (TargetCameraCrouchLerp - CameraCrouchLerp);
 	PlayerCamera->SetRelativeLocation(CameraLocationOffset);
+}
+
+void APlayerCharacter::HandleLook(const FInputActionValue& Value)
+{
+	const FVector2D LookAxis = Value.Get<FVector2D>();
+	if (LookAxis.X != 0.0f)
+	{
+		AddControllerYawInput(LookAxis.X);
+	}
+	if (LookAxis.Y != 0.0f)
+	{
+		AddControllerPitchInput(LookAxis.Y);
+	}
+}
+
+void APlayerCharacter::HandleMoveForwardTriggered()
+{
+	MoveForward(1.0f);
+}
+
+void APlayerCharacter::HandleMoveForwardCompleted()
+{
+	MoveForward(0.0f);
+}
+
+void APlayerCharacter::HandleMoveBackwardTriggered()
+{
+	MoveAlongForwardAxis(-1.0f);
+}
+
+void APlayerCharacter::HandleStrafeLeftTriggered()
+{
+	MoveRight(-1.0f);
+}
+
+void APlayerCharacter::HandleStrafeRightTriggered()
+{
+	MoveRight(1.0f);
 }
 
 void APlayerCharacter::MoveForward(float Value)

@@ -1,7 +1,9 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Spectator.h"
-#include "StalkerMP/Input/ControlBinding.h"
+#include "StalkerMP/Input/StalkerInputConfig.h"
+#include "EnhancedInputComponent.h"
+#include "InputActionValue.h"
 
 #include "StalkerMP/GameModes/BasePlayerController.h"
 
@@ -59,24 +61,98 @@ void ASpectator::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
-	// Set up gameplay key bindings
 	check(PlayerInputComponent);
 
-	PlayerInputComponent->BindAxis(StalkerInput::MoveForward, this, &ASpectator::MoveForward);
-	PlayerInputComponent->BindAxis(StalkerInput::MoveBackward, this, &ASpectator::MoveForward);
-	PlayerInputComponent->BindAxis(StalkerInput::StrafeLeft, this, &ASpectator::MoveRight);
-	PlayerInputComponent->BindAxis(StalkerInput::StrafeRight, this, &ASpectator::MoveRight);
-	PlayerInputComponent->BindAxis(StalkerInput::Jump, this, &ASpectator::MoveUp);
-	PlayerInputComponent->BindAxis(StalkerInput::Crouch, this, &ASpectator::MoveUp);
+	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	const UStalkerInputConfig* InputConfig = UStalkerInputConfig::Get();
+	if (!EnhancedInput || !InputConfig)
+	{
+		return;
+	}
 
-	PlayerInputComponent->BindAxis(StalkerInput::TurnRight, this, &ASpectator::AddControllerYawInput);
-	PlayerInputComponent->BindAxis(StalkerInput::LookUp, this, &ASpectator::AddControllerPitchInput);
+	if (InputConfig->IA_MoveForward)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_MoveForward, ETriggerEvent::Triggered, this, &ASpectator::HandleMoveForwardTriggered);
+	}
+	if (InputConfig->IA_MoveBackward)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_MoveBackward, ETriggerEvent::Triggered, this, &ASpectator::HandleMoveBackwardTriggered);
+	}
+	if (InputConfig->IA_StrafeLeft)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_StrafeLeft, ETriggerEvent::Triggered, this, &ASpectator::HandleStrafeLeftTriggered);
+	}
+	if (InputConfig->IA_StrafeRight)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_StrafeRight, ETriggerEvent::Triggered, this, &ASpectator::HandleStrafeRightTriggered);
+	}
+	if (InputConfig->IA_Jump)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Jump, ETriggerEvent::Triggered, this, &ASpectator::HandleMoveUpTriggered);
+	}
+	if (InputConfig->IA_Crouch)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Crouch, ETriggerEvent::Triggered, this, &ASpectator::HandleMoveDownTriggered);
+	}
+	if (InputConfig->IA_Look)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Look, ETriggerEvent::Triggered, this, &ASpectator::HandleLook);
+	}
+	if (InputConfig->IA_Walk)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Walk, ETriggerEvent::Started, this, &ASpectator::Walk);
+		EnhancedInput->BindAction(InputConfig->IA_Walk, ETriggerEvent::Completed, this, &ASpectator::StopWalking);
+		EnhancedInput->BindAction(InputConfig->IA_Walk, ETriggerEvent::Canceled, this, &ASpectator::StopWalking);
+	}
+	if (InputConfig->IA_Sprint)
+	{
+		EnhancedInput->BindAction(InputConfig->IA_Sprint, ETriggerEvent::Started, this, &ASpectator::Sprint);
+		EnhancedInput->BindAction(InputConfig->IA_Sprint, ETriggerEvent::Completed, this, &ASpectator::StopSprinting);
+		EnhancedInput->BindAction(InputConfig->IA_Sprint, ETriggerEvent::Canceled, this, &ASpectator::StopSprinting);
+	}
+}
 
-	PlayerInputComponent->BindAction(StalkerInput::Walk, IE_Pressed, this, &ASpectator::Walk);
-	PlayerInputComponent->BindAction(StalkerInput::Walk, IE_Released, this, &ASpectator::StopWalking);
+void ASpectator::HandleLook(const FInputActionValue& Value)
+{
+	const FVector2D LookAxis = Value.Get<FVector2D>();
+	if (LookAxis.X != 0.0f)
+	{
+		AddControllerYawInput(LookAxis.X);
+	}
+	if (LookAxis.Y != 0.0f)
+	{
+		AddControllerPitchInput(LookAxis.Y);
+	}
+}
 
-	PlayerInputComponent->BindAction(StalkerInput::Sprint, IE_Pressed, this, &ASpectator::Sprint);
-	PlayerInputComponent->BindAction(StalkerInput::Sprint, IE_Released, this, &ASpectator::StopSprinting);
+void ASpectator::HandleMoveForwardTriggered()
+{
+	MoveForward(1.0f);
+}
+
+void ASpectator::HandleMoveBackwardTriggered()
+{
+	MoveForward(-1.0f);
+}
+
+void ASpectator::HandleStrafeLeftTriggered()
+{
+	MoveRight(-1.0f);
+}
+
+void ASpectator::HandleStrafeRightTriggered()
+{
+	MoveRight(1.0f);
+}
+
+void ASpectator::HandleMoveUpTriggered()
+{
+	MoveUp(1.0f);
+}
+
+void ASpectator::HandleMoveDownTriggered()
+{
+	MoveUp(-1.0f);
 }
 
 void ASpectator::AddControllerYawInput(float Val)

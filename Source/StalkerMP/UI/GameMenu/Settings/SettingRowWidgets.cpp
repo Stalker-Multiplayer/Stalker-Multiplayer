@@ -302,11 +302,13 @@ void USettingRowKeybindWidget::NativeOnInitialized()
 
 	if (KeySelector_Primary)
 	{
+		KeySelector_Primary->SetAllowModifierKeys(false);
 		KeySelector_Primary->SetNoKeySpecifiedText(FText::GetEmpty());
 		KeySelector_Primary->OnKeySelected.AddDynamic(this, &USettingRowKeybindWidget::HandlePrimaryKeySelected);
 	}
 	if (KeySelector_Secondary)
 	{
+		KeySelector_Secondary->SetAllowModifierKeys(false);
 		KeySelector_Secondary->SetNoKeySpecifiedText(FText::GetEmpty());
 		KeySelector_Secondary->OnKeySelected.AddDynamic(this, &USettingRowKeybindWidget::HandleSecondaryKeySelected);
 	}

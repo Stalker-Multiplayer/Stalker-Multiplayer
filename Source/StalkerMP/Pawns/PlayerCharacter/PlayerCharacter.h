@@ -35,6 +35,7 @@ class USphereComponent;
 class USpotLightComponent;
 class USoundBase;
 struct FGameplayTag;
+struct FInputActionValue;
 
 // A joining observer needs the current action and its clock, never a replay of past starts.
 USTRUCT()
@@ -444,6 +445,13 @@ private:
 
 
 	// Movement
+
+	void HandleLook(const FInputActionValue& Value);
+	void HandleMoveForwardTriggered();
+	void HandleMoveForwardCompleted();
+	void HandleMoveBackwardTriggered();
+	void HandleStrafeLeftTriggered();
+	void HandleStrafeRightTriggered();
 
 	UFUNCTION()
 		void MoveForward(float Value);

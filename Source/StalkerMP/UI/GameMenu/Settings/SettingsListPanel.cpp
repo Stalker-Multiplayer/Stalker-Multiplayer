@@ -126,13 +126,13 @@ USettingItemToggle* USettingsListPanel::AddToggle(const FText& Name, const FText
 	return Item;
 }
 
-USettingItemKeybind* USettingsListPanel::AddKeybind(const FText& Name, const FText& Description, EPlayerAction Action,
+USettingItemKeybind* USettingsListPanel::AddKeybind(const FText& Name, const FText& Description, FName MappingName,
 	TFunction<FInputChord(bool)> Getter, TFunction<void(const FInputChord&, const FInputChord&)> Setter)
 {
 	USettingItemKeybind* Item = NewObject<USettingItemKeybind>(this);
 	Item->DisplayName = Name;
 	Item->Description = Description;
-	Item->Action = Action;
+	Item->MappingName = MappingName;
 	Item->Getter = MoveTemp(Getter);
 	Item->Setter = MoveTemp(Setter);
 	SettingItems.Add(Item);
