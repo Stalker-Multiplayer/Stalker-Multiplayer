@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/LineBatchComponent.h"
@@ -9,9 +10,11 @@
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
-#include "Particles/ParticleSystem.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "Perception/AISense_Hearing.h"
 #include "Sound/SoundBase.h"
 #include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
@@ -114,24 +117,31 @@ void AZoneReactiveAnomaly::Multicast_OnAnomalyDischarged_Implementation()
 			UGameplayStatics::PlaySoundAtLocation(this, DischargeSound, GetActorLocation());
 		}
 
-		if (DischargeParticleSystem)
+		const bool bVisible = IsWithinVisualCullDistance();
+		if (bVisible && DischargeParticleSystem)
 		{
-			UGameplayStatics::SpawnEmitterAtLocation(
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(
 				GetWorld(),
 				DischargeParticleSystem,
 				GetActorLocation() + FVector(0.f, 0.f, 35.f),
 				FRotator::ZeroRotator,
 				FVector(DischargeParticleScale),
-				true);
+				true,
+				true,
+				ENCPoolMethod::AutoRelease);
 		}
 
 		DischargeVisualTimeRemaining = DischargeFlashDuration;
 		DischargeBurstArcTimer = 0.07f;
-		SpawnDischargeBurst(12);
+		if (bVisible)
+		{
+			bVisualsCulled = false;
+			SpawnDischargeBurst(12);
+		}
 
 		if (AnomalyLight)
 		{
-			AnomalyLight->SetVisibility(true);
+			AnomalyLight->SetVisibility(bVisible);
 			AnomalyLight->SetAttenuationRadius(2400.f);
 			AnomalyLight->SetIntensity(DischargeLightIntensity);
 			if (UWorld* World = GetWorld())
@@ -551,6 +561,39 @@ void AZoneReactiveAnomaly::ClearElectricVFX()
 	}
 }
 
+bool AZoneReactiveAnomaly::IsWithinVisualCullDistance() const
+{
+	if (VisualCullDistance <= 0.f)
+	{
+		return true;
+	}
+
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	const APlayerController* LocalPC = World->GetFirstPlayerController();
+	if (!LocalPC)
+	{
+		return false;
+	}
+
+	FVector ViewLocation = FVector::ZeroVector;
+	if (const APlayerCameraManager* CameraManager = LocalPC->PlayerCameraManager)
+	{
+		ViewLocation = CameraManager->GetCameraLocation();
+	}
+	else
+	{
+		FRotator ViewRotation = FRotator::ZeroRotator;
+		LocalPC->GetPlayerViewPoint(ViewLocation, ViewRotation);
+	}
+
+	return FVector::DistSquared(GetActorLocation(), ViewLocation) <= FMath::Square(VisualCullDistance);
+}
+
 void AZoneReactiveAnomaly::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -558,6 +601,41 @@ void AZoneReactiveAnomaly::Tick(float DeltaTime)
 	if (IsRunningDedicatedServer() || !bEnableElectricVFX)
 	{
 		return;
+	}
+
+	// Early-out when inactive or in Cooldown (unless a discharge flash is still decaying).
+	if (DischargeVisualTimeRemaining <= 0.f && (!bHazardActive || AnomalyState == EZoneAnomalyState::Cooldown))
+	{
+		if (IdleArcFlashRemaining > 0.f)
+		{
+			ClearElectricVFX();
+		}
+		return;
+	}
+
+	// Skip lightning generation/drawing when the local camera is beyond VisualCullDistance.
+	if (!IsWithinVisualCullDistance())
+	{
+		if (DischargeVisualTimeRemaining > 0.f)
+		{
+			DischargeVisualTimeRemaining = FMath::Max(0.f, DischargeVisualTimeRemaining - DeltaTime);
+		}
+		if (!bVisualsCulled)
+		{
+			bVisualsCulled = true;
+			ClearElectricVFX();
+			if (AnomalyLight)
+			{
+				AnomalyLight->SetVisibility(false);
+			}
+		}
+		return;
+	}
+
+	if (bVisualsCulled)
+	{
+		bVisualsCulled = false;
+		UpdateVisualState();
 	}
 
 	// 1. Discharge decay + secondary lightning bursts
@@ -629,7 +707,7 @@ void AZoneReactiveAnomaly::Tick(float DeltaTime)
 			: FMath::FRandRange(0.16f, 0.55f);
 	}
 
-	// 5. Occasional small Cascade sparklers burst in Ready
+	// 5. Occasional small Niagara sparklers burst in Ready
 	if (IdleSparkParticleSystem)
 	{
 		NextIdleSparkDelay -= DeltaTime;
@@ -642,13 +720,15 @@ void AZoneReactiveAnomaly::Tick(float DeltaTime)
 			const float Dist = FMath::FRandRange(0.f, MaxR);
 			const FVector SparkLoc = Origin + FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, FMath::FRandRange(5.f, 55.f));
 
-			UGameplayStatics::SpawnEmitterAtLocation(
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(
 				GetWorld(),
 				IdleSparkParticleSystem,
 				SparkLoc,
 				FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f),
 				FVector(IdleSparkParticleScale),
-				true);
+				true,
+				true,
+				ENCPoolMethod::AutoRelease);
 
 			NextIdleSparkDelay = (AnomalyState == EZoneAnomalyState::Triggered)
 				? FMath::FRandRange(0.15f, 0.3f)

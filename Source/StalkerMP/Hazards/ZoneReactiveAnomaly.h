@@ -7,7 +7,7 @@
 
 class UAudioComponent;
 class ULineBatchComponent;
-class UParticleSystem;
+class UNiagaraSystem;
 class UPointLightComponent;
 class USoundBase;
 
@@ -82,14 +82,17 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Visual")
 	bool bEnableElectricVFX = true;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Visual", meta = (ClampMin = "0.0"))
+	float VisualCullDistance = 6000.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Visual")
-	TObjectPtr<UParticleSystem> IdleSparkParticleSystem;
+	TObjectPtr<UNiagaraSystem> IdleSparkParticleSystem;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Visual", meta = (ClampMin = "0.1"))
 	float IdleSparkParticleScale = 0.45f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Visual")
-	TObjectPtr<UParticleSystem> DischargeParticleSystem;
+	TObjectPtr<UNiagaraSystem> DischargeParticleSystem;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hazard|Visual", meta = (ClampMin = "0.1"))
 	float DischargeParticleScale = 2.0f;
@@ -115,6 +118,7 @@ private:
 	void SetAnomalyState(EZoneAnomalyState NewState);
 	void UpdateAmbientAudio();
 	void UpdateVisualState();
+	bool IsWithinVisualCullDistance() const;
 	void SetupElectricVFX();
 	void SpawnLightningBolt(const FVector& Start, const FVector& End, float LifeTime, float CoreThickness, float GlowThickness, float IntensityScale, int32 MaxBranches);
 	void SpawnIdleArc();
@@ -135,4 +139,5 @@ private:
 	float IdleArcFlashRemaining = 0.f;
 	float DischargeVisualTimeRemaining = 0.f;
 	float DischargeBurstArcTimer = 0.f;
+	bool bVisualsCulled = false;
 };

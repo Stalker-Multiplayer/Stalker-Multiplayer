@@ -407,6 +407,8 @@ AWeatherActor::AWeatherActor()
 	ExponentialHeightFog->SetAbsolute(false, false, true);
 	ExponentialHeightFog->bEnableVolumetricFog = true;
 	ExponentialHeightFog->SetupAttachment(RootComponent);
+
+	RainNiagaraSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Levels/Weather/NS_StalkerRain.NS_StalkerRain")));
 }
 
 void AWeatherActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -494,11 +496,9 @@ void AWeatherActor::BeginPlay()
 		RainNiagaraComponent->SetAutoActivate(false);
 		RainNiagaraComponent->SetupAttachment(RootComponent);
 		RainNiagaraComponent->RegisterComponent();
-		RainNiagaraSystem = Cast<UNiagaraSystem>(StaticLoadObject(UNiagaraSystem::StaticClass(), nullptr,
-			TEXT("/Game/Levels/Weather/NS_StalkerRain.NS_StalkerRain"), nullptr, LOAD_Quiet));
-		if (RainNiagaraSystem)
+		if (UNiagaraSystem* LoadedRainSystem = RainNiagaraSystem.LoadSynchronous())
 		{
-			RainNiagaraComponent->SetAsset(RainNiagaraSystem);
+			RainNiagaraComponent->SetAsset(LoadedRainSystem);
 		}
 	}
 

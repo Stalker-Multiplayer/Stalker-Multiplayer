@@ -47,9 +47,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraComponent> RainNiagaraComponent;
 
-	UPROPERTY(Transient)
-	TObjectPtr<UNiagaraSystem> RainNiagaraSystem;
-
 	FName RainSpawnRateParameterName = FName(TEXT("RainSpawnRate"));
 
 	UPROPERTY()
@@ -103,6 +100,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Atmosphere")
 		UMaterialInterface* VolumetricCloudMaterial;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weather|Effects")
+		TSoftObjectPtr<UNiagaraSystem> RainNiagaraSystem;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		UMaterialParameterCollection* MaterialParameterCollection;

@@ -1,7 +1,8 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "BaseWeaponItem.h"
-#include "CascadeFunctionLibrary.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerHandsAnimation.h"
@@ -290,8 +291,11 @@ void ABaseWeaponItem::CreateAttackEffects(bool PrimaryAttack)
 
 	if (PlayerCharacter->IsLocallyControlled())
 	{
-		UCascadeFunctionLibrary::SpawnEmitterAttached(FireEffect, FPPMeshComponent, GetFireEffectSocketName(),
-			FVector(0, 0, 0), FRotator(0, 0, 0), FVector(1, 1, 1), EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::None);
+		if (FireEffect)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAttached(FireEffect, FPPMeshComponent, GetFireEffectSocketName(),
+				FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true, true, ENCPoolMethod::AutoRelease);
+		}
 		UGameplayStatics::SpawnSoundAttached(FireSound, FPPMeshComponent, GetFireEffectSocketName(),
 			FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
 		if (UWeaponFPPAnimation* FPPAnimation = GetFPPAnimation())
@@ -306,8 +310,11 @@ void ABaseWeaponItem::CreateAttackEffects(bool PrimaryAttack)
 	}
 	else
 	{
-		UCascadeFunctionLibrary::SpawnEmitterAttached(FireEffect, SkeletalMeshComponent, GetFireEffectSocketName(),
-			FVector(0, 0, 0), FRotator(0, 0, 0), FVector(1, 1, 1), EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::None);
+		if (FireEffect)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAttached(FireEffect, SkeletalMeshComponent, GetFireEffectSocketName(),
+				FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true, true, ENCPoolMethod::AutoRelease);
+		}
 		UGameplayStatics::SpawnSoundAttached(FireSound, SkeletalMeshComponent, GetFireEffectSocketName(),
 			FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
 		if (UWeaponTPPAnimation* TPPAnimation = GetTPPAnimation())

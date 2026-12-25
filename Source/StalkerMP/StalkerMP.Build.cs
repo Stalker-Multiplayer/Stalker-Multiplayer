@@ -9,7 +9,7 @@ public class StalkerMP : ModuleRules
 		bForceIncludeTestsFolder = true;
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "NetCore", "PhysicsCore", "CascadeRuntime", "Niagara", "UMG", "CommonUI", "InputCore", "EnhancedInput", "OnlineSubsystem", "OnlineSubsystemUtils" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "NetCore", "PhysicsCore", "Niagara", "UMG", "CommonUI", "InputCore", "EnhancedInput", "OnlineSubsystem", "OnlineSubsystemUtils" });
 
 		PublicDependencyModuleNames.AddRange(new string[] { "GameplayAbilities", "GameplayTags", "GameplayTasks", "AIModule", "NavigationSystem", "StateTreeModule", "GameplayStateTreeModule" });
 

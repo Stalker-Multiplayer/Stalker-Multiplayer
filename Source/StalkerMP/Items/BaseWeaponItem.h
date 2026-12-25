@@ -14,7 +14,7 @@ class UWeaponTPPAnimation;
 class UPlayerHandsAnimation;
 
 class UAnimInstance;
-class UParticleSystem;
+class UNiagaraSystem;
 class USoundBase;
 class UPhysicalMaterial;
 
@@ -118,7 +118,7 @@ protected:
 	// Effects
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effects")
-		UParticleSystem* FireEffect;
+		TObjectPtr<UNiagaraSystem> FireEffect;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effects")
 		USoundBase* FireSound;
