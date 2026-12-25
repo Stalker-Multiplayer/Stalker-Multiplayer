@@ -1,6 +1,8 @@
 #include "StalkerMP/WorldEvents/ZoneBlowoutComponent.h"
 
 #include "Components/AudioComponent.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
@@ -70,8 +72,22 @@ void UZoneBlowoutComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	DOREPLIFETIME(UZoneBlowoutComponent, BlowoutState);
 }
 
+void UZoneBlowoutComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	PreloadPhaseSounds();
+}
+
 void UZoneBlowoutComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (AudioLoadHandle.IsValid())
+	{
+		AudioLoadHandle->CancelHandle();
+		AudioLoadHandle.Reset();
+	}
+	CachedWarningSound = nullptr;
+	CachedActiveSound = nullptr;
+	CachedAftermathSound = nullptr;
 	ClearPhaseTimer();
 	StopPhaseAudio(0.f);
 	Super::EndPlay(EndPlayReason);
@@ -189,6 +205,46 @@ void UZoneBlowoutComponent::OnRep_BlowoutState()
 	OnPhaseChanged.Broadcast(BlowoutState);
 }
 
+void UZoneBlowoutComponent::PreloadPhaseSounds()
+{
+	if (IsRunningDedicatedServer() || !UAssetManager::IsInitialized())
+	{
+		return;
+	}
+
+	TArray<FSoftObjectPath> SoundPaths;
+	if (!WarningPhaseSound.IsNull())
+	{
+		SoundPaths.AddUnique(WarningPhaseSound.ToSoftObjectPath());
+	}
+	if (!ActivePhaseSound.IsNull())
+	{
+		SoundPaths.AddUnique(ActivePhaseSound.ToSoftObjectPath());
+	}
+	if (!AftermathPhaseSound.IsNull())
+	{
+		SoundPaths.AddUnique(AftermathPhaseSound.ToSoftObjectPath());
+	}
+
+	if (SoundPaths.IsEmpty())
+	{
+		return;
+	}
+
+	TWeakObjectPtr<UZoneBlowoutComponent> WeakThis(this);
+	AudioLoadHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(
+		SoundPaths,
+		FStreamableDelegate::CreateLambda([WeakThis]()
+		{
+			if (UZoneBlowoutComponent* Self = WeakThis.Get())
+			{
+				Self->CachedWarningSound = Self->WarningPhaseSound.Get();
+				Self->CachedActiveSound = Self->ActivePhaseSound.Get();
+				Self->CachedAftermathSound = Self->AftermathPhaseSound.Get();
+			}
+		}));
+}
+
 void UZoneBlowoutComponent::UpdatePhaseAudio()
 {
 	if (IsRunningDedicatedServer() || BlowoutState.Phase == LastAudioPhase)
@@ -200,16 +256,20 @@ void UZoneBlowoutComponent::UpdatePhaseAudio()
 	StopPhaseAudio(1.0f);
 
 	TSoftObjectPtr<USoundBase> SoundToPlay;
+	TObjectPtr<USoundBase>* CachedSoundSlot = nullptr;
 	switch (BlowoutState.Phase)
 	{
 	case EZoneBlowoutPhase::Warning:
 		SoundToPlay = WarningPhaseSound;
+		CachedSoundSlot = &CachedWarningSound;
 		break;
 	case EZoneBlowoutPhase::Active:
 		SoundToPlay = ActivePhaseSound;
+		CachedSoundSlot = &CachedActiveSound;
 		break;
 	case EZoneBlowoutPhase::Aftermath:
 		SoundToPlay = AftermathPhaseSound;
+		CachedSoundSlot = &CachedAftermathSound;
 		break;
 	default:
 		return;
@@ -220,8 +280,22 @@ void UZoneBlowoutComponent::UpdatePhaseAudio()
 		return;
 	}
 
-	if (USoundBase* LoadedSound = SoundToPlay.LoadSynchronous())
+	USoundBase* LoadedSound = CachedSoundSlot ? CachedSoundSlot->Get() : nullptr;
+	if (!LoadedSound)
 	{
+		LoadedSound = SoundToPlay.Get();
+	}
+	if (!LoadedSound)
+	{
+		LoadedSound = SoundToPlay.LoadSynchronous();
+	}
+
+	if (LoadedSound)
+	{
+		if (CachedSoundSlot)
+		{
+			*CachedSoundSlot = LoadedSound;
+		}
 		ActiveAudioComponent = UGameplayStatics::SpawnSound2D(this, LoadedSound, 0.75f);
 	}
 }

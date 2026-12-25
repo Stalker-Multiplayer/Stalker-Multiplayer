@@ -7,6 +7,7 @@
 
 class UAudioComponent;
 class USoundBase;
+struct FStreamableHandle;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnBlowoutPhaseChanged, const FZoneBlowoutState&);
 
@@ -19,6 +20,7 @@ public:
 	UZoneBlowoutComponent();
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	FOnBlowoutPhaseChanged OnPhaseChanged;
@@ -82,9 +84,20 @@ private:
 	float GetPhaseDuration(EZoneBlowoutPhase Phase) const;
 	void ScheduleNextPhase(float Duration);
 	void ClearPhaseTimer();
+	void PreloadPhaseSounds();
 	void UpdatePhaseAudio();
 	void StopPhaseAudio(float FadeOutDuration = 1.0f);
 
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> CachedWarningSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> CachedActiveSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> CachedAftermathSound;
+
+	TSharedPtr<FStreamableHandle> AudioLoadHandle;
 	FTimerHandle PhaseTimerHandle;
 	TWeakObjectPtr<UAudioComponent> ActiveAudioComponent;
 	EZoneBlowoutPhase LastAudioPhase = EZoneBlowoutPhase::Calm;
