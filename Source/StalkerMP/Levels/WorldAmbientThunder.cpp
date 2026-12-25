@@ -9,7 +9,6 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
-#include "Kismet/KismetMathLibrary.h"
 #include "EngineUtils.h"
 
 AWorldAmbientThunder::AWorldAmbientThunder()

@@ -40,7 +40,7 @@ private:
 protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UAudioComponent* AudioComponent;
+		TObjectPtr<UAudioComponent> AudioComponent;
 
 
 };

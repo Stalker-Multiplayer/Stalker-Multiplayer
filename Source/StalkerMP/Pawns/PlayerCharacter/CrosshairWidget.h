@@ -9,6 +9,7 @@
 #include "Blueprint/UserWidget.h"
 #include "CrosshairWidget.generated.h"
 
+class APlayerCharacter;
 class UStalkerGameUserSettings;
 
 /**
@@ -41,7 +42,7 @@ private:
 
 
 	UPROPERTY()
-		class APlayerCharacter* PlayerCharacter;
+		TObjectPtr<APlayerCharacter> PlayerCharacter;
 
 	UPROPERTY()
 		float LinesGap = 0;

@@ -78,34 +78,34 @@ private:
 protected:
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		USceneComponent* DefaultComponent;
+		TObjectPtr<USceneComponent> DefaultComponent;
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		USkyLightComponent* SkyLight;
+		TObjectPtr<USkyLightComponent> SkyLight;
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		UDirectionalLightComponent* SunLight;
+		TObjectPtr<UDirectionalLightComponent> SunLight;
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		UExponentialHeightFogComponent* ExponentialHeightFog;
+		TObjectPtr<UExponentialHeightFogComponent> ExponentialHeightFog;
 
 	UPROPERTY(Transient, BlueprintReadOnly)
 		TObjectPtr<USkyAtmosphereComponent> SkyAtmosphere;
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		UVolumetricCloudComponent* VolumetricCloud;
+		TObjectPtr<UVolumetricCloudComponent> VolumetricCloud;
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		UPostProcessComponent* AtmospherePostProcess;
+		TObjectPtr<UPostProcessComponent> AtmospherePostProcess;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Atmosphere")
-		UMaterialInterface* VolumetricCloudMaterial;
+		TObjectPtr<UMaterialInterface> VolumetricCloudMaterial;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weather|Effects")
 		TSoftObjectPtr<UNiagaraSystem> RainNiagaraSystem;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		UMaterialParameterCollection* MaterialParameterCollection;
+		TObjectPtr<UMaterialParameterCollection> MaterialParameterCollection;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		FName SunLightColorParameterName = FName(TEXT("SunLightColor"));

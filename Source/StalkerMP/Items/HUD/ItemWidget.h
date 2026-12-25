@@ -37,10 +37,10 @@ private:
 	void Interact();
 
 	UPROPERTY()
-		ABaseItem* Item;
+		TObjectPtr<ABaseItem> Item;
 
 	UPROPERTY()
-		ABaseStackableItem* StackableItem;
+		TObjectPtr<ABaseStackableItem> StackableItem;
 
 
 protected:

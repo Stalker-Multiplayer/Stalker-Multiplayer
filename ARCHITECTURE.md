@@ -9,7 +9,7 @@
 
 - **Целевая версия:** Unreal Engine 5.9 ([StalkerMP.uproject](StalkerMP.uproject), цели [StalkerMP](Source/StalkerMP.Target.cs), [StalkerMPEditor](Source/StalkerMPEditor.Target.cs), [StalkerMPServer](Source/StalkerMPServer.Target.cs) с `BuildSettingsVersion.V8` и `EngineIncludeOrderVersion.Unreal5_9`). Скрипт [FindUE59.ps1](Tools/FindUE59.ps1) находит движок по `UE59_ROOT` или реестру.
 - **Зависимости** ([StalkerMP.Build.cs](Source/StalkerMP/StalkerMP.Build.cs)):
-  - Runtime: `Core`, `CoreUObject`, `Engine`, `NetCore`, `PhysicsCore`, `CascadeRuntime`, `UMG`, `InputCore`, `OnlineSubsystem*`, `GameplayAbilities`, `GameplayTags`, `GameplayTasks`, `AIModule`, `NavigationSystem`, `StateTreeModule`, `GameplayStateTreeModule`.
+  - Runtime: `Core`, `CoreUObject`, `Engine`, `NetCore`, `PhysicsCore`, `Niagara`, `UMG`, `CommonUI`, `InputCore`, `EnhancedInput`, `OnlineSubsystem*`, `GameplayAbilities`, `GameplayTags`, `GameplayTasks`, `AIModule`, `NavigationSystem`, `StateTreeModule`, `GameplayStateTreeModule`.
   - Editor-only (`Target.bBuildEditor`): `CQTest`, `UnrealEd`, `IrisCore`.
   - В Shipping-целях игры и сервера отключаются `ModelContextProtocol`, `AllToolsets` и `AIAssistant`.
 - **Выбор решений:** сначала использовать штатные механизмы UE 5.9 и рекомендации Epic Games. Отступать от них только при подтверждённом ограничении конкретной версии движка.
@@ -69,7 +69,7 @@
 <a id="world"></a>
 ## 6. Погода, ввод, движение и онлайн-сессия
 
-- **Погода:** [WeatherTimeline](Source/StalkerMP/Levels/WeatherTimeline.cpp) и [WeatherTypes.h](Source/StalkerMP/Levels/WeatherTypes.h) строят монотонную шкалу секунд с переходом через полночь. Сервер и клиенты вычисляют текущий интервал и `WeatherLerpValue` по одному реплицируемому `FWeatherForecast` и `GetServerWorldTimeSeconds()`.
+- **Погода и VFX:** [WeatherTimeline](Source/StalkerMP/Levels/WeatherTimeline.cpp) и [WeatherTypes.h](Source/StalkerMP/Levels/WeatherTypes.h) строят монотонную шкалу секунд с переходом через полночь. Сервер и клиенты вычисляют текущий интервал и `WeatherLerpValue` по одному реплицируемому `FWeatherForecast` и `GetServerWorldTimeSeconds()`. Погодные и оружейные эффекты переведены на Niagara (`UNiagaraSystem` / `UNiagaraComponent`).
 - **Движение:** [UStalkerCharacterMovementComponent](Source/StalkerMP/Pawns/PlayerCharacter/StalkerCharacterMovementComponent.cpp) пакует 4 флага запросов (`Walk`, `Sprint`, `Forward`, `Aim`) в `FSavedMove_Character::FLAG_Custom_0..3`, не объединяет ходы с разными флагами и восстанавливает текущий ввод после серверной коррекции.
 - **Ввод и настройки:** [StalkerInputConfig](Source/StalkerMP/Input/StalkerInputConfig.h) (`Content/Input/DA_StalkerInputConfig`) объединяет Enhanced Input Mapping Contexts (`IMC_Core`, `IMC_Movement`, `IMC_Character`, `IMC_Spectator`, `IMC_DevTools`) и Input Actions, а пользовательские бинды (Primary + Secondary) управляются через `UEnhancedInputUserSettings` (открытие меню настроек не перезаписывает конфиг; при первом запуске выполняется разовый импорт из `Controls.cfg`). [StalkerGameUserSettings](Source/StalkerMP/Settings/StalkerGameUserSettings.h) хранит настройки графики, звука, интерфейса и чувствительности мыши.
 - **Онлайн-сессия:** [UStalkerSessionSubsystem](Source/StalkerMP/Online/StalkerSessionSubsystem.cpp) (`UGameInstanceSubsystem`) изолирует работу с `IOnlineSession` (публикация, поиск, отмена, подключение) в пределах своего `GameInstance`.

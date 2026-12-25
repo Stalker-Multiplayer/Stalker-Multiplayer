@@ -5,7 +5,6 @@
 #include "StalkerMP/Items/ItemSpawners/ItemSpawner.h"
 
 #include "Components/BoxComponent.h"
-#include "Kismet/KismetMathLibrary.h"
 #include "EngineUtils.h"
 
 
@@ -39,10 +38,6 @@ AItemSpawnRegion::AItemSpawnRegion()
 
 FVector AItemSpawnRegion::GetSpawnLocation()
 {
-	FVector SpawnLocation = UKismetMathLibrary::RandomPointInBoundingBox(GetActorLocation(), SpawnBox->GetScaledBoxExtent());
-	//SpawnLocation -= GetActorLocation();
-	//SpawnLocation = UKismetMathLibrary::RotateAngleAxis(SpawnLocation, GetActorRotation().Yaw, FVector(0, 1, 0));
-	//SpawnLocation += GetActorLocation();
-	return SpawnLocation;
+	return FMath::RandPointInBox(FBox::BuildAABB(GetActorLocation(), SpawnBox->GetScaledBoxExtent()));
 }
 

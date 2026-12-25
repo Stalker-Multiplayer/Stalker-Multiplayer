@@ -21,16 +21,16 @@ struct FFireAnimationStruct
 public:
 
 	UPROPERTY(EditDefaultsOnly)
-		UAnimSequenceBase* Standing = nullptr;
+		TObjectPtr<UAnimSequenceBase> Standing = nullptr;
 
 	UPROPERTY(EditDefaultsOnly)
-		UAnimSequenceBase* StandingAiming = nullptr;
+		TObjectPtr<UAnimSequenceBase> StandingAiming = nullptr;
 
 	UPROPERTY(EditDefaultsOnly)
-		UAnimSequenceBase* Crouching = nullptr;
+		TObjectPtr<UAnimSequenceBase> Crouching = nullptr;
 
 	UPROPERTY(EditDefaultsOnly)
-		UAnimSequenceBase* CrouchingAiming = nullptr;
+		TObjectPtr<UAnimSequenceBase> CrouchingAiming = nullptr;
 
 };
 
@@ -60,13 +60,13 @@ public:
 private:
 
 	UPROPERTY()
-		UAnimMontage* FireMontage;
+		TObjectPtr<UAnimMontage> FireMontage;
 
 
 protected:
 
 	UPROPERTY()
-		APlayerCharacter* PlayerCharacter;
+		TObjectPtr<APlayerCharacter> PlayerCharacter;
 
 
 	// Movement
@@ -93,10 +93,10 @@ protected:
 		bool IsDoingLongAction;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement")
-		USoundBase* FallbackStepSound;
+		TObjectPtr<USoundBase> FallbackStepSound;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement")
-		TMap<TEnumAsByte<EPhysicalSurface>, USoundBase*> Map_StepSounds;
+		TMap<TEnumAsByte<EPhysicalSurface>, TObjectPtr<USoundBase>> Map_StepSounds;
 
 
 	// Animation

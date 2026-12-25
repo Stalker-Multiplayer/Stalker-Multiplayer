@@ -23,7 +23,6 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
-#include "Kismet/KismetMathLibrary.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Misc/Parse.h"
 #include "Net/UnrealNetwork.h"
@@ -555,8 +554,8 @@ void AWeatherActor::BeginPlay()
 			return;
 		}
 
-		const int32 Hour = UKismetMathLibrary::RandomInteger(24);
-		const int32 Minute = UKismetMathLibrary::RandomInteger(60);
+		const int32 Hour = FMath::RandHelper(24);
+		const int32 Minute = FMath::RandHelper(60);
 		SetTimeOfDay(FTimecode(bBenchmark ? 12 : Hour, bBenchmark ? 0 : Minute, 0, 0, false), 0, false);
 	}
 
@@ -1178,25 +1177,25 @@ FWeatherTimeOfDayData AWeatherActor::LerpWeatherF(const FWeatherTimeOfDayData& W
 
 	ReturnWeather.StartTime = USMPFunctions::SecondsToTimecode(Time);
 
-	ReturnWeather.SunLongitude = UKismetMathLibrary::Lerp(WeatherBefore.SunLongitude, WeatherAfter.SunLongitude, Alpha);
-	ReturnWeather.SunAltitude = UKismetMathLibrary::Lerp(WeatherBefore.SunAltitude, WeatherAfter.SunAltitude, Alpha);
-	ReturnWeather.SunLightColor = UKismetMathLibrary::LinearColorLerp(WeatherBefore.SunLightColor, WeatherAfter.SunLightColor, Alpha);
-	ReturnWeather.SunLightIntensity = UKismetMathLibrary::Lerp(WeatherBefore.SunLightIntensity, WeatherAfter.SunLightIntensity, Alpha);
+	ReturnWeather.SunLongitude = FMath::Lerp(WeatherBefore.SunLongitude, WeatherAfter.SunLongitude, Alpha);
+	ReturnWeather.SunAltitude = FMath::Lerp(WeatherBefore.SunAltitude, WeatherAfter.SunAltitude, Alpha);
+	ReturnWeather.SunLightColor = FMath::Lerp(WeatherBefore.SunLightColor, WeatherAfter.SunLightColor, Alpha);
+	ReturnWeather.SunLightIntensity = FMath::Lerp(WeatherBefore.SunLightIntensity, WeatherAfter.SunLightIntensity, Alpha);
 
-	ReturnWeather.SkyColor = UKismetMathLibrary::LinearColorLerp(WeatherBefore.SkyColor, WeatherAfter.SkyColor, Alpha);
-	ReturnWeather.SkyLightColor = UKismetMathLibrary::LinearColorLerp(WeatherBefore.SkyLightColor, WeatherAfter.SkyLightColor, Alpha);
-	ReturnWeather.SkyLightIntensity = UKismetMathLibrary::Lerp(WeatherBefore.SkyLightIntensity, WeatherAfter.SkyLightIntensity, Alpha);
+	ReturnWeather.SkyColor = FMath::Lerp(WeatherBefore.SkyColor, WeatherAfter.SkyColor, Alpha);
+	ReturnWeather.SkyLightColor = FMath::Lerp(WeatherBefore.SkyLightColor, WeatherAfter.SkyLightColor, Alpha);
+	ReturnWeather.SkyLightIntensity = FMath::Lerp(WeatherBefore.SkyLightIntensity, WeatherAfter.SkyLightIntensity, Alpha);
 
-	ReturnWeather.FogColor = UKismetMathLibrary::LinearColorLerp(WeatherBefore.FogColor, WeatherAfter.FogColor, Alpha);
-	ReturnWeather.FogDensity = UKismetMathLibrary::Lerp(WeatherBefore.FogDensity, WeatherAfter.FogDensity, Alpha);
-	ReturnWeather.FogHeightFalloff = UKismetMathLibrary::Lerp(WeatherBefore.FogHeightFalloff, WeatherAfter.FogHeightFalloff, Alpha);
+	ReturnWeather.FogColor = FMath::Lerp(WeatherBefore.FogColor, WeatherAfter.FogColor, Alpha);
+	ReturnWeather.FogDensity = FMath::Lerp(WeatherBefore.FogDensity, WeatherAfter.FogDensity, Alpha);
+	ReturnWeather.FogHeightFalloff = FMath::Lerp(WeatherBefore.FogHeightFalloff, WeatherAfter.FogHeightFalloff, Alpha);
 
-	ReturnWeather.RainColor = UKismetMathLibrary::LinearColorLerp(WeatherBefore.RainColor, WeatherAfter.RainColor, Alpha);
-	ReturnWeather.RainIntensity = UKismetMathLibrary::Lerp(WeatherBefore.RainIntensity, WeatherAfter.RainIntensity, Alpha);
-	ReturnWeather.RainVelocity = UKismetMathLibrary::VLerp(WeatherBefore.RainVelocity, WeatherAfter.RainVelocity, Alpha);
+	ReturnWeather.RainColor = FMath::Lerp(WeatherBefore.RainColor, WeatherAfter.RainColor, Alpha);
+	ReturnWeather.RainIntensity = FMath::Lerp(WeatherBefore.RainIntensity, WeatherAfter.RainIntensity, Alpha);
+	ReturnWeather.RainVelocity = FMath::Lerp(WeatherBefore.RainVelocity, WeatherAfter.RainVelocity, Alpha);
 
-	ReturnWeather.Wetness = UKismetMathLibrary::Lerp(WeatherBefore.Wetness, WeatherAfter.Wetness, Alpha);
-	ReturnWeather.WindIntensity = UKismetMathLibrary::Lerp(WeatherBefore.WindIntensity, WeatherAfter.WindIntensity, Alpha);
+	ReturnWeather.Wetness = FMath::Lerp(WeatherBefore.Wetness, WeatherAfter.Wetness, Alpha);
+	ReturnWeather.WindIntensity = FMath::Lerp(WeatherBefore.WindIntensity, WeatherAfter.WindIntensity, Alpha);
 
 	return ReturnWeather;
 }

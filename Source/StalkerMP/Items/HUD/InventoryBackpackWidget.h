@@ -27,10 +27,10 @@ private:
 	FIntPoint GridSize = FIntPoint::ZeroValue;
 
 	UPROPERTY(Transient)
-		TArray<UUserWidget*> CellWidgets;
+		TArray<TObjectPtr<UUserWidget>> CellWidgets;
 
 	UPROPERTY()
-		UInventoryComponent* InventoryComponent;
+		TObjectPtr<UInventoryComponent> InventoryComponent;
 
 
 protected:

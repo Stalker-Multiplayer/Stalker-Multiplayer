@@ -11,7 +11,6 @@
 #include "Components/CapsuleComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "KismetAnimationLibrary.h"
-#include "Kismet/KismetMathLibrary.h"
 
 
 void UPlayerCharacterAnimation::NativeInitializeAnimation()
@@ -64,7 +63,7 @@ USoundBase* UPlayerCharacterAnimation::GetStepSound()
 	EPhysicalSurface PhysicalSurface = GetSurfaceType(IsOnGround);
 	if (IsOnGround)
 	{
-		USoundBase** StepSound = Map_StepSounds.Find(PhysicalSurface);
+		TObjectPtr<USoundBase>* StepSound = Map_StepSounds.Find(PhysicalSurface);
 		if (!StepSound || !*StepSound)
 		{
 			return FallbackStepSound;

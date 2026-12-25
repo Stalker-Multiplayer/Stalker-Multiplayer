@@ -37,19 +37,22 @@ public:
 private:
 
 	UPROPERTY()
-		UAnimMontage* FireMontage;
+		TObjectPtr<UAnimMontage> FireMontage;
+
+	bool bHasCachedAnimState = false;
+	EWeaponAnimState LastAnimState = EWeaponAnimState::OnGround;
 
 
 protected:
 
 	UPROPERTY(BlueprintReadOnly)
-		ABaseWeaponItem* Weapon;
+		TObjectPtr<ABaseWeaponItem> Weapon;
 
 	UPROPERTY(BlueprintReadOnly)
 		EWeaponAnimState AnimState = EWeaponAnimState::OnGround;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		UAnimSequenceBase* FireAnimation;
+		TObjectPtr<UAnimSequenceBase> FireAnimation;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		FVector DefaultTranslation = FVector(0, 0, 0);

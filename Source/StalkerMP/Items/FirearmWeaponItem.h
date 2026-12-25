@@ -90,7 +90,7 @@ private:
 		FTimerHandle ReloadTimerHandle;
 
 	UPROPERTY()
-		UAudioComponent* ReloadAudioComponent;
+		TObjectPtr<UAudioComponent> ReloadAudioComponent;
 
 
 
@@ -178,10 +178,10 @@ protected:
 	// Effects
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effects")
-		USoundBase* ReloadSound;
+		TObjectPtr<USoundBase> ReloadSound;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effects")
-		USoundBase* EmptySound;
+		TObjectPtr<USoundBase> EmptySound;
 
 
 

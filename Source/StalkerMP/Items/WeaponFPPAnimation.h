@@ -31,13 +31,13 @@ public:
 protected:
 
 	UPROPERTY()
-		UAnimMontage* FireMontage;
+		TObjectPtr<UAnimMontage> FireMontage;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		UAnimSequenceBase* FireAnimation;
+		TObjectPtr<UAnimSequenceBase> FireAnimation;
 
 	UPROPERTY(BlueprintReadOnly)
-		ABaseWeaponItem* Weapon;
+		TObjectPtr<ABaseWeaponItem> Weapon;
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------

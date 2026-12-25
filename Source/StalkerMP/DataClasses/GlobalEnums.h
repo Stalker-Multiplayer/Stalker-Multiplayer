@@ -3,7 +3,6 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UObject/NoExportTypes.h"
 #include "GlobalEnums.generated.h"
 
 UENUM(BlueprintType)
@@ -85,14 +84,4 @@ enum class ESettingsType : uint8
 	Sound				UMETA(DisplayName = "Sound"),
 	Controls			UMETA(DisplayName = "Controls"),
 	Server				UMETA(DisplayName = "Server")
-};
-
-/**
- * 
- */
-UCLASS()
-class STALKERMP_API UGlobalEnums : public UObject
-{
-	GENERATED_BODY()
-	
 };

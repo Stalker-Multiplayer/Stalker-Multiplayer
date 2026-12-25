@@ -68,7 +68,7 @@ private:
 protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UBoxComponent* SpawnBox;
+		TObjectPtr<UBoxComponent> SpawnBox;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 		TArray<FRequiredItemToSpawnList> RequiredItemsToSpawn;

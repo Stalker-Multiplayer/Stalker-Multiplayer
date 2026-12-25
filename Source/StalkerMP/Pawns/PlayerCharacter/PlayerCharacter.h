@@ -182,45 +182,45 @@ protected:
 		TSubclassOf<UPlayerCharacterUI> PlayerCharacterUIClass;
 
 	UPROPERTY(BlueprintReadOnly, Category = "HUD")
-		UPlayerCharacterUI* PlayerCharacterUI;
+		TObjectPtr<UPlayerCharacterUI> PlayerCharacterUI;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HUD")
 		TSubclassOf<UInventoryUI> InventoryUIClass;
 
 	UPROPERTY(BlueprintReadOnly, Category = "HUD")
-		UInventoryUI* InventoryUI;
+		TObjectPtr<UInventoryUI> InventoryUI;
 
 
 	// Components
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UCameraComponent* PlayerCamera;
+		TObjectPtr<UCameraComponent> PlayerCamera;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Flashlight")
-		USpotLightComponent* Flashlight;
+		TObjectPtr<USpotLightComponent> Flashlight;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Flashlight")
-		UMaterialBillboardComponent* FlashlightGlow;
+		TObjectPtr<UMaterialBillboardComponent> FlashlightGlow;
 
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_FlashlightOn, Category = "Flashlight")
 		bool bFlashlightOn = false;
 
 	/** Pawn mesh: 1st person view (arms; seen only by self) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		USkeletalMeshComponent* FirstPersonMesh;
+		TObjectPtr<USkeletalMeshComponent> FirstPersonMesh;
 
 	/** 1st person held bolt visual (slot 5; seen only by self until OMF hand anims are imported) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Items")
 		TObjectPtr<UStaticMeshComponent> BoltHandMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		USphereComponent* ActionSphere;
+		TObjectPtr<USphereComponent> ActionSphere;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UInventoryComponent* InventoryComponent;
+		TObjectPtr<UInventoryComponent> InventoryComponent;
 
 	UPROPERTY(BlueprintReadOnly)
-		ADeadBodyBackpack* OpenDeadBodyBackpack;
+		TObjectPtr<ADeadBodyBackpack> OpenDeadBodyBackpack;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		TSubclassOf<ADeadBodyBackpack> DeadBodyBackpackClass;
@@ -287,7 +287,7 @@ protected:
 		bool IsDead = false;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Status")
-		TArray<USoundBase*> DeathSounds;
+		TArray<TObjectPtr<USoundBase>> DeathSounds;
 
 
 	// Transformation
@@ -317,13 +317,13 @@ protected:
 		TSubclassOf<ABaseStackableItem> FirstAidKitItemClass;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Items")
-		USkeletalMesh* DefaultCharacterMesh;
+		TObjectPtr<USkeletalMesh> DefaultCharacterMesh;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Items")
-		USkeletalMesh* DefaultHandsMesh;
+		TObjectPtr<USkeletalMesh> DefaultHandsMesh;
 
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_ArmorItem, Category = "Items")
-		AArmorItem* ArmorItem;
+		TObjectPtr<AArmorItem> ArmorItem;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items")
 		TSubclassOf<AZoneBoltActor> BoltActorClass;
@@ -375,10 +375,10 @@ protected:
 		bool bBoltEquipped = false;
 
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_WeaponItem, Category = "Items")
-		ABaseWeaponItem* WeaponItem;
+		TObjectPtr<ABaseWeaponItem> WeaponItem;
 
 	UPROPERTY()
-		AFirearmWeaponItem* FirearmWeaponItem;
+		TObjectPtr<AFirearmWeaponItem> FirearmWeaponItem;
 
 	TWeakObjectPtr<ABaseWeaponItem> PresentedWeapon;
 
@@ -396,7 +396,7 @@ protected:
 	FSimpleDelegate AfterLongAction;
 
 	UPROPERTY()
-		UAudioComponent* LongActionAudioComponent;
+		TObjectPtr<UAudioComponent> LongActionAudioComponent;
 
 
 

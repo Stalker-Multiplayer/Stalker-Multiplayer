@@ -12,6 +12,7 @@ void UWeaponTPPAnimation::NativeInitializeAnimation()
 	Super::NativeInitializeAnimation();
 
 	Weapon = Cast<ABaseWeaponItem>(GetOwningActor());
+	bHasCachedAnimState = false;
 }
 
 void UWeaponTPPAnimation::NativeUpdateAnimation(float DeltaTimeX)
@@ -24,7 +25,15 @@ void UWeaponTPPAnimation::NativeUpdateAnimation(float DeltaTimeX)
 
 void UWeaponTPPAnimation::UpdateAnimState()
 {
-	AnimState = Weapon->GetAnimState();
+	const EWeaponAnimState NewAnimState = Weapon->GetAnimState();
+	if (bHasCachedAnimState && NewAnimState == LastAnimState)
+	{
+		return;
+	}
+
+	AnimState = NewAnimState;
+	LastAnimState = NewAnimState;
+	bHasCachedAnimState = true;
 
 	switch (AnimState)
 	{

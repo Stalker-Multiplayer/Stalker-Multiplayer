@@ -19,7 +19,7 @@ struct FAmbientEffectsArray
 public:
 
 	UPROPERTY()
-		TSet<ABaseWorldAmbientEffect*> Effects;
+		TSet<TObjectPtr<ABaseWorldAmbientEffect>> Effects;
 
 };
 
@@ -45,13 +45,13 @@ public:
 private:
 
 	UPROPERTY()
-		AWeatherActor* WeatherActor;
+		TObjectPtr<AWeatherActor> WeatherActor;
 
 	UPROPERTY()
 		TMap<FString, FAmbientEffectsArray> EffectsMap;
 
 	UPROPERTY()
-		TArray<ABaseWorldAmbientEffect*> RegisteredEffects;
+		TArray<TObjectPtr<ABaseWorldAmbientEffect>> RegisteredEffects;
 
 
 

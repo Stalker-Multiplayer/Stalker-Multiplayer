@@ -23,13 +23,13 @@ public:
 protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		USphereComponent* EmptySphere;
+		TObjectPtr<USphereComponent> EmptySphere;
 
 
 public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD")
-		UMaterialInterface* MapMaterial;
+		TObjectPtr<UMaterialInterface> MapMaterial;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HUD")
 		float MapCmPerPixel = 100;

@@ -7,7 +7,6 @@
 
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
-#include "Kismet/KismetMathLibrary.h"
 #include "EngineUtils.h"
 
 
@@ -47,11 +46,13 @@ int32 AItemSpawner::SpawnItems(const TArray<AItemSpawnRegion*>& Regions)
 	}
 
 	int32 ItemsWeightLeft = TotalItemsWeight;
+	const FTransform WorldTransform = GetTransform();
+	const FVector BoxExtent = SpawnBox->GetUnscaledBoxExtent();
+	const FBox LocalSpawnBox(-BoxExtent, BoxExtent);
 	TArray<AItemSpawnRegion*> EmptyItemSpawnRegions;
 	for (AItemSpawnRegion* Region : Regions)
 	{
-		if (IsValid(Region) && UKismetMathLibrary::IsPointInBoxWithTransform(
-			Region->GetActorLocation(), GetTransform(), SpawnBox->GetUnscaledBoxExtent()))
+		if (IsValid(Region) && LocalSpawnBox.IsInsideOrOn(WorldTransform.InverseTransformPosition(Region->GetActorLocation())))
 		{
 			EmptyItemSpawnRegions.Add(Region);
 		}
@@ -168,7 +169,7 @@ ABaseItem* AItemSpawner::SpawnItem(AItemSpawnRegion* ItemSpawnRegion, FSpawnable
 
 	for (TSubclassOf<class ABaseItem> OptionalSatelliteItem : SpawnableItemData.OptionalSatelliteItems)
 	{
-		if (UKismetMathLibrary::RandomBool())
+		if (FMath::RandBool())
 		{
 			SpawnItemByClass(ItemSpawnRegion, OptionalSatelliteItem);
 		}
@@ -189,7 +190,7 @@ ABaseItem* AItemSpawner::SpawnItemByClass(AItemSpawnRegion* ItemSpawnRegion, TSu
 	FRotator SpawnRegionRotation = ItemSpawnRegion->GetActorRotation();
 	if (!ItemSpawnRegion->IsSpawnedItemsFollowRotation())
 	{
-		SpawnRegionRotation.Yaw = UKismetMathLibrary::RandomInteger(360);
+		SpawnRegionRotation.Yaw = FMath::RandHelper(360);
 	}
 	SpawnTransform.SetRotation(SpawnRegionRotation.Quaternion());
 

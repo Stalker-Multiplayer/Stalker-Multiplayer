@@ -58,10 +58,10 @@ protected:
 	UWeaponTPPAnimation* GetTPPAnimation() const;
 
 	UPROPERTY()
-		UPlayerHandsAnimation* HandsAnimation;
+		TObjectPtr<UPlayerHandsAnimation> HandsAnimation;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		USkeletalMeshComponent* FPPMeshComponent;
+		TObjectPtr<USkeletalMeshComponent> FPPMeshComponent;
 
 
 	// Parts
@@ -121,7 +121,7 @@ protected:
 		TObjectPtr<UNiagaraSystem> FireEffect;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effects")
-		USoundBase* FireSound;
+		TObjectPtr<USoundBase> FireSound;
 
 
 	// Etc

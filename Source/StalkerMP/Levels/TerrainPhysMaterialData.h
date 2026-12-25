@@ -28,7 +28,7 @@ public:
 private:
 
 	UPROPERTY()
-		UTextureRenderTarget2D* TerrainMaskRenderTarget;
+		TObjectPtr<UTextureRenderTarget2D> TerrainMaskRenderTarget;
 
 	TArray<FColor> CachedMaskPixels;
 	int32 CachedMaskWidth = 0;
@@ -38,10 +38,10 @@ private:
 protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		USphereComponent* EmptySphere;
+		TObjectPtr<USphereComponent> EmptySphere;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map")
-		UTexture2D* TerrainMask;
+		TObjectPtr<UTexture2D> TerrainMask;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map")
 		TEnumAsByte<EPhysicalSurface> PhysSurface_Red;

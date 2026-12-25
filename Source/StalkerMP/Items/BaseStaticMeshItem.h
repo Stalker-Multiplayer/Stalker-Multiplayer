@@ -38,10 +38,10 @@ protected:
 	// Components
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UStaticMeshComponent* StaticMeshComponent;
+		TObjectPtr<UStaticMeshComponent> StaticMeshComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UBoxComponent* PickupCollision;
+		TObjectPtr<UBoxComponent> PickupCollision;
 
 
 

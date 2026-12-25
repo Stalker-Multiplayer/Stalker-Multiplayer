@@ -26,10 +26,10 @@ public:
 protected:
 	// Local caches of AActor::Owner. The inventory is a default subobject of the pawn.
 	UPROPERTY(BlueprintReadOnly, Transient)
-	UInventoryComponent* InventoryComponent = nullptr;
+	TObjectPtr<UInventoryComponent> InventoryComponent = nullptr;
 
 	UPROPERTY(BlueprintReadOnly, Transient)
-	APlayerCharacter* PlayerCharacter = nullptr;
+	TObjectPtr<APlayerCharacter> PlayerCharacter = nullptr;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		FIntPoint InventorySize = FIntPoint(1, 1);
@@ -47,16 +47,16 @@ protected:
 		FText ItemDetails;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		UTexture2D* IconImageTexture;
+		TObjectPtr<UTexture2D> IconImageTexture;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		TSubclassOf<UItemWidget> ItemWidgetClass;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USoundBase* UseSound;
+		TObjectPtr<USoundBase> UseSound;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USoundBase* AfterUseSound;
+		TObjectPtr<USoundBase> AfterUseSound;
 
 
 public:

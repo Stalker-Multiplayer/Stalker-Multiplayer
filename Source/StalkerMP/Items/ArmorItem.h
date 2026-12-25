@@ -39,10 +39,10 @@ public:
 protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USkeletalMesh* CharacterMesh;
+		TObjectPtr<USkeletalMesh> CharacterMesh;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		USkeletalMesh* FirstPersonMesh;
+		TObjectPtr<USkeletalMesh> FirstPersonMesh;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		float BulletDamageReduction = 0.99f;

@@ -44,7 +44,7 @@ private:
 		FTimerHandle ThunderTimerHandle;
 
 	UPROPERTY()
-		AWeatherActor* WeatherActor;
+		TObjectPtr<AWeatherActor> WeatherActor;
 
 	UPROPERTY()
 		float SoundDelay = 0;
@@ -57,16 +57,16 @@ private:
 protected:
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		USceneComponent* DefaultComponent;
+		TObjectPtr<USceneComponent> DefaultComponent;
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		UAudioComponent* AudioComponent;
+		TObjectPtr<UAudioComponent> AudioComponent;
 
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly)
-		UDirectionalLightComponent* LightComponent;
+		TObjectPtr<UDirectionalLightComponent> LightComponent;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		TArray<USoundBase*> ThunderSounds; // This has to be an array and not a SoundCue so that all clients would hear the same thunder sound
+		TArray<TObjectPtr<USoundBase>> ThunderSounds; // This has to be an array and not a SoundCue so that all clients would hear the same thunder sound
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 		FRotator MinThunderRotation = FRotator(200, 20, 0);

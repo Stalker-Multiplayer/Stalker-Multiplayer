@@ -25,7 +25,7 @@ protected:
 protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UBoxComponent* SpawnBox;
+		TObjectPtr<UBoxComponent> SpawnBox;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 		bool SpawnedItemsFollowRotation = false;

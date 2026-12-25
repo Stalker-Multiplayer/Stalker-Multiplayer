@@ -50,7 +50,6 @@
 #include "GameFramework/PlayerState.h"
 #include "Sound/SoundBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "Kismet/KismetMathLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Animation/AnimBlueprint.h"
 #include "Net/UnrealNetwork.h"
@@ -558,7 +557,7 @@ void APlayerCharacter::UpdateAngles(float DeltaTime)
 		? FMath::FInterpConstantTo(CameraCrouchLerp, TargetCameraCrouchLerp, DeltaTime, 1.0f / SecondsToCrouch)
 		: TargetCameraCrouchLerp;
 
-	FVector CameraLocationOffset = UKismetMathLibrary::VLerp(StandingCameraOffset, CrouchingCameraOffset, CameraCrouchLerp);
+	FVector CameraLocationOffset = FMath::Lerp(StandingCameraOffset, CrouchingCameraOffset, CameraCrouchLerp);
 	CameraLocationOffset.X = 0;
 	CameraLocationOffset.Z += StandCrouchCameraDiff * (TargetCameraCrouchLerp - CameraCrouchLerp);
 	PlayerCamera->SetRelativeLocation(CameraLocationOffset);
@@ -855,7 +854,7 @@ void APlayerCharacter::Multicast_PlayDeathSound_Implementation()
 	// A late observer receives the corpse state without replaying the old sound.
 	if (GetNetMode() != NM_DedicatedServer && DeathSounds.Num() > 0)
 	{
-		if (USoundBase* DeathSound = DeathSounds[UKismetMathLibrary::RandomInteger(DeathSounds.Num())])
+		if (USoundBase* DeathSound = DeathSounds[FMath::RandHelper(DeathSounds.Num())])
 		{
 			UGameplayStatics::SpawnSoundAttached(DeathSound, GetMesh(), MounthSocketName,
 				FVector(0, 0, 0), EAttachLocation::KeepRelativeOffset, true, 1.f, 1.f, 0.f, nullptr, nullptr, true);
@@ -1444,7 +1443,7 @@ void APlayerCharacter::OnRep_ArmorItem()
 	if (IsLocallyControlled())
 	{
 		USkeletalMesh* HandsMesh = ArmorItem ? ArmorItem->GetFirstPersonMesh() : nullptr;
-		FirstPersonMesh->SetSkeletalMesh(HandsMesh ? HandsMesh : DefaultHandsMesh, false);
+		FirstPersonMesh->SetSkeletalMesh(HandsMesh ? HandsMesh : DefaultHandsMesh.Get(), false);
 	}
 
 	UpdateMovingMode();

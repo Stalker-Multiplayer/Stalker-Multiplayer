@@ -5,7 +5,6 @@
 #include "StalkerMP/Items/ItemSpawners/ItemSpawner.h"
 
 #include "Components/BoxComponent.h"
-#include "Kismet/KismetMathLibrary.h"
 #include "EngineUtils.h"
 
 ABRSpawnZonePOIActor::ABRSpawnZonePOIActor()
@@ -20,6 +19,9 @@ void ABRSpawnZonePOIActor::BeginPlay()
 
 	if (POIBox)
 	{
+		const FTransform WorldTransform = GetTransform();
+		const FVector BoxExtent = POIBox->GetScaledBoxExtent();
+		const FBox LocalPOIBox(-BoxExtent, BoxExtent);
 		for (TActorIterator<AItemSpawner> ActorItr(GetWorld()); ActorItr; ++ActorItr)
 		{
 			AItemSpawner* ItemSpawner = *ActorItr;
@@ -28,7 +30,7 @@ void ABRSpawnZonePOIActor::BeginPlay()
 				continue;
 			}
 
-			if (UKismetMathLibrary::IsPointInBoxWithTransform(ItemSpawner->GetActorLocation(), GetTransform(), POIBox->GetScaledBoxExtent()))
+			if (LocalPOIBox.IsInsideOrOn(WorldTransform.InverseTransformPosition(ItemSpawner->GetActorLocation())))
 			{
 				TotalSpawners++;
 				TotalItemsWeight += ItemSpawner->GetTotalItemsWeight();

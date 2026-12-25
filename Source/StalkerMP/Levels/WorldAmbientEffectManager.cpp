@@ -13,7 +13,7 @@ AWorldAmbientEffectManager::AWorldAmbientEffectManager()
 	PrimaryActorTick.bCanEverTick = true;
 
 	SetActorTickInterval(1);
-	SetTickGroup(ETickingGroup::TG_DuringPhysics);
+	SetTickGroup(ETickingGroup::TG_PostUpdateWork);
 	bReplicates = false;
 }
 
@@ -36,6 +36,11 @@ void AWorldAmbientEffectManager::BeginPlay()
 		{
 			EffectsMap.FindOrAdd(WeatherType).Effects.Add(Effect);
 		}
+	}
+
+	if (RegisteredEffects.IsEmpty())
+	{
+		SetActorTickEnabled(false);
 	}
 }
 

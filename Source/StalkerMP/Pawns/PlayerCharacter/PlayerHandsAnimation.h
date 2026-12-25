@@ -37,13 +37,13 @@ public:
 private:
 
 	UPROPERTY()
-		UAnimMontage* FireMontage;
+		TObjectPtr<UAnimMontage> FireMontage;
 
 
 protected:
 
 	UPROPERTY()
-		APlayerCharacter* PlayerCharacter;
+		TObjectPtr<APlayerCharacter> PlayerCharacter;
 
 
 	// Movement
@@ -61,10 +61,10 @@ protected:
 		EWeaponHoldState WeaponHoldState;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		UAnimSequenceBase* FireAnimation;
+		TObjectPtr<UAnimSequenceBase> FireAnimation;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-		UAnimSequenceBase* SecondaryFireAnimation;
+		TObjectPtr<UAnimSequenceBase> SecondaryFireAnimation;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		float ReloadAnimationLength = 1.0;

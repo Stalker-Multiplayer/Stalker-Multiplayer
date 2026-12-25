@@ -21,7 +21,7 @@ class STALKERMP_API UItemDragWidget : public UUserWidget
 private:
 
 	UPROPERTY()
-		UTexture2D* IconImageTexture;
+		TObjectPtr<UTexture2D> IconImageTexture;
 
 	UPROPERTY()
 		FVector2D IconImageSize;

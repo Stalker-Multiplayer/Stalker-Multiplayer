@@ -16,7 +16,6 @@
 #include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
-#include "Kismet/KismetMathLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "Net/UnrealNetwork.h"
@@ -289,7 +288,7 @@ void AFirearmWeaponItem::CreateProjectiles()
 	}
 
 	FVector MuzzleLocation = GetMuzzleLocation();
-	FRotator ProjectileLook = UKismetMathLibrary::FindLookAtRotation(MuzzleLocation, LineTraceEnd);
+	FRotator ProjectileLook = FRotationMatrix::MakeFromX(LineTraceEnd - MuzzleLocation).Rotator();
 	FTransform BaseTransform = FTransform(ProjectileLook, MuzzleLocation, FVector(1, 1, 1));
 
 	float Spread;
@@ -297,10 +296,10 @@ void AFirearmWeaponItem::CreateProjectiles()
 	float VerticalSpread;
 	float HorizontalSpread;
 
-	float MovingSpread = UKismetMathLibrary::RadiansToDegrees(UKismetMathLibrary::RandomFloatInRange(0, CurrentInaccuracyRad));
-	float MovingSpreadAngle = UKismetMathLibrary::DegreesToRadians(UKismetMathLibrary::RandomFloatInRange(0, 360));
-	float MovingVerticalSpread = UKismetMathLibrary::Sin(MovingSpreadAngle) * MovingSpread;
-	float MovingHorizontalSpread = UKismetMathLibrary::Cos(MovingSpreadAngle) * MovingSpread;
+	float MovingSpread = FMath::RadiansToDegrees(FMath::FRandRange(0.0f, CurrentInaccuracyRad));
+	float MovingSpreadAngle = FMath::DegreesToRadians(FMath::FRandRange(0.0f, 360.0f));
+	float MovingVerticalSpread = FMath::Sin(MovingSpreadAngle) * MovingSpread;
+	float MovingHorizontalSpread = FMath::Cos(MovingSpreadAngle) * MovingSpread;
 	FRotator MovingAimRotator = FRotator(MovingHorizontalSpread, MovingVerticalSpread, 0);
 
 	TArray<FTransform> SpawnTransforms;
@@ -311,10 +310,10 @@ void AFirearmWeaponItem::CreateProjectiles()
 	{
 		// Calculating bullet spread
 		FTransform ProjectileTransform = BaseTransform;
-		Spread = UKismetMathLibrary::RadiansToDegrees(UKismetMathLibrary::RandomFloatInRange(0, MaxBulletSpreadRad));
-		SpreadAngle = UKismetMathLibrary::DegreesToRadians(UKismetMathLibrary::RandomFloatInRange(0, 360));
-		VerticalSpread = UKismetMathLibrary::Sin(SpreadAngle) * Spread;
-		HorizontalSpread = UKismetMathLibrary::Cos(SpreadAngle) * Spread;
+		Spread = FMath::RadiansToDegrees(FMath::FRandRange(0.0f, MaxBulletSpreadRad));
+		SpreadAngle = FMath::DegreesToRadians(FMath::FRandRange(0.0f, 360.0f));
+		VerticalSpread = FMath::Sin(SpreadAngle) * Spread;
+		HorizontalSpread = FMath::Cos(SpreadAngle) * Spread;
 		ProjectileTransform.SetRotation((ProjectileTransform.Rotator() + FRotator(HorizontalSpread, VerticalSpread, 0) + MovingAimRotator).Quaternion());
 
 		currentAttackId++;
@@ -332,7 +331,7 @@ void AFirearmWeaponItem::AddRecoil()
 	CurrentRecoilScale = 1;
 	RecoilFrameRemaining = 0.0f;
 
-	CurrentHorizontalRecoil += UKismetMathLibrary::RandomFloatInRange(-HorizontalRecoilStrength, HorizontalRecoilStrength);
+	CurrentHorizontalRecoil += FMath::FRandRange(-HorizontalRecoilStrength, HorizontalRecoilStrength);
 	if (CurrentHorizontalRecoil < -HorizontalRecoilStrength)
 	{
 		CurrentHorizontalRecoil = -HorizontalRecoilStrength;
@@ -407,7 +406,7 @@ void AFirearmWeaponItem::UpdateInaccuracy(float DeltaSeconds, APlayerCharacter& 
 	}
 
 	float Change = (TargetInaccuracyRad - CurrentInaccuracyRad) / (INACCURACY_UPDATE_SCALE / GetHandling()) * DeltaSeconds;
-	if (UKismetMathLibrary::Abs(Change) < UKismetMathLibrary::Abs(CurrentInaccuracyRad - TargetInaccuracyRad))
+	if (FMath::Abs(Change) < FMath::Abs(CurrentInaccuracyRad - TargetInaccuracyRad))
 	{
 		CurrentInaccuracyRad += Change;
 	}
@@ -642,7 +641,7 @@ void AFirearmWeaponItem::OnRep_Ammo()
 
 float AFirearmWeaponItem::GetMaxBulletSpreadRad() const
 {
-	return UKismetMathLibrary::Acos((20000 - HundredMetersBulletSpread * HundredMetersBulletSpread) / 20000);
+	return FMath::Acos((20000 - HundredMetersBulletSpread * HundredMetersBulletSpread) / 20000);
 }
 
 float AFirearmWeaponItem::GetInaccuracyRad()

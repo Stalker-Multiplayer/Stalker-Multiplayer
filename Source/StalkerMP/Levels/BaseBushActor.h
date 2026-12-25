@@ -16,7 +16,7 @@ struct FBushArrayWrapper
 
 public:
 	UPROPERTY()
-		TArray<UPrimitiveComponent*> Array;
+		TArray<TObjectPtr<UPrimitiveComponent>> Array;
 
 };
 
@@ -47,7 +47,7 @@ public:
 private:
 
 	UPROPERTY()
-		TMap<AActor*, FBushArrayWrapper> Map_TouchedBushes;
+		TMap<TObjectPtr<AActor>, FBushArrayWrapper> Map_TouchedBushes;
 
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> BoundMeshes;
 
@@ -58,7 +58,7 @@ private:
 protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-		USoundBase* BushTouchSound;
+		TObjectPtr<USoundBase> BushTouchSound;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 		float PlaySoundDelay = 0.25;
@@ -67,7 +67,7 @@ protected:
 		float OtherActorSpeedForDefaultVolume = 500;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-		TArray<AActor*> LevelActors;
+		TArray<TObjectPtr<AActor>> LevelActors;
 
 
 

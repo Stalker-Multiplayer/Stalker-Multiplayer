@@ -37,7 +37,7 @@ public:
 protected:
 
 	UPROPERTY(BlueprintReadOnly)
-		AFirearmWeaponItem* FirearmWeapon;
+		TObjectPtr<AFirearmWeaponItem> FirearmWeapon;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Etc")
 		bool IsReloading;

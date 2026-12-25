@@ -37,10 +37,10 @@ protected:
 	// Components
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		USkeletalMeshComponent* SkeletalMeshComponent;
+		TObjectPtr<USkeletalMeshComponent> SkeletalMeshComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UBoxComponent* PickupCollision;
+		TObjectPtr<UBoxComponent> PickupCollision;
 
 
 

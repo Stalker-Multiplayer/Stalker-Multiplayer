@@ -46,10 +46,10 @@ protected:
 	// Components
 
 	UPROPERTY(Category = Pawn, VisibleAnywhere, BlueprintReadOnly, meta = (AllowPrivateAccess = "true"))
-		USphereComponent* CollisionComponent;
+		TObjectPtr<USphereComponent> CollisionComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
-		UFloatingPawnMovement* FloatingPawnMovement;
+		TObjectPtr<UFloatingPawnMovement> FloatingPawnMovement;
 
 
 	// Movement

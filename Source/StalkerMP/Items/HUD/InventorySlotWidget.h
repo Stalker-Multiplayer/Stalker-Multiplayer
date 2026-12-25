@@ -31,7 +31,7 @@ class STALKERMP_API UInventorySlotWidget : public UUserWidget
 protected:
 
 	UPROPERTY()
-		UInventoryComponent* InventoryComponent;
+		TObjectPtr<UInventoryComponent> InventoryComponent;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		ESlotType SlotType = ESlotType::ST_None;
