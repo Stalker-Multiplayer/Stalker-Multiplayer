@@ -2,6 +2,7 @@
 
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Net/UnrealNetwork.h"
 #include "StalkerMP/GameModes/BaseGameState.h"
 #include "StalkerMP/Hazards/ZoneHazardVolume.h"
@@ -20,7 +21,9 @@ void AZoneYardActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AZoneYardActor, VariantIndex);
+	FDoRepLifetimeParams Params;
+	Params.bIsPushBased = true;
+	DOREPLIFETIME_WITH_PARAMS_FAST(AZoneYardActor, VariantIndex, Params);
 }
 
 void AZoneYardActor::BeginPlay()
@@ -29,7 +32,12 @@ void AZoneYardActor::BeginPlay()
 
 	if (HasAuthority())
 	{
-		VariantIndex = FMath::Clamp(VariantIndex, 0, 1);
+		const int32 ClampedIndex = FMath::Clamp(VariantIndex, 0, 1);
+		if (VariantIndex != ClampedIndex)
+		{
+			VariantIndex = ClampedIndex;
+			MARK_PROPERTY_DIRTY_FROM_NAME(AZoneYardActor, VariantIndex, this);
+		}
 		ApplyVariantToHazards();
 	}
 
@@ -66,6 +74,7 @@ void AZoneYardActor::SetActiveVariant(int32 NewVariantIndex)
 	}
 
 	VariantIndex = FMath::Clamp(NewVariantIndex, 0, 1);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AZoneYardActor, VariantIndex, this);
 	ApplyVariantToHazards();
 	OnVariantChanged(VariantIndex);
 	ForceNetUpdate();

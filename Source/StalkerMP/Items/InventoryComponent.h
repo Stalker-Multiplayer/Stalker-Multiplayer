@@ -17,12 +17,13 @@ class STALKERMP_API UInventoryComponent : public USceneComponent
 
 public:
 	UInventoryComponent();
+	virtual void PostInitProperties() override;
 	virtual void BeginPlay() override;
 
 	DECLARE_MULTICAST_DELEGATE(FOnContentsChanged);
 	FOnContentsChanged OnContentsChanged;
 
-	const FInventoryContents& GetContents() const { return Contents; }
+	const FInventoryContents& GetContents() const { return CachedContents; }
 	FIntPoint GetBackpackSize() const { return BackpackSize; }
 	ABaseWeaponItem* GetWeapon1() const;
 	ABaseWeaponItem* GetWeapon2() const;
@@ -71,14 +72,33 @@ protected:
 	TObjectPtr<USoundBase> ItemMoveSound;
 
 private:
-	UPROPERTY(ReplicatedUsing = OnRep_Contents)
-	FInventoryContents Contents;
+	// Top-level FastArray property so UE NetDeltaSerialize replicates per-item deltas.
+	UPROPERTY(Replicated)
+	FBackpackEntryList BackpackItems;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Equipment)
+	TObjectPtr<AArmorItem> Armor;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Equipment)
+	TObjectPtr<ABaseWeaponItem> Weapon1;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Equipment)
+	TObjectPtr<ABaseWeaponItem> Weapon2;
 
 	UPROPERTY(Replicated)
 	TObjectPtr<ABaseWeaponItem> WeaponSlot3Item;
 
+	// Non-replicated snapshot kept in sync with BackpackItems and equipment slots for read-only consumers.
+	FInventoryContents CachedContents;
+
 	UFUNCTION()
-	void OnRep_Contents();
+	void OnRep_Equipment();
+
+	void HandleBackpackFastArrayChanged();
+	void SyncCachedContents();
+	void ApplyContents(const FInventoryContents& Next);
+	bool RemoveFromContents(ABaseItem* Item);
+	void ClearContents();
 
 	UFUNCTION()
 	void OnItemDestroyed(AActor* Actor);

@@ -23,6 +23,7 @@ NETWORK_TEST_CLASS(InventoryReplication, "StalkerMP.Items")
 	{
 		TWeakObjectPtr<APlayerCharacter> Body;
 		TWeakObjectPtr<AMedicineItem> Bandage;
+		int32 ContentsChangedCount = 0;
 	};
 
 	FPIENetworkComponent<FState> Network{TestRunner, TestCommandBuilder, bInitializing};
@@ -228,6 +229,78 @@ NETWORK_TEST_CLASS(InventoryReplication, "StalkerMP.Items")
 				ASSERT_THAT(IsNear(90.f, Server.Body->GetHealth(), 0.001f));
 				ASSERT_THAT(AreEqual(2, Server.Bandage->GetStackSize()));
 				ASSERT_THAT(IsNotNull(Server.Body->GetWeaponItem()));
+			});
+	}
+
+	TEST_METHOD(FastArrayDeltaReplicationNotifiesClientOnAddMoveRemove)
+	{
+		Network
+			.ThenServer([this](FState& Server)
+			{
+				UClass* Class = LoadClass<APlayerCharacter>(nullptr,
+					TEXT("/Game/Pawns/PlayerCharacter/PlayerCharacterBP.PlayerCharacterBP_C"));
+				Server.Body = SpawnBody(Server, 0, Class);
+				ASSERT_THAT(IsNotNull(Server.Body.Get()));
+				Server.Bandage = SpawnBandage(Server);
+				ASSERT_THAT(IsNotNull(Server.Bandage.Get()));
+			})
+			.UntilClient(TEXT("Client 0 sees its pawn and binds OnContentsChanged"), 0, [](FState& Client)
+			{
+				auto* PC = Client.World->GetFirstPlayerController();
+				TActorIterator<AMedicineItem> It(Client.World);
+				if (!PC || !It) { return false; }
+				Client.Body = Cast<APlayerCharacter>(PC->GetPawn());
+				Client.Bandage = *It;
+				if (!Client.Body.IsValid() || !Client.Body->IsLocallyControlled()) { return false; }
+				auto* Inventory = Client.Body->FindComponentByClass<UInventoryComponent>();
+				if (!Inventory) { return false; }
+				Inventory->OnContentsChanged.AddLambda([&Client]() { ++Client.ContentsChangedCount; });
+				return true;
+			})
+			.ThenServer([this](FState& Server)
+			{
+				auto* Inventory = Server.Body->FindComponentByClass<UInventoryComponent>();
+				ASSERT_THAT(AreEqual(3, Inventory->TryPickup(Server.Bandage.Get())));
+				ASSERT_THAT(IsTrue(Inventory->GetContents().At(FIntPoint(0, 0)) == Server.Bandage.Get()));
+			})
+			.UntilClient(TEXT("FastArray add delta replicates to client"), 0, [](FState& Client)
+			{
+				auto* Inventory = Client.Body->FindComponentByClass<UInventoryComponent>();
+				return Inventory->GetContents().At(FIntPoint(0, 0)) == Client.Bandage.Get()
+					&& Client.ContentsChangedCount >= 1;
+			})
+			.ThenClient(0, [](FState& Client)
+			{
+				Client.ContentsChangedCount = 0;
+			})
+			.ThenServer([this](FState& Server)
+			{
+				auto* Inventory = Server.Body->FindComponentByClass<UInventoryComponent>();
+				Inventory->Server_MoveItem(Server.Bandage.Get(), ESlotType::ST_None, FIntPoint(1, 0));
+				ASSERT_THAT(IsTrue(Inventory->GetContents().At(FIntPoint(1, 0)) == Server.Bandage.Get()));
+			})
+			.UntilClient(TEXT("FastArray change delta replicates new cell position"), 0, [](FState& Client)
+			{
+				auto* Inventory = Client.Body->FindComponentByClass<UInventoryComponent>();
+				return Inventory->GetContents().At(FIntPoint(1, 0)) == Client.Bandage.Get()
+					&& Inventory->GetContents().At(FIntPoint(0, 0)) == nullptr
+					&& Client.ContentsChangedCount >= 1;
+			})
+			.ThenClient(0, [](FState& Client)
+			{
+				Client.ContentsChangedCount = 0;
+			})
+			.ThenServer([this](FState& Server)
+			{
+				auto* Inventory = Server.Body->FindComponentByClass<UInventoryComponent>();
+				Inventory->Server_DropItem(Server.Bandage.Get());
+				ASSERT_THAT(IsTrue(Inventory->GetContents().Backpack.IsEmpty()));
+			})
+			.UntilClient(TEXT("FastArray remove delta clears backpack on client"), 0, [](FState& Client)
+			{
+				auto* Inventory = Client.Body->FindComponentByClass<UInventoryComponent>();
+				return Inventory->GetContents().Backpack.IsEmpty()
+					&& Client.ContentsChangedCount >= 1;
 			});
 	}
 };

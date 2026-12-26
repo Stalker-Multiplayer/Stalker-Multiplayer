@@ -4,6 +4,7 @@
 #include "AbilitySystemGlobals.h"
 #include "Components/BoxComponent.h"
 #include "GameplayEffect.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Net/UnrealNetwork.h"
 #include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
 #include "StalkerMP/Hazards/ZoneHazardEffects.h"
@@ -32,7 +33,9 @@ void AZoneHazardVolume::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AZoneHazardVolume, bHazardActive);
+	FDoRepLifetimeParams Params;
+	Params.bIsPushBased = true;
+	DOREPLIFETIME_WITH_PARAMS_FAST(AZoneHazardVolume, bHazardActive, Params);
 }
 
 void AZoneHazardVolume::BeginPlay()
@@ -84,6 +87,7 @@ void AZoneHazardVolume::SetHazardActive(bool bNewActive)
 	}
 
 	bHazardActive = bNewActive;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AZoneHazardVolume, bHazardActive, this);
 	if (bHazardActive)
 	{
 		OnHazardActivated();

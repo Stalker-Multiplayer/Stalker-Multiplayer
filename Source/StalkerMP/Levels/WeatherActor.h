@@ -146,9 +146,9 @@ private:
 	void EnsureUE5Atmosphere();
 
 	void RefreshWeather(double ServerTime);
+	void UpdateAtmosphere(float Time, FTimecode CurrentStartTime, FTimecode NextStartTime, const FString& FallbackWeatherType = FString());
 	void AdvanceDayCycle();
 	void ApplyOverride(FTimecode Start, const TArray<FWeatherForecastKey>& Middle, FTimecode End, bool bKeepSun);
-	static FWeatherTimeOfDayData LerpWeatherF(const FWeatherTimeOfDayData& Before, const FWeatherTimeOfDayData& After, float Time);
 
 protected:
 	// Also called by the WeatherActorBP construction script.

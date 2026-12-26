@@ -107,7 +107,7 @@ struct FWeatherForecastKey
 	FString Type;
 
 	UPROPERTY()
-	FWeatherTimeOfDayData Data;
+	FTimecode StartTime = FTimecode(-1, -1, -1, -1, false);
 
 	// Server scheduling only. Clients interpolate the resulting keys as usual.
 	bool bEndsOverride = false;

@@ -9,6 +9,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Kismet/GameplayStatics.h"
 
+#include "Net/Core/PushModel/PushModel.h"
 #include "Net/UnrealNetwork.h"
 
 
@@ -21,7 +22,9 @@ void ABaseGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(ABaseGameState, ReadyGameplayLayer);
+	FDoRepLifetimeParams Params;
+	Params.bIsPushBased = true;
+	DOREPLIFETIME_WITH_PARAMS_FAST(ABaseGameState, ReadyGameplayLayer, Params);
 }
 
 void ABaseGameState::AddPlayerState(APlayerState* PlayerState)
@@ -56,6 +59,7 @@ void ABaseGameState::SetReadyGameplayLayer(FName Layer)
 		return;
 	}
 	ReadyGameplayLayer = Layer;
+	MARK_PROPERTY_DIRTY_FROM_NAME(ABaseGameState, ReadyGameplayLayer, this);
 	ForceNetUpdate();
 	if (GetNetMode() != NM_DedicatedServer)
 	{

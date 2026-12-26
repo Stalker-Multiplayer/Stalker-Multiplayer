@@ -7,6 +7,7 @@
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Net/UnrealNetwork.h"
 
 UInventoryComponent::UInventoryComponent()
@@ -14,21 +15,41 @@ UInventoryComponent::UInventoryComponent()
 	SetIsReplicatedByDefault(true);
 }
 
+void UInventoryComponent::PostInitProperties()
+{
+	Super::PostInitProperties();
+	if (!HasAnyFlags(RF_ClassDefaultObject))
+	{
+		BackpackItems.OnChanged = [this]() { HandleBackpackFastArrayChanged(); };
+	}
+}
+
 void UInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME_CONDITION(UInventoryComponent, Contents, COND_OwnerOnly);
-	DOREPLIFETIME_CONDITION(UInventoryComponent, WeaponSlot3Item, COND_OwnerOnly);
+
+	FDoRepLifetimeParams Params;
+	Params.bIsPushBased = true;
+	Params.Condition = COND_OwnerOnly;
+
+	DOREPLIFETIME_WITH_PARAMS_FAST(UInventoryComponent, BackpackItems, Params);
+	DOREPLIFETIME_WITH_PARAMS_FAST(UInventoryComponent, Armor, Params);
+	DOREPLIFETIME_WITH_PARAMS_FAST(UInventoryComponent, Weapon1, Params);
+	DOREPLIFETIME_WITH_PARAMS_FAST(UInventoryComponent, Weapon2, Params);
+	DOREPLIFETIME_WITH_PARAMS_FAST(UInventoryComponent, WeaponSlot3Item, Params);
 }
 
 void UInventoryComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	BackpackItems.OnChanged = [this]() { HandleBackpackFastArrayChanged(); };
+	SyncCachedContents();
 	if (GetOwner()->HasAuthority() && WeaponSlot3ItemClass)
 	{
 		FActorSpawnParameters SpawnInfo;
 		SpawnInfo.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		WeaponSlot3Item = GetWorld()->SpawnActor<ABaseWeaponItem>(WeaponSlot3ItemClass, GetComponentTransform(), SpawnInfo);
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, WeaponSlot3Item, this);
 		if (WeaponSlot3Item)
 		{
 			WeaponSlot3Item->OnDestroyed.AddUniqueDynamic(this, &UInventoryComponent::OnItemDestroyed);
@@ -37,9 +58,111 @@ void UInventoryComponent::BeginPlay()
 	}
 }
 
-void UInventoryComponent::OnRep_Contents()
+void UInventoryComponent::OnRep_Equipment()
 {
+	SyncCachedContents();
 	OnContentsChanged.Broadcast();
+}
+
+void UInventoryComponent::HandleBackpackFastArrayChanged()
+{
+	SyncCachedContents();
+	OnContentsChanged.Broadcast();
+}
+
+void UInventoryComponent::SyncCachedContents()
+{
+	CachedContents.Backpack = BackpackItems.Items;
+	CachedContents.Armor = Armor;
+	CachedContents.Weapon1 = Weapon1;
+	CachedContents.Weapon2 = Weapon2;
+}
+
+void UInventoryComponent::ApplyContents(const FInventoryContents& Next)
+{
+	if (BackpackItems.SyncFrom(Next.Backpack))
+	{
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, BackpackItems, this);
+	}
+	if (Armor != Next.Armor)
+	{
+		Armor = Next.Armor;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, Armor, this);
+	}
+	if (Weapon1 != Next.Weapon1)
+	{
+		Weapon1 = Next.Weapon1;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, Weapon1, this);
+	}
+	if (Weapon2 != Next.Weapon2)
+	{
+		Weapon2 = Next.Weapon2;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, Weapon2, this);
+	}
+	SyncCachedContents();
+}
+
+bool UInventoryComponent::RemoveFromContents(ABaseItem* Item)
+{
+	if (!Item)
+	{
+		return false;
+	}
+
+	bool bRemoved = false;
+	if (Armor.Get() == Item)
+	{
+		Armor = nullptr;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, Armor, this);
+		bRemoved = true;
+	}
+	else if (Weapon1.Get() == Item)
+	{
+		Weapon1 = nullptr;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, Weapon1, this);
+		bRemoved = true;
+	}
+	else if (Weapon2.Get() == Item)
+	{
+		Weapon2 = nullptr;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, Weapon2, this);
+		bRemoved = true;
+	}
+	else if (BackpackItems.RemoveItem(Item))
+	{
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, BackpackItems, this);
+		bRemoved = true;
+	}
+
+	if (bRemoved)
+	{
+		SyncCachedContents();
+	}
+	return bRemoved;
+}
+
+void UInventoryComponent::ClearContents()
+{
+	if (BackpackItems.Clear())
+	{
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, BackpackItems, this);
+	}
+	if (Armor != nullptr)
+	{
+		Armor = nullptr;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, Armor, this);
+	}
+	if (Weapon1 != nullptr)
+	{
+		Weapon1 = nullptr;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, Weapon1, this);
+	}
+	if (Weapon2 != nullptr)
+	{
+		Weapon2 = nullptr;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, Weapon2, this);
+	}
+	SyncCachedContents();
 }
 
 void UInventoryComponent::OnItemDestroyed(AActor* Actor)
@@ -51,8 +174,9 @@ void UInventoryComponent::OnItemDestroyed(AActor* Actor)
 	if (WeaponSlot3Item.Get() == Actor)
 	{
 		WeaponSlot3Item = nullptr;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, WeaponSlot3Item, this);
 	}
-	else if (!Contents.Remove(Cast<ABaseItem>(Actor)))
+	else if (!RemoveFromContents(Cast<ABaseItem>(Actor)))
 	{
 		return;
 	}
@@ -69,7 +193,7 @@ bool UInventoryComponent::OwnsItem(const ABaseItem* Item) const
 {
 	return IsValid(GetOwner()) && GetOwner()->HasAuthority() && IsValid(Item) && !Item->IsActorBeingDestroyed()
 		&& Item->GetOwner() == GetOwner() && Item->GetInventoryComponent() == this
-		&& (Contents.Contains(Item) || WeaponSlot3Item.Get() == Item);
+		&& (CachedContents.Contains(Item) || WeaponSlot3Item.Get() == Item);
 }
 
 bool UInventoryComponent::CanMoveItem(ABaseItem* Item) const
@@ -103,11 +227,11 @@ bool UInventoryComponent::CanMoveItem(ABaseItem* Item) const
 
 bool UInventoryComponent::CanPickupItem(ABaseItem* Item) const
 {
-	if (!IsValid(Item) || Contents.Contains(Item) || Item == WeaponSlot3Item.Get())
+	if (!IsValid(Item) || CachedContents.Contains(Item) || Item == WeaponSlot3Item.Get())
 	{
 		return false;
 	}
-	if ((!Contents.Armor && Item->IsA<AArmorItem>()) || ((!Contents.Weapon1 || !Contents.Weapon2) && Item->IsA<ABaseWeaponItem>()))
+	if ((!Armor && Item->IsA<AArmorItem>()) || ((!Weapon1 || !Weapon2) && Item->IsA<ABaseWeaponItem>()))
 	{
 		return true;
 	}
@@ -117,7 +241,7 @@ bool UInventoryComponent::CanPickupItem(ABaseItem* Item) const
 		{
 			return false;
 		}
-		for (const FBackpackEntry& Entry : Contents.Backpack)
+		for (const FBackpackEntry& Entry : BackpackItems.Items)
 		{
 			if (IsValid(Entry.Item) && Entry.Item->GetClass() == Stack->GetClass()
 				&& CastChecked<ABaseStackableItem>(Entry.Item)->GetFreeStackSize() > 0)
@@ -126,7 +250,7 @@ bool UInventoryComponent::CanPickupItem(ABaseItem* Item) const
 			}
 		}
 	}
-	return Contents.FindSpace(Item, BackpackSize).X != INDEX_NONE;
+	return CachedContents.FindSpace(Item, BackpackSize).X != INDEX_NONE;
 }
 
 void UInventoryComponent::Server_PickupItem_Implementation(ABaseItem* Item)
@@ -141,13 +265,13 @@ int32 UInventoryComponent::TryPickup(ABaseItem* Item)
 		return 0;
 	}
 
-	if (Item->IsA<AArmorItem>() && !Contents.Armor)
+	if (Item->IsA<AArmorItem>() && !Armor)
 	{
 		return MoveItem(Item, ESlotType::ST_Armor, FIntPoint::ZeroValue) ? 1 : 0;
 	}
-	if (Item->IsA<ABaseWeaponItem>() && (!Contents.Weapon1 || !Contents.Weapon2))
+	if (Item->IsA<ABaseWeaponItem>() && (!Weapon1 || !Weapon2))
 	{
-		return MoveItem(Item, Contents.Weapon1 ? ESlotType::ST_Weapon2 : ESlotType::ST_Weapon1, FIntPoint::ZeroValue) ? 1 : 0;
+		return MoveItem(Item, Weapon1 ? ESlotType::ST_Weapon2 : ESlotType::ST_Weapon1, FIntPoint::ZeroValue) ? 1 : 0;
 	}
 
 	int32 Moved = 0;
@@ -171,7 +295,7 @@ int32 UInventoryComponent::TryPickup(ABaseItem* Item)
 		Remaining = Source->GetStackSize();
 	}
 
-	const FIntPoint Position = Contents.FindSpace(Item, BackpackSize);
+	const FIntPoint Position = CachedContents.FindSpace(Item, BackpackSize);
 	if (Position.X != INDEX_NONE && MoveItem(Item, ESlotType::ST_None, Position))
 	{
 		Moved += Remaining;
@@ -188,7 +312,7 @@ void UInventoryComponent::Server_MoveItem_Implementation(ABaseItem* Item, ESlotT
 	if (Slot == ESlotType::ST_None)
 	{
 		ABaseStackableItem* Source = Cast<ABaseStackableItem>(Item);
-		ABaseStackableItem* Target = Cast<ABaseStackableItem>(Contents.At(Position));
+		ABaseStackableItem* Target = Cast<ABaseStackableItem>(CachedContents.At(Position));
 		if (Source && Target && Source != Target)
 		{
 			MergeStack(Source, Target);
@@ -205,7 +329,7 @@ bool UInventoryComponent::MoveItem(ABaseItem* Item, ESlotType Slot, FIntPoint Po
 		return false;
 	}
 
-	FInventoryContents Next = Contents;
+	FInventoryContents Next = CachedContents;
 	ABaseItem* Drop = nullptr;
 	if (!Next.TryPlace(Item, Slot, Position, BackpackSize, Drop) || (Drop && !OwnsItem(Drop)))
 	{
@@ -216,13 +340,13 @@ bool UInventoryComponent::MoveItem(ABaseItem* Item, ESlotType Slot, FIntPoint Po
 	ADeadBodyBackpack* Container = Cast<ADeadBodyBackpack>(Item->GetOwner());
 	if (Container)
 	{
-		if (!Container->Contents.Remove(Item))
+		if (!Container->RemoveItem(Item))
 		{
 			return false;
 		}
 		Item->OnDestroyed.RemoveDynamic(Container, &ADeadBodyBackpack::OnItemDestroyed);
 	}
-	Contents = MoveTemp(Next);
+	ApplyContents(Next);
 	if (bPickup)
 	{
 		Item->OnDestroyed.AddUniqueDynamic(this, &UInventoryComponent::OnItemDestroyed);
@@ -253,7 +377,7 @@ bool UInventoryComponent::MoveItem(ABaseItem* Item, ESlotType Slot, FIntPoint Po
 
 void UInventoryComponent::Server_DropItem_Implementation(ABaseItem* Item)
 {
-	if (!OwnsItem(Item) || !CanMoveItem(Item) || !Contents.Remove(Item))
+	if (!OwnsItem(Item) || !CanMoveItem(Item) || !RemoveFromContents(Item))
 	{
 		return;
 	}
@@ -345,7 +469,7 @@ void UInventoryComponent::RemoveFromStacks(TSubclassOf<ABaseStackableItem> ItemC
 int32 UInventoryComponent::Backpack_CountStackableItemsOfType(TSubclassOf<ABaseStackableItem> ItemType) const
 {
 	int32 Count = 0;
-	for (const FBackpackEntry& Entry : Contents.Backpack)
+	for (const FBackpackEntry& Entry : BackpackItems.Items)
 	{
 		if (IsValid(Entry.Item) && Entry.Item->GetClass() == ItemType.Get())
 		{
@@ -359,7 +483,7 @@ void UInventoryComponent::Backpack_GetStackableItemsOfType(TSubclassOf<ABaseStac
 	TArray<ABaseStackableItem*>& Result) const
 {
 	Result.Reset();
-	for (const FBackpackEntry& Entry : Contents.Backpack)
+	for (const FBackpackEntry& Entry : BackpackItems.Items)
 	{
 		if (IsValid(Entry.Item) && Entry.Item->GetClass() == ItemType.Get())
 		{
@@ -379,9 +503,9 @@ void UInventoryComponent::OnItemUsed(ABaseItem* Item)
 		return;
 	}
 
-	if (Contents.Armor.Get() == Item || Contents.Weapon1.Get() == Item || Contents.Weapon2.Get() == Item)
+	if (Armor.Get() == Item || Weapon1.Get() == Item || Weapon2.Get() == Item)
 	{
-		MoveItem(Item, ESlotType::ST_None, Contents.FindSpace(Item, BackpackSize));
+		MoveItem(Item, ESlotType::ST_None, CachedContents.FindSpace(Item, BackpackSize));
 	}
 	else if (Item->IsA<AArmorItem>())
 	{
@@ -389,7 +513,7 @@ void UInventoryComponent::OnItemUsed(ABaseItem* Item)
 	}
 	else if (Item->IsA<ABaseWeaponItem>())
 	{
-		const ESlotType Slot = Contents.Weapon1 && !Contents.Weapon2 ? ESlotType::ST_Weapon2 : ESlotType::ST_Weapon1;
+		const ESlotType Slot = Weapon1 && !Weapon2 ? ESlotType::ST_Weapon2 : ESlotType::ST_Weapon1;
 		MoveItem(Item, Slot, FIntPoint::ZeroValue);
 	}
 	else
@@ -406,8 +530,8 @@ void UInventoryComponent::OnItemUsed(ABaseItem* Item)
 	}
 }
 
-ABaseWeaponItem* UInventoryComponent::GetWeapon1() const { return Contents.Weapon1.Get(); }
-ABaseWeaponItem* UInventoryComponent::GetWeapon2() const { return Contents.Weapon2.Get(); }
+ABaseWeaponItem* UInventoryComponent::GetWeapon1() const { return Weapon1.Get(); }
+ABaseWeaponItem* UInventoryComponent::GetWeapon2() const { return Weapon2.Get(); }
 ABaseWeaponItem* UInventoryComponent::GetWeapon3() const { return WeaponSlot3Item.Get(); }
 
 bool UInventoryComponent::CanSelectWeapon(const ABaseWeaponItem* Item) const
@@ -432,7 +556,7 @@ void UInventoryComponent::SelectWeapon(ABaseWeaponItem* Item)
 void UInventoryComponent::RefreshEquipment(ABaseWeaponItem* Preferred)
 {
 	APlayerCharacter* Character = GetCharacter();
-	Character->SetArmorItem(Contents.Armor.Get());
+	Character->SetArmorItem(Armor.Get());
 	ABaseWeaponItem* Active = Character->GetWeaponItem();
 	if (Active && Active != GetWeapon1() && Active != GetWeapon2() && Active != GetWeapon3())
 	{
@@ -448,7 +572,7 @@ void UInventoryComponent::OnPossess()
 {
 	if (GetOwner()->HasAuthority())
 	{
-		for (ABaseItem* Item : Contents.GetItems())
+		for (ABaseItem* Item : CachedContents.GetItems())
 		{
 			Item->OnPossess();
 		}
@@ -470,10 +594,10 @@ void UInventoryComponent::FillDeadBodyBackpack(ADeadBodyBackpack* Container)
 
 	SelectWeapon(nullptr);
 	Character->SetArmorItem(nullptr);
-	Container->BackpackSize = BackpackSize;
-	Container->Contents = MoveTemp(Contents);
-	Contents = FInventoryContents();
-	for (ABaseItem* Item : Container->Contents.GetItems())
+	Container->SetBackpackSize(BackpackSize);
+	Container->ApplyContents(CachedContents);
+	ClearContents();
+	for (ABaseItem* Item : Container->GetContents().GetItems())
 	{
 		Item->OnDestroyed.RemoveDynamic(this, &UInventoryComponent::OnItemDestroyed);
 		Item->OnDestroyed.AddUniqueDynamic(Container, &ADeadBodyBackpack::OnItemDestroyed);
@@ -490,13 +614,17 @@ void UInventoryComponent::DestroyAllItems()
 	{
 		return;
 	}
-	TArray<ABaseItem*> Remaining = Contents.GetItems();
+	TArray<ABaseItem*> Remaining = CachedContents.GetItems();
 	if (IsValid(WeaponSlot3Item))
 	{
 		Remaining.Add(WeaponSlot3Item.Get());
 	}
-	Contents = FInventoryContents();
-	WeaponSlot3Item = nullptr;
+	ClearContents();
+	if (WeaponSlot3Item != nullptr)
+	{
+		WeaponSlot3Item = nullptr;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UInventoryComponent, WeaponSlot3Item, this);
+	}
 	for (ABaseItem* Item : Remaining)
 	{
 		if (Item->GetOwner() == GetOwner())

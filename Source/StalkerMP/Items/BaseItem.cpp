@@ -6,6 +6,7 @@
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 
 #include "Engine/World.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Net/UnrealNetwork.h"
 
 
@@ -38,7 +39,9 @@ void ABaseItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(ABaseItem, CanBePickedUp);
+	FDoRepLifetimeParams Params;
+	Params.bIsPushBased = true;
+	DOREPLIFETIME_WITH_PARAMS_FAST(ABaseItem, CanBePickedUp, Params);
 }
 
 
@@ -64,6 +67,7 @@ void ABaseItem::SetHolder(AActor* NewOwner)
 	}
 	// A client can receive collision state before it resolves the owner reference.
 	CanBePickedUp = GetOwner() == nullptr;
+	MARK_PROPERTY_DIRTY_FROM_NAME(ABaseItem, CanBePickedUp, this);
 	SetActorHiddenInGame(!CanBePickedUp);
 	OnRep_CanBePickedUp();
 	ForceNetUpdate();

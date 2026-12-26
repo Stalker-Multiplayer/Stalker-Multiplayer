@@ -18,6 +18,7 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Net/UnrealNetwork.h"
 
 
@@ -39,11 +40,16 @@ void AFirearmWeaponItem::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AFirearmWeaponItem, HasScope);
-	DOREPLIFETIME(AFirearmWeaponItem, HasSilencer);
-	DOREPLIFETIME(AFirearmWeaponItem, HasLauncher);
-	DOREPLIFETIME(AFirearmWeaponItem, IsReloading);
-	DOREPLIFETIME_CONDITION(AFirearmWeaponItem, Ammo, COND_OwnerOnly);
+	FDoRepLifetimeParams Params;
+	Params.bIsPushBased = true;
+
+	DOREPLIFETIME_WITH_PARAMS_FAST(AFirearmWeaponItem, HasScope, Params);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AFirearmWeaponItem, HasSilencer, Params);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AFirearmWeaponItem, HasLauncher, Params);
+	DOREPLIFETIME_WITH_PARAMS_FAST(AFirearmWeaponItem, IsReloading, Params);
+
+	Params.Condition = COND_OwnerOnly;
+	DOREPLIFETIME_WITH_PARAMS_FAST(AFirearmWeaponItem, Ammo, Params);
 }
 
 void AFirearmWeaponItem::BeginPlay()
@@ -435,6 +441,7 @@ void AFirearmWeaponItem::Server_OnAttack_Implementation(const TArray<FTransform>
 	if (RegisterAttack(attackIds, SingleShotBulletAmount))
 	{
 		Ammo--;
+		MARK_PROPERTY_DIRTY_FROM_NAME(AFirearmWeaponItem, Ammo, this);
 		if (UWorld* World = GetWorld(); World && SpawnTransforms.Num() > 0)
 		{
 			const float NoiseRange = HasSilencer ? 600.f : 2500.f;
@@ -523,6 +530,7 @@ void AFirearmWeaponItem::Reload()
 void AFirearmWeaponItem::BeginReload()
 {
 	IsReloading = true;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AFirearmWeaponItem, IsReloading, this);
 	AnimState = EWeaponAnimState::Reloading;
 	if (GetNetMode() != NM_DedicatedServer)
 	{
@@ -566,6 +574,7 @@ void AFirearmWeaponItem::OnReloadStep()
 	const int AmmoToAdd = ReloadType == EReloadType::Single ? 1 : FMath::Min(Available, MaxAmmo - Ammo);
 	InventoryComponent->RemoveFromStacks(AmmoItemClass, AmmoToAdd);
 	Ammo += AmmoToAdd;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AFirearmWeaponItem, Ammo, this);
 
 	if (ReloadType == EReloadType::Single && CanReload())
 	{
@@ -593,6 +602,7 @@ void AFirearmWeaponItem::ResetReload()
 	}
 
 	IsReloading = false;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AFirearmWeaponItem, IsReloading, this);
 	if (AnimState == EWeaponAnimState::Reloading)
 	{
 		AnimState = EWeaponAnimState::Hold;
@@ -652,6 +662,7 @@ float AFirearmWeaponItem::GetInaccuracyRad()
 void AFirearmWeaponItem::SetAmmo(int NewAmmo)
 {
 	Ammo = NewAmmo;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AFirearmWeaponItem, Ammo, this);
 }
 
 // ------------------------------------------------------------------------- Effects --------------------------------------------------------------------------

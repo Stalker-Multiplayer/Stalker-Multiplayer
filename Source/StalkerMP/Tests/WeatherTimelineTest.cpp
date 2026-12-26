@@ -12,7 +12,14 @@ namespace WeatherTests
 	{
 		FWeatherForecastKey Result;
 		Result.Type = Type;
-		Result.Data.StartTime = USMPFunctions::SecondsToTimecode(Second);
+		Result.StartTime = USMPFunctions::SecondsToTimecode(Second);
+		return Result;
+	}
+
+	static FWeatherTimeOfDayData HourData(int32 Second)
+	{
+		FWeatherTimeOfDayData Result;
+		Result.StartTime = USMPFunctions::SecondsToTimecode(Second);
 		return Result;
 	}
 }
@@ -37,8 +44,8 @@ bool FWeatherClockTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Clock advances after midnight"), WeatherTimeline::TimeAt(Forecast, 515.0), 24.5 * Hour);
 	TestEqual(TEXT("Hold end while next snapshot is in flight"), WeatherTimeline::TimeAt(Forecast, 540.0), 25.0 * Hour);
 	TestEqual(TEXT("At the exact end the next pair is available"), WeatherTimeline::FindInterval(Times, 25.0 * Hour), 1);
-	const FTimecode Late = Forecast.Keys[0].Data.StartTime;
-	TestEqual(TEXT("Blend at midnight"), WeatherTimeline::Blend(Late, Forecast.Keys[1].Data.StartTime, 0.f), 0.5f);
+	const FTimecode Late = Forecast.Keys[0].StartTime;
+	TestEqual(TEXT("Blend at midnight"), WeatherTimeline::Blend(Late, Forecast.Keys[1].StartTime, 0.f), 0.5f);
 	TestEqual(TEXT("Repeated key has no blend"), WeatherTimeline::Blend(Late, Late, 0.f), 0.f);
 	TestEqual(TEXT("The first key can be yesterday evening"), WeatherTimeline::AtOrAfter(-Hour, Late), -Hour);
 	TestEqual(TEXT("Midnight follows yesterday evening"), WeatherTimeline::AtOrAfter(-Hour, USMPFunctions::SecondsToTimecode(0)), 0);
@@ -70,7 +77,7 @@ bool FWeatherGenerationTest::RunTest(const FString& Parameters)
 	FNormalWeatherTypeData& Clear = Profiles.Add(TEXT("clear"));
 	for (int32 Index = 0; Index < 24; ++Index)
 	{
-		Clear.Hours.Add(Key(TEXT("clear"), Index * Hour).Data);
+		Clear.Hours.Add(HourData(Index * Hour));
 	}
 
 	FWeatherForecast Forecast;
@@ -102,7 +109,7 @@ bool FWeatherGenerationTest::RunTest(const FString& Parameters)
 	FNormalWeatherTypeData& Fog = Profiles.Add(TEXT("fog"));
 	for (int32 Index = 0; Index < 24; ++Index)
 	{
-		Fog.Hours.Add(Key(TEXT("fog"), Index * Hour + 1800).Data);
+		Fog.Hours.Add(HourData(Index * Hour + 1800));
 	}
 	const int32 Last = WeatherTimeline::FindInterval(Times, Forecast.EndSecond);
 	auto Next = WeatherTimeline::BeginForecast(Forecast, Last, Forecast.EndSecond, 0, 60);
@@ -121,7 +128,7 @@ bool FWeatherGenerationTest::RunTest(const FString& Parameters)
 	Fog.NextPossibleWeathers.AddDefaulted_GetRef().Possibility = 1;
 	TestFalse(TEXT("Reject overflowing transition weights"), WeatherTimeline::IsUsable(Fog));
 	Fog.NextPossibleWeathers.Reset();
-	Fog.Hours.Add(Key(TEXT("fog"), 23 * Hour + 1800).Data);
+	Fog.Hours.Add(HourData(23 * Hour + 1800));
 	TestFalse(TEXT("Reject a repeated profile key"), WeatherTimeline::IsUsable(Fog));
 	Next.Keys[1] = Next.Keys[0];
 	TestFalse(TEXT("Reject a repeated transition key"), WeatherTimeline::GetKeySeconds(Next, Times));
@@ -134,7 +141,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWeatherOverrideTest, "StalkerMP.Weather.Overri
 bool FWeatherOverrideTest::RunTest(const FString& Parameters)
 {
 	using namespace WeatherTests;
-	TArray<FWeatherTimeOfDayData> Special = { Key(TEXT("special"), 0).Data, Key(TEXT("special"), 300).Data, Key(TEXT("special"), 600).Data };
+	TArray<FWeatherTimeOfDayData> Special = { HourData(0), HourData(300), HourData(600) };
 	TestFalse(TEXT("Reject empty special interval"), WeatherTimeline::ScaleSpecialWeather(Special,
 		USMPFunctions::SecondsToTimecode(0), USMPFunctions::SecondsToTimecode(0)));
 	TestTrue(TEXT("Special forecast fits the requested interval"), WeatherTimeline::ScaleSpecialWeather(Special,
@@ -155,7 +162,7 @@ bool FWeatherOverrideTest::RunTest(const FString& Parameters)
 	{
 		FWeatherForecastKey& Entry = Replacement.AddDefaulted_GetRef();
 		Entry.Type = TEXT("special");
-		Entry.Data = Data;
+		Entry.StartTime = Data.StartTime;
 	}
 	Replacement.Add(Key(TEXT("end"), Hour));
 	TestTrue(TEXT("Override across midnight"), WeatherTimeline::Replace(Forecast, Times, Replacement));

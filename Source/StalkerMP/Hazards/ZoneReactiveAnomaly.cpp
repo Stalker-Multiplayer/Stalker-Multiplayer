@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Net/UnrealNetwork.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -64,7 +65,9 @@ void AZoneReactiveAnomaly::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AZoneReactiveAnomaly, AnomalyState);
+	FDoRepLifetimeParams Params;
+	Params.bIsPushBased = true;
+	DOREPLIFETIME_WITH_PARAMS_FAST(AZoneReactiveAnomaly, AnomalyState, Params);
 }
 
 void AZoneReactiveAnomaly::OnHazardActivated()
@@ -335,6 +338,7 @@ void AZoneReactiveAnomaly::SetAnomalyState(EZoneAnomalyState NewState)
 	}
 
 	AnomalyState = NewState;
+	MARK_PROPERTY_DIRTY_FROM_NAME(AZoneReactiveAnomaly, AnomalyState, this);
 	UpdateAmbientAudio();
 	UpdateVisualState();
 	OnAnomalyStateChanged(AnomalyState);

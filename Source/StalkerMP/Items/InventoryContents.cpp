@@ -4,6 +4,101 @@
 #include "BaseWeaponItem.h"
 #include "Math/IntRect.h"
 
+void FBackpackEntryList::PostReplicatedReceive(const FFastArraySerializer::FPostReplicatedReceiveParameters& Parameters)
+{
+	if (OnChanged)
+	{
+		OnChanged();
+	}
+}
+
+bool FBackpackEntryList::SyncFrom(const TArray<FBackpackEntry>& Desired)
+{
+	bool bRemoved = false;
+	bool bModified = false;
+
+	for (int32 Index = Items.Num() - 1; Index >= 0; --Index)
+	{
+		const ABaseItem* ExistingItem = Items[Index].Item.Get();
+		const bool bStillPresent = Desired.ContainsByPredicate([ExistingItem](const FBackpackEntry& Entry)
+		{
+			return Entry.Item.Get() == ExistingItem;
+		});
+		if (!bStillPresent)
+		{
+			Items.RemoveAtSwap(Index);
+			bRemoved = true;
+		}
+	}
+
+	for (const FBackpackEntry& DesiredEntry : Desired)
+	{
+		FBackpackEntry* Existing = Items.FindByPredicate([&DesiredEntry](const FBackpackEntry& Entry)
+		{
+			return Entry.Item == DesiredEntry.Item;
+		});
+		if (Existing)
+		{
+			if (Existing->Position != DesiredEntry.Position)
+			{
+				Existing->Position = DesiredEntry.Position;
+				MarkItemDirty(*Existing);
+				bModified = true;
+			}
+		}
+		else
+		{
+			FBackpackEntry& Added = Items.AddDefaulted_GetRef();
+			Added.Item = DesiredEntry.Item;
+			Added.Position = DesiredEntry.Position;
+			MarkItemDirty(Added);
+			bModified = true;
+		}
+	}
+
+	if (bRemoved)
+	{
+		MarkArrayDirty();
+	}
+
+	return bRemoved || bModified;
+}
+
+bool FBackpackEntryList::RemoveItem(const ABaseItem* Item)
+{
+	if (!Item)
+	{
+		return false;
+	}
+
+	bool bRemoved = false;
+	for (int32 Index = Items.Num() - 1; Index >= 0; --Index)
+	{
+		if (Items[Index].Item.Get() == Item)
+		{
+			Items.RemoveAtSwap(Index);
+			bRemoved = true;
+		}
+	}
+
+	if (bRemoved)
+	{
+		MarkArrayDirty();
+	}
+	return bRemoved;
+}
+
+bool FBackpackEntryList::Clear()
+{
+	if (Items.IsEmpty())
+	{
+		return false;
+	}
+	Items.Reset();
+	MarkArrayDirty();
+	return true;
+}
+
 bool FInventoryContents::Contains(const ABaseItem* Item) const
 {
 	return Item && (Armor.Get() == Item || Weapon1.Get() == Item || Weapon2.Get() == Item

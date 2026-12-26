@@ -25,6 +25,7 @@
 #include "Kismet/KismetMaterialLibrary.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Misc/Parse.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Net/UnrealNetwork.h"
 
 
@@ -414,7 +415,9 @@ void AWeatherActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AWeatherActor, Forecast);
+	FDoRepLifetimeParams Params;
+	Params.bIsPushBased = true;
+	DOREPLIFETIME_WITH_PARAMS_FAST(AWeatherActor, Forecast, Params);
 }
 
 void AWeatherActor::OnConstruction(const FTransform& Transform)
@@ -656,28 +659,34 @@ void AWeatherActor::RefreshWeather(double ServerTime)
 	}
 	CurrentIndex = Index;
 	CurrentTime = FMath::Fmod(Second, static_cast<double>(USMPFunctions::SECONDS_IN_DAY));
-	const FWeatherTimeOfDayData& Current = Forecast.Keys[Index].Data;
-	const FWeatherTimeOfDayData& Next = Forecast.Keys[Index + 1].Data;
+	const FTimecode CurrentStart = Forecast.Keys[Index].StartTime;
+	const FTimecode NextStart = Forecast.Keys[Index + 1].StartTime;
 	if (GetNetMode() == NM_DedicatedServer)
 	{
-		WeatherLerpValue = WeatherTimeline::Blend(Current.StartTime, Next.StartTime, static_cast<float>(CurrentTime));
+		WeatherLerpValue = WeatherTimeline::Blend(CurrentStart, NextStart, static_cast<float>(CurrentTime));
 	}
 	else
 	{
-		Update(static_cast<float>(CurrentTime), Current, Next);
+		UpdateAtmosphere(static_cast<float>(CurrentTime), CurrentStart, NextStart);
 	}
 }
 
 void AWeatherActor::Update(float Time, FWeatherTimeOfDayData WeatherData, FWeatherTimeOfDayData NextWeatherData)
 {
-	WeatherLerpValue = WeatherTimeline::Blend(WeatherData.StartTime, NextWeatherData.StartTime, Time);
+	UpdateAtmosphere(Time, WeatherData.StartTime, NextWeatherData.StartTime,
+		WeatherData.RainIntensity > 0 ? TEXT("rainy") : TEXT("clear"));
+}
+
+void AWeatherActor::UpdateAtmosphere(float Time, FTimecode CurrentStartTime, FTimecode NextStartTime, const FString& FallbackWeatherType)
+{
+	WeatherLerpValue = WeatherTimeline::Blend(CurrentStartTime, NextStartTime, Time);
 	const float WeatherBlend = FMath::Clamp(WeatherLerpValue, 0.0f, 1.0f);
 
 	FString CurrentWeatherType = GetCurrentWeatherType();
 	FString NextWeatherType = GetNextWeatherType();
 	if (CurrentWeatherType.IsEmpty())
 	{
-		CurrentWeatherType = WeatherData.RainIntensity > 0 ? TEXT("rainy") : TEXT("clear");
+		CurrentWeatherType = FallbackWeatherType.IsEmpty() ? TEXT("clear") : FallbackWeatherType;
 	}
 	if (NextWeatherType.IsEmpty())
 	{
@@ -985,6 +994,7 @@ void AWeatherActor::SetTimeOfDay(FTimecode FinalTime, int32 SecondsForChange, bo
 		return;
 	}
 	Forecast = MoveTemp(Next);
+	MARK_PROPERTY_DIRTY_FROM_NAME(AWeatherActor, Forecast, this);
 	OnRep_Forecast();
 	if (QuarterDayDuration > 0 && IsWeatherReady())
 	{
@@ -1010,8 +1020,7 @@ void AWeatherActor::OverrideWeatherNormal(const TArray<FString>& Types, FTimecod
 		}
 		FWeatherForecastKey& Key = Middle.AddDefaulted_GetRef();
 		Key.Type = Types[Index];
-		Key.Data = WeatherTimeline::At(*Profile, USMPFunctions::TimecodeToSeconds(Times[Index]));
-		Key.Data.StartTime = Times[Index];
+		Key.StartTime = Times[Index];
 	}
 	ApplyOverride(StartTime, Middle, EndTime, bKeepSun);
 }
@@ -1048,18 +1057,18 @@ void AWeatherActor::OverrideWeatherSpecial(FString WeatherType, FTimecode StartT
 		{
 			FWeatherForecastKey& Key = Middle.AddDefaulted_GetRef();
 			Key.Type = bIsBlowout ? TEXT("blowout") : Special->WeatherTypes[Index];
-			Key.Data = Scaled[Index];
+			Key.StartTime = Scaled[Index].StartTime;
 		}
 	}
 	else if (bIsBlowout && WeatherTimeline::IsTimeOfDay(StartFullTime) && WeatherTimeline::IsTimeOfDay(EndFullTime))
 	{
 		FWeatherForecastKey& StartKey = Middle.AddDefaulted_GetRef();
 		StartKey.Type = TEXT("blowout");
-		StartKey.Data.StartTime = StartFullTime;
+		StartKey.StartTime = StartFullTime;
 
 		FWeatherForecastKey& EndKey = Middle.AddDefaulted_GetRef();
 		EndKey.Type = TEXT("blowout");
-		EndKey.Data.StartTime = EndFullTime;
+		EndKey.StartTime = EndFullTime;
 	}
 	else
 	{
@@ -1089,14 +1098,13 @@ void AWeatherActor::ApplyOverride(FTimecode Start, const TArray<FWeatherForecast
 		return;
 	}
 	Next.EndSecond = Forecast.EndSecond;
-	auto Sample = [this, &Next, &Times, From](FTimecode Time, bool bStart)
+	auto Sample = [&Next, &Times, From](FTimecode Time, bool bStart)
 	{
 		const int32 Index = WeatherTimeline::FindInterval(Times, WeatherTimeline::AtOrAfter(From, Time));
 		check(Index != INDEX_NONE);
 		FWeatherForecastKey Key;
 		Key.Type = Next.Keys[bStart ? Index : Index + 1].Type;
-		Key.Data = LerpWeatherF(Next.Keys[Index].Data, Next.Keys[Index + 1].Data, USMPFunctions::TimecodeToSeconds(Time));
-		Key.Data.StartTime = Time;
+		Key.StartTime = Time;
 		return Key;
 	};
 
@@ -1105,22 +1113,17 @@ void AWeatherActor::ApplyOverride(FTimecode Start, const TArray<FWeatherForecast
 	int32 Previous = From;
 	for (int32 Index = 0; Index < Middle.Num(); ++Index)
 	{
-		const FTimecode Time = Middle[Index].Data.StartTime;
+		const FTimecode Time = Middle[Index].StartTime;
 		const int32 Second = WeatherTimeline::AtOrAfter(From, Time);
 		if (Second < Previous || Second > To) { return; }
 		Previous = Second;
-		FWeatherForecastKey& Key = Replacement.Add_GetRef(Middle[Index]);
-		if (bKeepSun || Index == 0 || Index == Middle.Num() - 1)
-		{
-			const FWeatherForecastKey Sun = Sample(Time, true);
-			Key.Data.SunLongitude = Sun.Data.SunLongitude;
-			Key.Data.SunAltitude = Sun.Data.SunAltitude;
-		}
+		Replacement.Add(Middle[Index]);
 	}
 	Replacement.Add(Sample(End, false));
 	if (WeatherTimeline::Replace(Next, Times, Replacement) && WeatherTimeline::GetKeySeconds(Next, Times))
 	{
 		Forecast = MoveTemp(Next);
+		MARK_PROPERTY_DIRTY_FROM_NAME(AWeatherActor, Forecast, this);
 		OnRep_Forecast();
 	}
 }
@@ -1167,35 +1170,4 @@ TArray<FString> AWeatherActor::GetSpecialWeathersTypes()
 		WeatherTypes.Add(TEXT("blowout"));
 	}
 	return WeatherTypes;
-}
-
-FWeatherTimeOfDayData AWeatherActor::LerpWeatherF(const FWeatherTimeOfDayData& WeatherBefore, const FWeatherTimeOfDayData& WeatherAfter, float Time)
-{
-	const float Alpha = WeatherTimeline::Blend(WeatherBefore.StartTime, WeatherAfter.StartTime, Time);
-
-	FWeatherTimeOfDayData ReturnWeather;
-
-	ReturnWeather.StartTime = USMPFunctions::SecondsToTimecode(Time);
-
-	ReturnWeather.SunLongitude = FMath::Lerp(WeatherBefore.SunLongitude, WeatherAfter.SunLongitude, Alpha);
-	ReturnWeather.SunAltitude = FMath::Lerp(WeatherBefore.SunAltitude, WeatherAfter.SunAltitude, Alpha);
-	ReturnWeather.SunLightColor = FMath::Lerp(WeatherBefore.SunLightColor, WeatherAfter.SunLightColor, Alpha);
-	ReturnWeather.SunLightIntensity = FMath::Lerp(WeatherBefore.SunLightIntensity, WeatherAfter.SunLightIntensity, Alpha);
-
-	ReturnWeather.SkyColor = FMath::Lerp(WeatherBefore.SkyColor, WeatherAfter.SkyColor, Alpha);
-	ReturnWeather.SkyLightColor = FMath::Lerp(WeatherBefore.SkyLightColor, WeatherAfter.SkyLightColor, Alpha);
-	ReturnWeather.SkyLightIntensity = FMath::Lerp(WeatherBefore.SkyLightIntensity, WeatherAfter.SkyLightIntensity, Alpha);
-
-	ReturnWeather.FogColor = FMath::Lerp(WeatherBefore.FogColor, WeatherAfter.FogColor, Alpha);
-	ReturnWeather.FogDensity = FMath::Lerp(WeatherBefore.FogDensity, WeatherAfter.FogDensity, Alpha);
-	ReturnWeather.FogHeightFalloff = FMath::Lerp(WeatherBefore.FogHeightFalloff, WeatherAfter.FogHeightFalloff, Alpha);
-
-	ReturnWeather.RainColor = FMath::Lerp(WeatherBefore.RainColor, WeatherAfter.RainColor, Alpha);
-	ReturnWeather.RainIntensity = FMath::Lerp(WeatherBefore.RainIntensity, WeatherAfter.RainIntensity, Alpha);
-	ReturnWeather.RainVelocity = FMath::Lerp(WeatherBefore.RainVelocity, WeatherAfter.RainVelocity, Alpha);
-
-	ReturnWeather.Wetness = FMath::Lerp(WeatherBefore.Wetness, WeatherAfter.Wetness, Alpha);
-	ReturnWeather.WindIntensity = FMath::Lerp(WeatherBefore.WindIntensity, WeatherAfter.WindIntensity, Alpha);
-
-	return ReturnWeather;
 }

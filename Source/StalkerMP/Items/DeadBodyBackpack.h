@@ -16,9 +16,11 @@ class STALKERMP_API ADeadBodyBackpack : public AActor
 
 public:
 	ADeadBodyBackpack();
+	virtual void PostInitProperties() override;
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	const FInventoryContents& GetContents() const { return Contents; }
+	const FInventoryContents& GetContents() const { return CachedContents; }
 	FIntPoint GetBackpackSize() const { return BackpackSize; }
 
 	DECLARE_MULTICAST_DELEGATE(FOnContentsChanged);
@@ -34,14 +36,33 @@ protected:
 private:
 	friend class UInventoryComponent;
 
-	UPROPERTY(ReplicatedUsing = OnRep_Contents)
-	FInventoryContents Contents;
+	// Top-level FastArray property so UE NetDeltaSerialize replicates per-item deltas.
+	UPROPERTY(Replicated)
+	FBackpackEntryList BackpackItems;
 
-	UPROPERTY(ReplicatedUsing = OnRep_Contents)
+	UPROPERTY(ReplicatedUsing = OnRep_Equipment)
+	TObjectPtr<AArmorItem> Armor;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Equipment)
+	TObjectPtr<ABaseWeaponItem> Weapon1;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Equipment)
+	TObjectPtr<ABaseWeaponItem> Weapon2;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Equipment)
 	FIntPoint BackpackSize = FIntPoint::ZeroValue;
 
+	// Non-replicated snapshot kept in sync with BackpackItems and equipment slots for read-only consumers.
+	FInventoryContents CachedContents;
+
 	UFUNCTION()
-	void OnRep_Contents();
+	void OnRep_Equipment();
+
+	void HandleBackpackFastArrayChanged();
+	void SyncCachedContents();
+	void SetBackpackSize(FIntPoint NewSize);
+	void ApplyContents(const FInventoryContents& Next);
+	bool RemoveItem(ABaseItem* Item);
 
 	UFUNCTION()
 	void OnItemDestroyed(AActor* Actor);

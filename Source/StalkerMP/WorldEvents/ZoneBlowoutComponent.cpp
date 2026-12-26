@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
+#include "Net/Core/PushModel/PushModel.h"
 #include "Net/UnrealNetwork.h"
 #include "Sound/SoundBase.h"
 #include "StalkerMP/Levels/WeatherActor.h"
@@ -69,7 +70,9 @@ void UZoneBlowoutComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(UZoneBlowoutComponent, BlowoutState);
+	FDoRepLifetimeParams Params;
+	Params.bIsPushBased = true;
+	DOREPLIFETIME_WITH_PARAMS_FAST(UZoneBlowoutComponent, BlowoutState, Params);
 }
 
 void UZoneBlowoutComponent::BeginPlay()
@@ -128,6 +131,7 @@ void UZoneBlowoutComponent::StopCycle()
 	bAutoCycleEnabled = false;
 	ClearPhaseTimer();
 	BlowoutState.PhaseEndServerTime = 0.f;
+	MARK_PROPERTY_DIRTY_FROM_NAME(UZoneBlowoutComponent, BlowoutState, this);
 	Owner->ForceNetUpdate();
 }
 
@@ -147,6 +151,7 @@ void UZoneBlowoutComponent::TriggerBlowoutNow()
 	++BlowoutState.EventNumber;
 	BlowoutState.Phase = EZoneBlowoutPhase::Warning;
 	ScheduleNextPhase(WarningDuration);
+	MARK_PROPERTY_DIRTY_FROM_NAME(UZoneBlowoutComponent, BlowoutState, this);
 	ApplyBlowoutWeatherOverride(GetWorld(), WarningDuration, ActiveDuration, AftermathDuration);
 
 	UpdatePhaseAudio();
@@ -188,6 +193,7 @@ void UZoneBlowoutComponent::AdvancePhaseNow()
 		ClearPhaseTimer();
 		BlowoutState.PhaseEndServerTime = 0.f;
 	}
+	MARK_PROPERTY_DIRTY_FROM_NAME(UZoneBlowoutComponent, BlowoutState, this);
 
 	if (BlowoutState.Phase == EZoneBlowoutPhase::Warning)
 	{
@@ -354,10 +360,12 @@ void UZoneBlowoutComponent::ScheduleNextPhase(float Duration)
 	if (ClampedDuration <= 0.f)
 	{
 		BlowoutState.PhaseEndServerTime = 0.f;
+		MARK_PROPERTY_DIRTY_FROM_NAME(UZoneBlowoutComponent, BlowoutState, this);
 		return;
 	}
 
 	BlowoutState.PhaseEndServerTime = GetServerWorldTime() + ClampedDuration;
+	MARK_PROPERTY_DIRTY_FROM_NAME(UZoneBlowoutComponent, BlowoutState, this);
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().SetTimer(
