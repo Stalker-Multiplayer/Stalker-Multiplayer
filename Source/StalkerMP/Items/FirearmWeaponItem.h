@@ -9,6 +9,7 @@
 #include "FirearmWeaponItem.generated.h"
 
 class ABaseStackableItem;
+class ATerrainPhysMaterialData;
 
 class UAudioComponent;
 class USoundBase;
@@ -91,6 +92,8 @@ private:
 
 	UPROPERTY()
 		TObjectPtr<UAudioComponent> ReloadAudioComponent;
+
+	TWeakObjectPtr<ATerrainPhysMaterialData> CachedTerrainData;
 
 
 
@@ -261,8 +264,7 @@ protected:
 
 	// Firing
 
-	UFUNCTION(BlueprintImplementableEvent)
-		void CreateProjectile(FTransform Transform, int attackId);
+	void CreateProjectile(const FTransform& Transform, int32 AttackId);
 
 
 

@@ -4,12 +4,27 @@
 #include "MeleeWeaponItem.h"
 
 #include "StalkerMP/Health/HealthComponent.h"
+#include "StalkerMP/Items/ImpactFXConfig.h"
+#include "StalkerMP/Levels/TerrainPhysMaterialData.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
+
+
+void AMeleeWeaponItem::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		CachedTerrainData = Cast<ATerrainPhysMaterialData>(
+			UGameplayStatics::GetActorOfClass(GetWorld(), ATerrainPhysMaterialData::StaticClass()));
+	}
+}
 
 
 void AMeleeWeaponItem::FireOnce()
@@ -90,6 +105,23 @@ void AMeleeWeaponItem::OnUnequipped()
 {
 	LastHitEffectAttackId = 0;
 	Super::OnUnequipped();
+}
+
+void AMeleeWeaponItem::SpawnHitEffects(const FHitResult& SweepResult)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	if (!CachedTerrainData.IsValid())
+	{
+		CachedTerrainData = Cast<ATerrainPhysMaterialData>(
+			UGameplayStatics::GetActorOfClass(World, ATerrainPhysMaterialData::StaticClass()));
+	}
+
+	UStalkerImpactFXConfig::SpawnImpactFX(World, SweepResult, CachedTerrainData.Get(), false);
 }
 
 void AMeleeWeaponItem::Server_SpawnHitEffects_Implementation(const FHitResult &SweepResult)

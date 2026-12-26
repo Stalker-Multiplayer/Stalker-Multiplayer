@@ -9,6 +9,7 @@
 #include "MeleeWeaponItem.generated.h"
 
 class APlayerCharacter;
+class ATerrainPhysMaterialData;
 
 /**
  * 
@@ -23,6 +24,7 @@ class STALKERMP_API AMeleeWeaponItem : public ABaseWeaponItem
 
 // ------------------------------------------------------------------------- Function Overrides --------------------------------------------------------------------------
 
+	virtual void BeginPlay() override;
 	virtual void FireOnce() override;
 	virtual bool IsValidHit(const FHitResult& SweepResult) const override;
 	virtual void OnUnequipped() override;
@@ -35,6 +37,7 @@ class STALKERMP_API AMeleeWeaponItem : public ABaseWeaponItem
 private:
 
 	int LastHitEffectAttackId = 0;
+	TWeakObjectPtr<ATerrainPhysMaterialData> CachedTerrainData;
 
 
 protected:
@@ -62,8 +65,7 @@ private:
 
 protected:
 
-	UFUNCTION(BlueprintImplementableEvent)
-		void SpawnHitEffects(const FHitResult &SweepResult);
+	void SpawnHitEffects(const FHitResult& SweepResult);
 
 	UFUNCTION(Server, Reliable, WithValidation)
 		void Server_SpawnHitEffects(const FHitResult &SweepResult);

@@ -9,9 +9,11 @@
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerCharacter.h"
 #include "StalkerMP/Pawns/PlayerCharacter/PlayerHandsAnimation.h"
 #include "StalkerMP/Items/BaseStackableItem.h"
+#include "StalkerMP/Items/BulletProjectile.h"
 #include "StalkerMP/Items/InventoryComponent.h"
 #include "StalkerMP/Items/WeaponFPPAnimation.h"
 #include "StalkerMP/Items/WeaponTPPAnimation.h"
+#include "StalkerMP/Levels/TerrainPhysMaterialData.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -58,6 +60,8 @@ void AFirearmWeaponItem::BeginPlay()
 
 	if (GetNetMode() != NM_DedicatedServer)
 	{
+		CachedTerrainData = Cast<ATerrainPhysMaterialData>(
+			UGameplayStatics::GetActorOfClass(GetWorld(), ATerrainPhysMaterialData::StaticClass()));
 		OnRep_HasScope();
 		OnRep_HasSilencer();
 		OnRep_HasLauncher();
@@ -330,6 +334,34 @@ void AFirearmWeaponItem::CreateProjectiles()
 	}
 
 	Server_OnAttack(SpawnTransforms, attackIds);
+}
+
+void AFirearmWeaponItem::CreateProjectile(const FTransform& Transform, int32 AttackId)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	if (!CachedTerrainData.IsValid())
+	{
+		CachedTerrainData = Cast<ATerrainPhysMaterialData>(
+			UGameplayStatics::GetActorOfClass(World, ATerrainPhysMaterialData::StaticClass()));
+	}
+
+	ABulletProjectile* Projectile = World->SpawnActorDeferred<ABulletProjectile>(
+		ABulletProjectile::StaticClass(),
+		Transform,
+		GetOwner(),
+		PlayerCharacter,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+
+	if (Projectile)
+	{
+		Projectile->InitializeProjectile(this, AttackId, static_cast<float>(BulletSpeed), BulletLifeSpanSec, CachedTerrainData.Get());
+		Projectile->FinishSpawning(Transform);
+	}
 }
 
 void AFirearmWeaponItem::AddRecoil()
