@@ -9,11 +9,11 @@
 ## Что реализовано (UE 5.9)
 
 - **Рендер и масштабирование (`Config/DefaultEngine.ini`, `Config/DefaultScalability.ini`):**
-  - TSR (`r.AntiAliasingMethod=4`), Lumen Software RT GI & Reflections, `AutoExposure` (`ExtendDefaultLuminanceRange=True`), `r.SupportSkyAtmosphereAffectsHeightFog=True`, `r.AllowStaticLighting=False`, `r.HLOD.MaximumLevel=0`.
-  - В `VideoSettings.h` / `BasePlayerController.cpp` TSR включён по умолчанию без поломки меню настроек.
-- **Атмосфера и погода (`AWeatherActor`):**
+  - TSR (`r.AntiAliasingMethod=4` — штатный дефолт UE 5.9, управляемый из `UStalkerGameUserSettings` без блокировки `SetByProjectSetting`), Lumen Software RT GI & Reflections, `AutoExposure` (`ExtendDefaultLuminanceRange=True`), `r.SupportSkyAtmosphereAffectsHeightFog=True`, `r.AllowStaticLighting=False`, `r.HLOD.MaximumLevel=0`.
+  - В `UStalkerGameUserSettings` / `VideoSettingsUI` TSR включён по умолчанию без поломки меню настроек.
+- **Атмосфера, погода и VFX (`AWeatherActor`, `DA_ImpactFXConfig`):**
   - Нативные `USkyAtmosphereComponent` (создаётся через `EnsureUE5Atmosphere()` в `OnConstruction` и `BeginPlay` — работает во вьюпорте редактора и в игре без краша `MapBuildData.cpp:972`), `UVolumetricCloudComponent`, `SkyLight` (`bRealTimeCapture=true`), `ExponentialHeightFog` с `VolumetricFog`, `AtmospherePostProcess`, дождь на Niagara (`/Game/Levels/Weather/NS_StalkerRain`).
-  - Старый `SkyMesh` скрыт по умолчанию (`bUseLegacySkyMesh = false`).
+  - Полностью выпилен `Cascade` (плагин отключён в `StalkerMP.uproject`, удалён `Content/BallisticsVFX/` на ~195 МБ): дождь, вспышки выстрелов (7 стволов), Электра и все 7 групп импактов переведены на лёгкие UE 5.9 Niagara-системы.
   - Дефолтный пул погоды: `clear,partly,cloudy,rainy,heavy_fog` (+ `blowout*`), исправлена дневная яркость пасмурной/дождливой/туманной погоды.
 - **Материалы и вода:**
   - `StalkerTerrainMaterial`: Distance Blend (`1500–8000` см), World-Aligned Macro Variation, PBR Roughness (`0.78–0.92`) и `Wetness`.
@@ -57,5 +57,5 @@
 2. **Точечная замена 5–8 базовых деревьев и кустов 2009 года:**
    - Заменить самые заметные кроны-карточки (берёза, сосна, тополь, сухостой, куст) на объёмные UE5-меши после импорта подходящего 3D-пака (Fab/Quixel или собственный экспорт).
 3. **Уборка и мелкая полировка:**
-   - ✅ 25 неиспользуемых HLOD `.uasset` (`430.67 МБ`) из `Content/Levels/StalkerLevels/Level_Zaton/HLOD/` удалены.
+   - ✅ 25 неиспользуемых HLOD `.uasset` (`430.67 МБ`), 7 устаревших static-lighting `*_BuiltData.uasset` (`121.15 МБ`), сторонний `Content/BallisticsVFX/` (`194.78 МБ`) и 5 588 неиспользуемых текстур/материалов ЗП (`3 061 МБ`) удалены — `Content/` уменьшился с `6.04 ГБ` до `2.30 ГБ`.
    - При желании чуть высветлить/потеплить `M_HorizonSkirt_Zaton` под тон дальних холмов на панораме.

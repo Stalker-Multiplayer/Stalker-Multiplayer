@@ -2,20 +2,20 @@
 
 Сначала используй стандартные инструменты, рекомендации Epic Games и устоявшиеся практики индустрии. Отклоняйся от них только при подтверждённом ограничении. Зафиксируй версию UE, воспроизводимый сценарий, ожидание, результат и журнал или замер, по которому можно повторить проверку.
 
-Текущее устройство описано в [ARCHITECTURE.md](ARCHITECTURE.md), направление игры — в [DESIGN.md](DESIGN.md). [PHASE2.md](PHASE2.md) содержит отдельное задание на будущий прототип. После изменений нескольких систем пройди [проверку сборки, Blueprint, Automation и Gauntlet](README.md#проверка-изменений-архитектуры).
+Текущее устройство описано в [ARCHITECTURE.md](ARCHITECTURE.md), направление игры — в [DESIGN.md](DESIGN.md). [PHASE2.md](PHASE2.md) (выполнена) и [PHASE3.md](PHASE3.md) описывают поэтапные планы прототипов и системных взаимодействий. После изменений нескольких систем пройди [проверку сборки, Blueprint, Automation и Gauntlet](README.md#проверка-изменений-архитектуры).
 
 ## Где что менять
 
 Открывай `StalkerMP.uproject` в Unreal Engine 5.9. Основной проект содержит клиент и сервер. Пути ниже указаны от корня проекта.
 
-- `Source/StalkerMP/` — модуль C++. Настройки в `StalkerMPGameInstance.cpp`, общие классы в `GameModes/`, единственный игровой режим в `GameModes/Zone/`, главное меню в `GameModes/MainMenu/`. Акторы и виджеты карты и точек интереса находятся в `UI/Map/`. Меню разработчика и сетевые команды находятся в `DevTools/`.
+- `Source/StalkerMP/` — модуль C++. Серверный конфиг в `StalkerMPGameInstance.cpp`, клиентские настройки в `Settings/StalkerGameUserSettings.*`, ввод в `Input/StalkerInputConfig.*`, способности GAS в `Abilities/`, общие классы в `GameModes/`, единственный игровой режим в `GameModes/Zone/`, главное меню в `GameModes/MainMenu/`. Акторы и виджеты карты и точек интереса находятся в `UI/Map/`. Меню разработчика и сетевые команды находятся в `DevTools/`.
 - `Content/` — ресурсы Unreal. Проверяй связанные Blueprints в `Content/GameModes/`, `Content/Pawns/` и `Content/UI/` при изменении классов C++. Путь Unreal `/Game/` соответствует `Content/`.
 - `Content/Levels/` — меню, стартовая карта сервера и карты Develop. Вложенный каталог `Content/Levels/StalkerLevels/` — часть основного репозитория с картой Затон, материалами, текстурами и звуками. Карты используют классы и Blueprints основного проекта.
 - `../Stalker-Multiplayer-Assets/` — отдельный репозиторий исходных материалов и инструментов импорта. Сборка C++ не запускает импорт из Assets.
 
 ## Архитектура предметов и экипировки
 
-Ориентир для развития инвентаря — [Inventory and Equipment в Lyra](https://dev.epicgames.com/documentation/en-us/unreal-engine/lyra-inventory-and-equipment-in-unreal-engine). Применяй принципы постепенно, с учётом UE 5.9 и существующих Blueprint.
+Ориентир для развития инвентаря — [Inventory and Equipment в Lyra](https://dev.epicgames.com/documentation/en-us/unreal-engine/lyra-inventory-and-equipment-in-unreal-engine). Полный переход с живых `AActor`-предметов на `UPrimaryDataAsset` + сериализуемый `FStalkerItemInstance` запланирован **совместно с эвакуацией и сохранением лута** (Шаг 4 [PHASE3.md](PHASE3.md)), чтобы не писать промежуточный сериализатор. Применяй принципы постепенно, с учётом UE 5.9 и существующих Blueprint.
 
 - Разделяй описание типа предмета, изменяемое состояние экземпляра и его представление в мире или на персонаже. При смене экипировки сохраняй состояние самого предмета.
 - Инвентарь отвечает за владение и хранение. Экипировка отвечает за поведение активного предмета и его отображение. Локальные эффекты обновляй в контексте управляющего персонажа.
@@ -48,7 +48,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 ## Изменения меню настроек
 
 - Дерево из `.uasset` показывает только сохранённую разметку. Часть строк создаётся при открытии игры. Прежде чем добавлять «отсутствующий» элемент в UMG, проверь экран в запущенном клиенте. При перестановке строк сохраняй имена и типы контейнеров с `BindWidget` и перекомпилируй связанные Widget Blueprint.
-- Открытие меню не должно перезаписывать настройки игрока. Для проверки поменяй вторую клавишу, открой меню повторно и перезапусти клиент. Проверь также снятие привязки повторным выбором. Если менял управление движением, проверь и наблюдателя — у него те же клавиши могут работать как оси.
+- Открытие меню не должно перезаписывать настройки игрока. Для проверки поменяй вторую клавишу, открой меню повторно и перезапусти клиент. Проверь также снятие привязки повторным выбором. Если менял управление движением, проверь и наблюдателя — он делит с персонажем контекст `IMC_Movement`.
 
 ## Графика и производительность
 
@@ -75,14 +75,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 
 - Цели UnrealBuildTool в `Source/*.Target.cs` — `StalkerMP` (игра), `StalkerMPEditor` (редактор), `StalkerMPServer` (выделенный сервер). Зависимости модуля перечислены в `Source/StalkerMP/StalkerMP.Build.cs`. Для сборки редактора на Windows выбери `Development Editor | Win64` в Rider или используй [команду UBT](README.md#rider). В Rider открывай `StalkerMP.uproject` напрямую.
 - Для упаковки клиента Win64 Development используй `Tools/PackageGame.ps1`. Профиль `Config/Custom/WindowsGame/DefaultDeviceProfiles.ini` исключает NavCollision только при этом cook. Серверу оставь штатный профиль. В UE 5.9 cook сервера и игры запрашивает одно и то же имя ini-платформы Windows.
-- В `StalkerMP.uproject` включены OnlineSubsystemSteam, SocketSubsystemSteamIP, EnhancedInput, PythonScriptPlugin и EditorScriptingUtilities. В `Config/DefaultEngine.ini` выбран Steam с `SteamDevAppId=480`. Там же заданы GameInstance, стартовые карты клиента и сервера. Сессиями управляет `Online/StalkerSessionSubsystem`. В `Config/DefaultInput.ini` заданы классы Enhanced Input и `bEnableUserSettings=True`. `Input/StalkerInputConfig` (`Content/Input/DA_StalkerInputConfig`) хранит Mapping Contexts (`IMC_Core`, `IMC_Movement`, `IMC_Character`, `IMC_Spectator`, `IMC_DevTools`) и Input Actions, а пользовательские бинды хранятся в `UEnhancedInputUserSettings`. Остальные настройки см. в `Settings/`.
+- В `StalkerMP.uproject` включены `OnlineSubsystemSteam`, `SocketSubsystemSteamIP`, `EnhancedInput`, `CommonUI`, `GameplayAbilities`, `StateTree`, `GameplayStateTree`, `PythonScriptPlugin` и `EditorScriptingUtilities`; плагин `Cascade` отключён (все VFX работают на Niagara). В `Config/DefaultEngine.ini` выбран Steam с `SteamDevAppId=480`, включены `net.IsPushModelEnabled=1` и `bUseAudioStreamCaching=True`, заданы GameInstance и стартовые карты клиента и сервера. Сессиями управляет `Online/StalkerSessionSubsystem`. В `Config/DefaultInput.ini` заданы классы Enhanced Input и `bEnableUserSettings=True`. `Input/StalkerInputConfig` (`Content/Input/DA_StalkerInputConfig`) хранит Mapping Contexts (`IMC_Core`, `IMC_Movement`, `IMC_Character`, `IMC_Spectator`, `IMC_DevTools`) и Input Actions, а пользовательские бинды хранятся в `UEnhancedInputUserSettings`. Клиентские настройки (графика, звук, HUD, чувствительность) хранятся в `Settings/StalkerGameUserSettings` (`GameUserSettings.ini`).
 - Проверяй игровые механики на выделенном сервере минимум с одним клиентом. `Tools/Launch/StartLocal.ps1` открывает Develop, `Tools/Launch/StartLocal.ps1 Zaton 2` — Затон с двумя клиентами. Обе карты запускают Zone. **P** открывает Dev Tools. Для обычной игры без меню добавь `-NoDevTools`. Новые инструменты должны вызывать штатные системы мира с проверкой разрешений на сервере.
 - `Tools/Launch/StartLocal.ps1` ждёт загрузки игрового подуровня и определяет порт после смены карты. Закрой все клиентские окна запуска для остановки его сервера. Для проверки репликации с двумя клиентами без изменения локальных конфигов см. [Gauntlet](README.md#автоматическая-сетевая-проверка).
 - Standalone оставлен для просмотра карты и графики через `Preview Develop` и `Preview Zaton` в Rider. Поддержку геймплея в Standalone не предусматриваем.
 - Для раздельного запуска и отладки используй `Zone Server` и `Zone Client` в Rider. Сервер запрашивает порт 7778 и QueryPort 27017. [Конфигурации Rider](.run/) для локальной сессии с одним или двумя клиентами вызывают PowerShell. Скрипты находят движок через `Tools/FindUE59.ps1` (переменная `UE59_ROOT` или реестр).
 - `GameFiles/ConfigExamples/` содержит образцы. Проверь фактический путь настроек перед запуском. В `StalkerMPGameInstance.h` значение `SaveDirectory` по умолчанию равно `../../Config`. Параметр `-ServerConfig` задаёт имя файла, по умолчанию `Server.cfg`.
 - `GameModes/ServerStartLevel/ServerStartLevelGameMode.cpp` читает `Maps` и `GameMode`, открывает первую карту и формирует путь к Blueprint режима. В `Server_Zone.cfg` выбрана карта Zaton.
-- Подуровни `Develop_BR` и `Zaton_BR` сохраняют расстановку лута и выбросы. Zone загружает их через `GetGameplayLayer()`. На Develop дополнительно загружается площадка `Develop_Test`. Исторические имена `Test` у ресурсов карты и UI не означают отдельный режим. Проверяй Zone командой `Tools/Tests/TestMultiplayer.ps1 -Map Zaton`.
+- Подуровни `Develop_BR` и `Zaton_BR` сохраняют расстановку лута и точек интереса на карте (старые BR-выбросы удалены). Zone загружает их через `GetGameplayLayer()`. На Develop дополнительно загружается площадка `Develop_Test`. Исторические имена `Test` у ресурсов карты не означают отдельный режим. Проверяй Zone командой `Tools/Tests/TestMultiplayer.ps1 -Map Zaton`.
 
 ## Автоматические тесты
 
