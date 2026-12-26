@@ -118,6 +118,8 @@ private:
 	friend class ABasePlayerController;
 	friend class UInventoryComponent;
 	friend class UStalkerCharacterMovementComponent;
+	friend class UZoneGameplayAbility_UseConsumable;
+	friend class UZoneGameplayAbility_ThrowBolt;
 	TWeakObjectPtr<ABasePlayerController> PresentationController;
 	FDelegateHandle RadiationTagEventHandle;
 	FActiveGameplayEffectHandle ArmorEffectHandle;
@@ -157,11 +159,11 @@ private:
 
 
 	FTimerHandle EquipmentTimer;
-	FTimerHandle LongActionTimerHandle;
 
 	UPROPERTY(ReplicatedUsing = OnRep_LongAction)
 	FItemUseState LongAction;
 
+	TWeakObjectPtr<ABaseItem> ActiveConsumableItem;
 	bool bWaitingForLongAction = false;
 	// Server only. Moves sent before Client_StopSprint can still carry the held key.
 	bool bAwaitingSprintRelease = false;
@@ -393,8 +395,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		TEnumAsByte<ECollisionChannel> ActionCollisionChannel = ECC_Visibility;
 
-	FSimpleDelegate AfterLongAction;
-
 	UPROPERTY()
 		TObjectPtr<UAudioComponent> LongActionAudioComponent;
 
@@ -489,9 +489,6 @@ private:
 		void Client_StopSprint();
 
 	UFUNCTION()
-		bool ShouldCancelLongAction();
-
-	UFUNCTION()
 		void UpdateMovingMode();
 
 	UFUNCTION()
@@ -517,7 +514,6 @@ private:
 		void Multicast_PlayDeathSound();
 
 
-	double LastBoltThrowTime = -100.0;
 	double BoltRecoveryEndTime = -100.0;
 	double BoltWindupStartTime = 0.0;
 	bool bBoltWindupActive = false;
@@ -550,8 +546,6 @@ private:
 
 	UFUNCTION(Server, Reliable)
 		void Server_ThrowBolt(float ThrowStrength);
-
-	AZoneBoltActor* SpawnBoltFromView(float ThrowStrength = 0.5f);
 
 
 	// HUD
@@ -605,9 +599,10 @@ private:
 	UFUNCTION()
 		void DoAction();
 
-	void StartLongAction(float TimeInSeconds, USoundBase* UseSound, USoundBase* AfterUseSound);
-	void FinishLongAction(USoundBase* AfterUseSound);
-	void EndLongAction();
+	float PrepareConsumableHolster(ABaseItem* Item);
+	void BeginConsumableAction(ABaseItem* Item, float Duration, USoundBase* UseSound);
+	void ClearActiveConsumableItem();
+	void FinishConsumableAction();
 	void RefreshLongActionHUD();
 	float GetLongActionElapsed() const;
 
@@ -734,7 +729,8 @@ public:
 	// Etc
 
 	UInventoryComponent* GetInventory() const { return InventoryComponent; }
-	void DoLongAction(float TimeInSeconds, FSimpleDelegate Completion, USoundBase* UseSound, USoundBase* AfterUseSound);
+	void TryUseConsumable(ABaseItem* Item);
+	void CancelLongAction();
 	void CancelItemUse(const ABaseItem* Item);
 
 	UFUNCTION(BlueprintPure)

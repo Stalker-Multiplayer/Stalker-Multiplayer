@@ -17,4 +17,11 @@ namespace ZoneGameplayTags
 
 	UE_DEFINE_GAMEPLAY_TAG(Hazard_Electro, "Hazard.Electro");
 	UE_DEFINE_GAMEPLAY_TAG(Immunity_Hazard_Electro, "Immunity.Hazard.Electro");
+
+	UE_DEFINE_GAMEPLAY_TAG(State_Dead, "State.Dead");
+	UE_DEFINE_GAMEPLAY_TAG(State_Sprinting, "State.Sprinting");
+	UE_DEFINE_GAMEPLAY_TAG(State_UsingItem, "State.UsingItem");
+
+	UE_DEFINE_GAMEPLAY_TAG(Ability_UseConsumable, "Ability.UseConsumable");
+	UE_DEFINE_GAMEPLAY_TAG(Ability_ThrowBolt, "Ability.ThrowBolt");
 }

@@ -70,6 +70,7 @@ public:
 
 private:
 	friend class UInventoryComponent;
+	friend class UZoneGameplayAbility_UseConsumable;
 
 	uint32 InventoryRevision = 0;
 	void SetHolder(AActor* NewOwner);
@@ -89,6 +90,10 @@ public:
 	UTexture2D* GetIconImageTexture() const { return IconImageTexture; }
 	FIntPoint GetInventorySize() const { return InventorySize; }
 	UInventoryComponent* GetInventoryComponent() const { return InventoryComponent; }
+	uint32 GetInventoryRevision() const { return InventoryRevision; }
+	float GetLongUseTime() const { return LongUseTime; }
+	USoundBase* GetUseSound() const { return UseSound; }
+	USoundBase* GetAfterUseSound() const { return AfterUseSound; }
 	bool IsCanBeUsed() const { return CanBeUsed; }
 	bool GetCanBePickedUp() const { return CanBePickedUp; }
 

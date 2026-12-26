@@ -9,6 +9,8 @@
 #include "StalkerCharacterMovementComponent.h"
 #include "StalkerMP/StalkerMP.h"
 #include "StalkerMP/StalkerMPGameInstance.h"
+#include "StalkerMP/Abilities/ZoneGameplayAbility_ThrowBolt.h"
+#include "StalkerMP/Abilities/ZoneGameplayAbility_UseConsumable.h"
 #include "StalkerMP/DataClasses/GlobalEnums.h"
 #include "StalkerMP/GameModes/BasePlayerController.h"
 #include "StalkerMP/GameplayTags/ZoneGameplayTags.h"
@@ -299,6 +301,9 @@ void APlayerCharacter::PostInitializeComponents()
 		HealthComponent->OnOutOfHealth.BindUObject(this, &APlayerCharacter::Die);
 		HealthComponent->OnDamageApplied.AddUObject(this, &APlayerCharacter::HandleDamageApplied);
 		HealthComponent->InitializeHealth(*AbilitySystem, *HealthSet, MaxHealth);
+
+		AbilitySystem->GiveAbility(FGameplayAbilitySpec(UZoneGameplayAbility_UseConsumable::StaticClass(), 1, INDEX_NONE, this));
+		AbilitySystem->GiveAbility(FGameplayAbilitySpec(UZoneGameplayAbility_ThrowBolt::StaticClass(), 1, INDEX_NONE, this));
 	}
 }
 
@@ -329,7 +334,7 @@ void APlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (HasAuthority())
 	{
 		RemoveArmorPassiveEffect();
-		AfterLongAction.Unbind();
+		CancelLongAction();
 		GetWorld()->GetTimerManager().ClearAllTimersForObject(this);
 		if (EndPlayReason == EEndPlayReason::Destroyed && InventoryComponent)
 		{
@@ -357,11 +362,6 @@ void APlayerCharacter::Tick(float DeltaSeconds)
 	if (bFlashlightOn)
 	{
 		PlayerFlashlight::UpdateRemoteRotation(*Flashlight, *this, LookRotator);
-	}
-
-	if (HasAuthority() && (bWaitingForLongAction || IsDoingLongAction()) && ShouldCancelLongAction())
-	{
-		EndLongAction();
 	}
 
 	if (IsLocallyControlled())
@@ -410,7 +410,7 @@ void APlayerCharacter::PossessedBy(AController* NewController)
 void APlayerCharacter::UnPossessed()
 {
 	SetFlashlightOn(false);
-	EndLongAction();
+	CancelLongAction();
 	if (HasAuthority() && WeaponHoldState == EWeaponHoldState::Hiding)
 	{
 		DrawEquippedItem();
@@ -506,11 +506,6 @@ void APlayerCharacter::Landed(const FHitResult& Hit)
 
 // ------------------------------------------------------------------------- Movement --------------------------------------------------------------------------
 
-bool APlayerCharacter::ShouldCancelLongAction()
-{
-	return bSprintActionPressed && GetVelocity().Size() >= (bIsCrouched ? CrouchCancelLongActionSpeedThreshold : CancelLongActionSpeedThreshold);
-}
-
 void APlayerCharacter::UpdateMovingMode()
 {
 	// Simulated proxies receive the mode, but do not have the owner's input flags.
@@ -518,6 +513,8 @@ void APlayerCharacter::UpdateMovingMode()
 	{
 		return;
 	}
+
+	const bool bWasSprinting = MovingMode == EMovingMode::Sprinting;
 
 	const bool bUsingItem = IsDoingLongAction();
 	const bool bCanSprint = bSprintActionPressed && ArmorAllowsRunning()
@@ -539,9 +536,18 @@ void APlayerCharacter::UpdateMovingMode()
 		MovingMode = EMovingMode::Running;
 	}
 
-	const bool bOrientToMovement = MovingMode == EMovingMode::Sprinting;
-	bUseControllerRotationYaw = !bOrientToMovement;
-	GetCharacterMovement()->bOrientRotationToMovement = bOrientToMovement;
+	const bool bIsSprinting = MovingMode == EMovingMode::Sprinting;
+	bUseControllerRotationYaw = !bIsSprinting;
+	GetCharacterMovement()->bOrientRotationToMovement = bIsSprinting;
+
+	if (HasAuthority() && AbilitySystem && bWasSprinting != bIsSprinting)
+	{
+		AbilitySystem->SetLooseGameplayTagCount(ZoneGameplayTags::State_Sprinting, bIsSprinting ? 1 : 0);
+		if (bIsSprinting)
+		{
+			CancelLongAction();
+		}
+	}
 }
 
 void APlayerCharacter::UpdateAngles(float DeltaTime)
@@ -797,6 +803,11 @@ void APlayerCharacter::Die(class AController* InstigatedBy, AActor* DamageCauser
 	SetCanBeDamaged(false);
 	RemoveArmorPassiveEffect();
 	IsDead = true;
+	if (AbilitySystem)
+	{
+		AbilitySystem->SetLooseGameplayTagCount(ZoneGameplayTags::State_Dead, 1);
+		AbilitySystem->CancelAllAbilities();
+	}
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 		OnRep_IsDead();
@@ -884,7 +895,7 @@ void APlayerCharacter::ApplyDeathState()
 	}
 	SetActorTickEnabled(false);
 	GetWorldTimerManager().ClearTimer(EquipmentTimer);
-	EndLongAction();
+	CancelLongAction();
 	StopLongActionAudio();
 	RefreshLongActionHUD();
 
@@ -1075,7 +1086,7 @@ void APlayerCharacter::Server_EquipBolt_Implementation()
 		return;
 	}
 
-	EndLongAction();
+	CancelLongAction();
 	if (bBoltEquipped)
 	{
 		if (WeaponHoldState == EWeaponHoldState::Hiding)
@@ -1241,55 +1252,17 @@ void APlayerCharacter::UpdateBoltHandVisual(float DeltaSeconds)
 
 void APlayerCharacter::Server_ThrowBolt_Implementation(float ThrowStrength)
 {
-	if (!bBoltEquipped || WeaponHoldState != EWeaponHoldState::Ready)
+	if (!HasAuthority() || !bBoltEquipped || WeaponHoldState != EWeaponHoldState::Ready || !AbilitySystem)
 	{
 		return;
 	}
-	SpawnBoltFromView(ThrowStrength);
-}
 
-AZoneBoltActor* APlayerCharacter::SpawnBoltFromView(float ThrowStrength)
-{
-	if (!HasAuthority() || IsDead || !BoltActorClass || !GetWorld())
-	{
-		return nullptr;
-	}
-
-	const double Now = GetWorld()->GetTimeSeconds();
-	if (Now - LastBoltThrowTime < BoltThrowRecoveryTime * 0.9f)
-	{
-		return nullptr;
-	}
-	LastBoltThrowTime = Now;
-
-	const FRotator ViewRotation = Controller ? GetControlRotation() : LookRotator;
-	const FRotationMatrix ViewMatrix(ViewRotation);
-	const FVector Forward = ViewMatrix.GetUnitAxis(EAxis::X);
-	const FVector Right = ViewMatrix.GetUnitAxis(EAxis::Y);
-	const FVector Up = ViewMatrix.GetUnitAxis(EAxis::Z);
-
-	const FVector ViewOrigin = PlayerCamera
-		? PlayerCamera->GetComponentLocation()
-		: GetActorLocation() + FVector(0.f, 0.f, BaseEyeHeight);
-
-	// Spawn from right-hand position (matches BoltHandMesh offset) and aim toward crosshair convergence point
-	const FVector SpawnLocation = ViewOrigin + Forward * 40.f + Right * 14.f - Up * 10.f;
-	const FVector AimTarget = ViewOrigin + Forward * 1200.f + Up * 80.f;
-	const FRotator ThrowRotation = (AimTarget - SpawnLocation).Rotation();
-
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.Owner = this;
-	SpawnParams.Instigator = this;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	AZoneBoltActor* Bolt = GetWorld()->SpawnActor<AZoneBoltActor>(BoltActorClass, SpawnLocation, ThrowRotation, SpawnParams);
-	if (Bolt)
-	{
-		const float Speed = FMath::Lerp(BoltThrowSpeedMin, BoltThrowSpeedMax, FMath::Clamp(ThrowStrength, 0.f, 1.f));
-		Bolt->SetThrowSpeed(Speed);
-		Bolt->ForceNetUpdate();
-	}
-	return Bolt;
+	FGameplayEventData EventData;
+	EventData.EventTag = ZoneGameplayTags::Ability_ThrowBolt;
+	EventData.Instigator = this;
+	EventData.Target = this;
+	EventData.EventMagnitude = FMath::Clamp(ThrowStrength, 0.f, 1.f);
+	AbilitySystem->HandleGameplayEvent(ZoneGameplayTags::Ability_ThrowBolt, &EventData);
 }
 
 
@@ -1458,7 +1431,7 @@ void APlayerCharacter::SetWeaponItem(ABaseWeaponItem* TheWeaponItem)
 
 	if (bWaitingForLongAction)
 	{
-		EndLongAction();
+		CancelLongAction();
 	}
 	if (IsValid(WeaponItem))
 	{
@@ -1831,10 +1804,10 @@ void APlayerCharacter::Server_UseWeapon_Implementation(ABaseWeaponItem* TheWeapo
 	if (IsDoingLongAction())
 	{
 		AfterLongActionWeaponItem = TheWeapon;
-		EndLongAction();
+		CancelLongAction();
 		return;
 	}
-	EndLongAction();
+	CancelLongAction();
 	if (TheWeapon == WeaponItem)
 	{
 		if (WeaponHoldState == EWeaponHoldState::Hiding)
@@ -1921,90 +1894,106 @@ void APlayerCharacter::UseStackableItem(TSubclassOf<ABaseStackableItem> ItemClas
 	}
 }
 
-void APlayerCharacter::DoLongAction(float TimeInSeconds, FSimpleDelegate Completion, USoundBase* UseSound, USoundBase* AfterUseSound)
+void APlayerCharacter::TryUseConsumable(ABaseItem* Item)
 {
-	if (HasAuthority() && !IsDead && FMath::IsFinite(TimeInSeconds) && TimeInSeconds > 0.f && !bWaitingForLongAction
-		&& !IsDoingLongAction() && WeaponHoldState != EWeaponHoldState::Hiding && Completion.IsBound())
+	if (!HasAuthority() || IsDead || !IsValid(Item) || !AbilitySystem
+		|| WeaponHoldState == EWeaponHoldState::Hiding || bWaitingForLongAction || IsDoingLongAction())
+	{
+		return;
+	}
+
+	if (bSprintActionPressed)
 	{
 		const bool bRemotePlayer = !IsLocallyControlled() && GetController();
-		bAwaitingSprintRelease = bRemotePlayer && bSprintActionPressed;
+		bAwaitingSprintRelease = bRemotePlayer;
 		StopSprinting();
 		if (bRemotePlayer)
 		{
 			Client_StopSprint();
 		}
-		bWaitingForLongAction = true;
-		AfterLongAction = MoveTemp(Completion);
-		AfterLongActionWeaponItem = WeaponItem;
-		HolsterForAction(FTimerDelegate::CreateUObject(this, &APlayerCharacter::StartLongAction,
-			TimeInSeconds, UseSound, AfterUseSound));
+	}
+
+	FGameplayEventData EventData;
+	EventData.EventTag = ZoneGameplayTags::Ability_UseConsumable;
+	EventData.Instigator = this;
+	EventData.Target = this;
+	EventData.OptionalObject = Item;
+	EventData.EventMagnitude = Item->GetLongUseTime();
+	if (AbilitySystem->HandleGameplayEvent(ZoneGameplayTags::Ability_UseConsumable, &EventData) == 0)
+	{
+		bAwaitingSprintRelease = false;
 	}
 }
 
-void APlayerCharacter::StartLongAction(float TimeInSeconds, USoundBase* UseSound, USoundBase* AfterUseSound)
+float APlayerCharacter::PrepareConsumableHolster(ABaseItem* Item)
 {
-	if (!HasAuthority() || !bWaitingForLongAction || IsDead)
+	check(HasAuthority());
+	if (IsLocallyControlled())
 	{
-		return;
+		StopAiming();
+	}
+	else
+	{
+		bAimActionPressed = false;
+		UpdateMovingMode();
 	}
 
-	if (!AfterLongAction.IsBound() || ShouldCancelLongAction())
+	ActiveConsumableItem = Item;
+	AfterLongActionWeaponItem = WeaponItem;
+	GetWorldTimerManager().ClearTimer(EquipmentTimer);
+
+	float HolsterDuration = 0.f;
+	if (IsValid(WeaponItem))
 	{
-		EndLongAction();
-		return;
+		WeaponItem->StopFiring();
+		if (FirearmWeaponItem)
+		{
+			FirearmWeaponItem->CancelReload();
+		}
+		HolsterDuration = WeaponItem->GetHolsterTime();
 	}
+	else if (bBoltEquipped)
+	{
+		HolsterDuration = BoltHolsterTime;
+	}
+
+	if (FMath::IsFinite(HolsterDuration) && HolsterDuration > 0.f)
+	{
+		bWaitingForLongAction = true;
+		WeaponHoldState = EWeaponHoldState::Hiding;
+		ForceNetUpdate();
+		return HolsterDuration;
+	}
+
+	return 0.f;
+}
+
+void APlayerCharacter::BeginConsumableAction(ABaseItem* Item, float Duration, USoundBase* UseSound)
+{
+	check(HasAuthority());
 	bWaitingForLongAction = false;
+	ActiveConsumableItem = Item;
 	InventoryComponent->SelectWeapon(nullptr);
 	LongAction.StartServerTime = GetWorld()->GetTimeSeconds();
-	LongAction.Duration = TimeInSeconds;
+	LongAction.Duration = Duration;
 	LongAction.Sound = UseSound;
-	GetWorldTimerManager().SetTimer(LongActionTimerHandle,
-		FTimerDelegate::CreateUObject(this, &APlayerCharacter::FinishLongAction, AfterUseSound), TimeInSeconds, false);
 	OnRep_LongAction();
 	ForceNetUpdate();
 }
 
-void APlayerCharacter::FinishLongAction(USoundBase* AfterUseSound)
+void APlayerCharacter::ClearActiveConsumableItem()
 {
-	if (!HasAuthority() || IsDead || !IsDoingLongAction())
-	{
-		return;
-	}
-	if (ShouldCancelLongAction() || !AfterLongAction.IsBound())
-	{
-		EndLongAction();
-		return;
-	}
-
-	FSimpleDelegate Completion = MoveTemp(AfterLongAction);
-	Completion.ExecuteIfBound();
-	if (!IsDoingLongAction() || IsDead)
-	{
-		return;
-	}
-	EndLongAction();
-	if (AfterUseSound)
-	{
-		Multicast_PlaySound(AfterUseSound);
-	}
+	ActiveConsumableItem.Reset();
 }
 
-void APlayerCharacter::CancelItemUse(const ABaseItem* Item)
-{
-	if (HasAuthority() && AfterLongAction.IsBoundToObject(Item))
-	{
-		EndLongAction();
-	}
-}
-
-void APlayerCharacter::EndLongAction()
+void APlayerCharacter::FinishConsumableAction()
 {
 	if (!HasAuthority())
 	{
 		return;
 	}
 	bAwaitingSprintRelease = false;
-	AfterLongAction.Unbind();
+	ActiveConsumableItem.Reset();
 	const TWeakObjectPtr<ABaseWeaponItem> Restore = AfterLongActionWeaponItem;
 	AfterLongActionWeaponItem.Reset();
 	if (bWaitingForLongAction)
@@ -2014,7 +2003,6 @@ void APlayerCharacter::EndLongAction()
 	}
 	if (IsDoingLongAction())
 	{
-		GetWorldTimerManager().ClearTimer(LongActionTimerHandle);
 		LongAction = FItemUseState();
 		OnRep_LongAction();
 		if (!IsDead && Restore.IsValid())
@@ -2022,6 +2010,24 @@ void APlayerCharacter::EndLongAction()
 			InventoryComponent->SelectWeapon(Restore.Get());
 		}
 		ForceNetUpdate();
+	}
+}
+
+void APlayerCharacter::CancelLongAction()
+{
+	if (!HasAuthority() || !AbilitySystem)
+	{
+		return;
+	}
+	const FGameplayTagContainer ConsumableAbilityTags(ZoneGameplayTags::Ability_UseConsumable);
+	AbilitySystem->CancelAbilities(&ConsumableAbilityTags);
+}
+
+void APlayerCharacter::CancelItemUse(const ABaseItem* Item)
+{
+	if (HasAuthority() && IsValid(Item) && ActiveConsumableItem.Get() == Item)
+	{
+		CancelLongAction();
 	}
 }
 

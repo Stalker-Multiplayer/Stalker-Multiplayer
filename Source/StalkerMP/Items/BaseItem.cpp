@@ -102,8 +102,7 @@ void ABaseItem::Server_Use_Implementation()
 	{
 		if (LongUseTime > 0)
 		{
-			PlayerCharacter->DoLongAction(LongUseTime, FSimpleDelegate::CreateUObject(this, &ABaseItem::FinishUse,
-				TWeakObjectPtr<APlayerCharacter>(PlayerCharacter), InventoryRevision), UseSound, AfterUseSound);
+			PlayerCharacter->TryUseConsumable(this);
 		}
 		else
 		{
