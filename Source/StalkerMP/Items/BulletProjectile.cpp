@@ -27,6 +27,7 @@ ABulletProjectile::ABulletProjectile()
 	ProjectileMovement->SetUpdatedComponent(CollisionComponent);
 	ProjectileMovement->InitialSpeed = 5000.0f;
 	ProjectileMovement->MaxSpeed = 0.0f;
+	ProjectileMovement->bInitialVelocityInLocalSpace = false;
 	ProjectileMovement->bRotationFollowsVelocity = true;
 	ProjectileMovement->bShouldBounce = false;
 	ProjectileMovement->ProjectileGravityScale = 1.0f;
@@ -64,6 +65,7 @@ void ABulletProjectile::InitializeProjectile(
 	const float ClampedSpeed = FMath::Max(0.0f, InMuzzleSpeed);
 	ProjectileMovement->InitialSpeed = ClampedSpeed;
 	ProjectileMovement->Velocity = GetActorForwardVector() * ClampedSpeed;
+	ProjectileMovement->UpdateComponentVelocity();
 
 	if (InLifeSpan > 0.0f)
 	{

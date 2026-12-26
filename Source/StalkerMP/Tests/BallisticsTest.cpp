@@ -60,6 +60,38 @@ TEST_CLASS_WITH_FLAGS(BallisticsImpactFXTest, "StalkerMP.Ballistics", EAutomatio
 		ASSERT_THAT(IsNear(7500.0, Projectile.GetProjectileMovement()->Velocity.Size(), 1.0));
 		ASSERT_THAT(IsNear(2.5f, Projectile.GetLifeSpan(), 0.1f));
 	}
+
+	TEST_METHOD(BulletProjectileDeferredSpawnPreservesAimDirectionWithoutDoubleRotation)
+	{
+		UWorld& World = Spawner.GetWorld();
+		const FRotator AimRotations[] = {
+			FRotator(0.0f, 90.0f, 0.0f),
+			FRotator(15.0f, 135.0f, 0.0f),
+			FRotator(-20.0f, -110.0f, 0.0f),
+		};
+
+		for (const FRotator& AimRotation : AimRotations)
+		{
+			const FTransform SpawnTransform(AimRotation, FVector(100.0f, 200.0f, 300.0f), FVector::OneVector);
+			ABulletProjectile* Projectile = World.SpawnActorDeferred<ABulletProjectile>(
+				ABulletProjectile::StaticClass(),
+				SpawnTransform,
+				nullptr,
+				nullptr,
+				ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+
+			ASSERT_THAT(IsNotNull(Projectile));
+			Projectile->InitializeProjectile(nullptr, 1, 55000.0f, 2.0f, nullptr);
+			Projectile->FinishSpawning(SpawnTransform);
+
+			const FVector ExpectedDir = AimRotation.Vector().GetSafeNormal();
+			const FVector ActualDir = Projectile->GetProjectileMovement()->Velocity.GetSafeNormal();
+			ASSERT_THAT(IsTrue(ActualDir.Equals(ExpectedDir, 0.001),
+				FString::Printf(TEXT("Expected velocity dir %s, got %s for aim %s"),
+					*ExpectedDir.ToString(), *ActualDir.ToString(), *AimRotation.ToString())));
+			ASSERT_THAT(IsNear(55000.0, Projectile->GetProjectileMovement()->Velocity.Size(), 1.0));
+		}
+	}
 };
 
 #endif
