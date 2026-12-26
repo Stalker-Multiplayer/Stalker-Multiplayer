@@ -10,6 +10,7 @@ void UFirearmWeaponFPPAnimation::NativeInitializeAnimation()
 	Super::NativeInitializeAnimation();
 
 	FirearmWeapon = Cast<AFirearmWeaponItem>(Weapon);
+	bHasValidFirearmSnapshot = false;
 	if (IsValid(FirearmWeapon))
 	{
 		const float ReloadTime = FirearmWeapon->GetReloadTime();
@@ -20,22 +21,36 @@ void UFirearmWeaponFPPAnimation::NativeInitializeAnimation()
 	}
 }
 
-void UFirearmWeaponFPPAnimation::NativeUpdateAnimation(float DeltaTimeX)
+void UFirearmWeaponFPPAnimation::NativeUninitializeAnimation()
 {
-	Super::NativeUpdateAnimation(DeltaTimeX);
+	bHasValidFirearmSnapshot = false;
 
-	if (IsValid(FirearmWeapon))
-	{
-		UpdateIsReloading();
-	}
+	Super::NativeUninitializeAnimation();
 }
 
-void UFirearmWeaponFPPAnimation::UpdateIsReloading()
+void UFirearmWeaponFPPAnimation::NativeUpdateAnimation(float DeltaSeconds)
 {
-	if (IsValid(FirearmWeapon))
+	Super::NativeUpdateAnimation(DeltaSeconds);
+
+	bHasValidFirearmSnapshot = IsValid(FirearmWeapon);
+	if (!bHasValidFirearmSnapshot)
 	{
-		IsReloading = FirearmWeapon->GetIsReloading();
+		return;
 	}
+
+	SnapshotIsReloading = FirearmWeapon->GetIsReloading();
+}
+
+void UFirearmWeaponFPPAnimation::NativeThreadSafeUpdateAnimation(float DeltaSeconds)
+{
+	Super::NativeThreadSafeUpdateAnimation(DeltaSeconds);
+
+	if (!bHasValidFirearmSnapshot)
+	{
+		return;
+	}
+
+	IsReloading = SnapshotIsReloading;
 }
 
 void UFirearmWeaponFPPAnimation::PlayReloadSound()

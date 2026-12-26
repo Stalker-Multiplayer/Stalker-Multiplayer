@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 #include "StalkerMP/DataClasses/GlobalEnums.h"
+#include "StalkerMP/Pawns/DynamicMontageCache.h"
 
 #include "Animation/AnimInstance.h"
 #include "WeaponTPPAnimation.generated.h"
@@ -27,7 +28,9 @@ class STALKERMP_API UWeaponTPPAnimation : public UAnimInstance
 public:
 
 	virtual void NativeInitializeAnimation() override;
-	virtual void NativeUpdateAnimation(float DeltaTimeX) override;
+	virtual void NativeUninitializeAnimation() override;
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+	virtual void NativeThreadSafeUpdateAnimation(float DeltaSeconds) override;
 
 
 
@@ -36,8 +39,15 @@ public:
 
 private:
 
-	UPROPERTY()
+	UPROPERTY(Transient)
 		TObjectPtr<UAnimMontage> FireMontage;
+
+	UPROPERTY(Transient)
+		FDynamicMontageCache DynamicMontageCache;
+
+	// Thread-safe snapshot gathered on the Game Thread in NativeUpdateAnimation
+	bool bHasValidWeaponSnapshot = false;
+	EWeaponAnimState SnapshotAnimState = EWeaponAnimState::OnGround;
 
 	bool bHasCachedAnimState = false;
 	EWeaponAnimState LastAnimState = EWeaponAnimState::OnGround;
@@ -76,12 +86,6 @@ protected:
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
-
-private:
-
-	UFUNCTION()
-		void UpdateAnimState();
-
 
 public:
 

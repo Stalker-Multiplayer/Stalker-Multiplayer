@@ -27,12 +27,21 @@ class STALKERMP_API UFirearmWeaponFPPAnimation : public UWeaponFPPAnimation
 public:
 
 	virtual void NativeInitializeAnimation() override;
-	virtual void NativeUpdateAnimation(float DeltaTimeX) override;
+	virtual void NativeUninitializeAnimation() override;
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+	virtual void NativeThreadSafeUpdateAnimation(float DeltaSeconds) override;
 
 
 
 
 // ------------------------------------------------------------------------- Properties --------------------------------------------------------------------------
+
+private:
+
+	// Thread-safe snapshot gathered on the Game Thread in NativeUpdateAnimation
+	bool bHasValidFirearmSnapshot = false;
+	bool SnapshotIsReloading = false;
+
 
 protected:
 
@@ -52,12 +61,6 @@ protected:
 
 
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
-
-private:
-
-	UFUNCTION()
-		void UpdateIsReloading();
-
 
 protected:
 

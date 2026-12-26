@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 #include "StalkerMP/DataClasses/GlobalEnums.h"
+#include "StalkerMP/Pawns/DynamicMontageCache.h"
 
 #include "Animation/AnimInstance.h"
 #include "PlayerCharacterAnimation.generated.h"
@@ -50,7 +51,9 @@ class STALKERMP_API UPlayerCharacterAnimation : public UAnimInstance
 public:
 
 	virtual void NativeInitializeAnimation() override;
-	virtual void NativeUpdateAnimation(float DeltaTimeX) override;
+	virtual void NativeUninitializeAnimation() override;
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+	virtual void NativeThreadSafeUpdateAnimation(float DeltaSeconds) override;
 
 
 
@@ -59,8 +62,23 @@ public:
 
 private:
 
-	UPROPERTY()
+	UPROPERTY(Transient)
 		TObjectPtr<UAnimMontage> FireMontage;
+
+	UPROPERTY(Transient)
+		FDynamicMontageCache DynamicMontageCache;
+
+	// Thread-safe snapshot gathered on the Game Thread in NativeUpdateAnimation
+	bool bHasValidCharacterSnapshot = false;
+	EMovingMode SnapshotMovingMode = EMovingMode::Running;
+	FVector SnapshotHorizontalVelocity = FVector::ZeroVector;
+	FRotator SnapshotActorRotation = FRotator::ZeroRotator;
+	bool SnapshotIsCrouching = false;
+	bool SnapshotIsFalling = false;
+	bool SnapshotWasJumping = false;
+	float SnapshotLookPitch = 0.0f;
+	EWeaponHoldState SnapshotWeaponHoldState = EWeaponHoldState::Ready;
+	bool SnapshotIsDoingLongAction = false;
 
 
 protected:
@@ -172,30 +190,6 @@ protected:
 
 	UFUNCTION(BlueprintImplementableEvent)
 		EPhysicalSurface GetSurfaceType(bool& IsOnGround);
-
-	UFUNCTION()
-		void UpdateMovingMode();
-
-	UFUNCTION()
-		void UpdateSpeed();
-
-	UFUNCTION()
-		void UpdateRotation();
-
-	UFUNCTION()
-		void UpdateCrouching();
-
-	UFUNCTION()
-		void UpdateInAir();
-
-	UFUNCTION()
-		void UpdateAimRotation();
-
-	UFUNCTION()
-		void UpdateWeaponHoldState();
-
-	UFUNCTION()
-		void UpdateIsDoingLongAction();
 
 
 public:

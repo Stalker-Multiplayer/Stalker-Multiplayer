@@ -13,6 +13,7 @@ void UPlayerHandsAnimation::NativeInitializeAnimation()
 	Super::NativeInitializeAnimation();
 
 	PlayerCharacter = Cast<APlayerCharacter>(TryGetPawnOwner());
+	bHasValidHandsSnapshot = false;
 	ABaseWeaponItem* Weapon = PlayerCharacter ? PlayerCharacter->GetWeaponItem() : nullptr;
 	if (!Weapon)
 	{
@@ -29,24 +30,45 @@ void UPlayerHandsAnimation::NativeInitializeAnimation()
 	ReloadAnimationRate = ReloadTime > KINDA_SMALL_NUMBER ? ReloadAnimationLength / ReloadTime : 1.0f;
 }
 
-void UPlayerHandsAnimation::NativeUpdateAnimation(float DeltaTimeX)
+void UPlayerHandsAnimation::NativeUninitializeAnimation()
 {
-	if (PlayerCharacter && PlayerCharacter->GetWeaponItem() && !PlayerCharacter->GetIsDead())
+	DynamicMontageCache.Reset();
+	FireMontage = nullptr;
+	bHasValidHandsSnapshot = false;
+
+	Super::NativeUninitializeAnimation();
+}
+
+void UPlayerHandsAnimation::NativeUpdateAnimation(float DeltaSeconds)
+{
+	Super::NativeUpdateAnimation(DeltaSeconds);
+
+	bHasValidHandsSnapshot = IsValid(PlayerCharacter)
+		&& PlayerCharacter->GetWeaponItem() != nullptr
+		&& !PlayerCharacter->GetIsDead();
+
+	if (!bHasValidHandsSnapshot)
 	{
-		UpdateMovingMode();
-		UpdateSpeed();
-		UpdateWeaponHoldState();
+		return;
 	}
+
+	SnapshotMovingMode = PlayerCharacter->GetMovingMode();
+	SnapshotHorizontalVelocity = PlayerCharacter->GetHorizontalVelocity();
+	SnapshotWeaponHoldState = PlayerCharacter->GetWeaponHoldState();
 }
 
-void UPlayerHandsAnimation::UpdateMovingMode()
+void UPlayerHandsAnimation::NativeThreadSafeUpdateAnimation(float DeltaSeconds)
 {
-	MovingMode = PlayerCharacter->GetMovingMode();
-}
+	Super::NativeThreadSafeUpdateAnimation(DeltaSeconds);
 
-void UPlayerHandsAnimation::UpdateSpeed()
-{
-	Speed = PlayerCharacter->GetHorizontalVelocity().Size();
+	if (!bHasValidHandsSnapshot)
+	{
+		return;
+	}
+
+	MovingMode = SnapshotMovingMode;
+	Speed = SnapshotHorizontalVelocity.Size();
+	WeaponHoldState = SnapshotWeaponHoldState;
 }
 
 void UPlayerHandsAnimation::UpdateWeaponHoldState()
@@ -59,14 +81,8 @@ void UPlayerHandsAnimation::UpdateWeaponHoldState()
 
 void UPlayerHandsAnimation::PlayAttackAnimation(bool PrimaryAnimation)
 {
-	if (PrimaryAnimation)
-	{
-		FireMontage = PlaySlotAnimationAsDynamicMontage(FireAnimation, FName("DefaultSlot"), 0.1f, 0.1f);
-	}
-	else
-	{
-		FireMontage = PlaySlotAnimationAsDynamicMontage(SecondaryFireAnimation, FName("DefaultSlot"), 0.1f, 0.1f);
-	}
+	UAnimSequenceBase* AttackAnimation = PrimaryAnimation ? FireAnimation.Get() : SecondaryFireAnimation.Get();
+	FireMontage = DynamicMontageCache.PlayCachedSlotAnimation(*this, AttackAnimation, FName("DefaultSlot"), 0.1f, 0.1f);
 }
 
 void UPlayerHandsAnimation::StopAttackAnimation()

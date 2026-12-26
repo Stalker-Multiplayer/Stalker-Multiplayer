@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 
+#include "StalkerMP/Pawns/DynamicMontageCache.h"
+
 #include "Animation/AnimInstance.h"
 #include "WeaponFPPAnimation.generated.h"
 
@@ -23,6 +25,9 @@ class STALKERMP_API UWeaponFPPAnimation : public UAnimInstance
 public:
 
 	virtual void NativeInitializeAnimation() override;
+	virtual void NativeUninitializeAnimation() override;
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+	virtual void NativeThreadSafeUpdateAnimation(float DeltaSeconds) override;
 
 
 
@@ -30,8 +35,11 @@ public:
 
 protected:
 
-	UPROPERTY()
+	UPROPERTY(Transient)
 		TObjectPtr<UAnimMontage> FireMontage;
+
+	UPROPERTY(Transient)
+		FDynamicMontageCache DynamicMontageCache;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 		TObjectPtr<UAnimSequenceBase> FireAnimation;

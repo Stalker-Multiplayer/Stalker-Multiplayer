@@ -12,27 +12,49 @@ void UWeaponTPPAnimation::NativeInitializeAnimation()
 	Super::NativeInitializeAnimation();
 
 	Weapon = Cast<ABaseWeaponItem>(GetOwningActor());
+	bHasValidWeaponSnapshot = false;
 	bHasCachedAnimState = false;
 }
 
-void UWeaponTPPAnimation::NativeUpdateAnimation(float DeltaTimeX)
+void UWeaponTPPAnimation::NativeUninitializeAnimation()
 {
-	if (Weapon)
-	{
-		UpdateAnimState();
-	}
+	DynamicMontageCache.Reset();
+	FireMontage = nullptr;
+	bHasValidWeaponSnapshot = false;
+	bHasCachedAnimState = false;
+
+	Super::NativeUninitializeAnimation();
 }
 
-void UWeaponTPPAnimation::UpdateAnimState()
+void UWeaponTPPAnimation::NativeUpdateAnimation(float DeltaSeconds)
 {
-	const EWeaponAnimState NewAnimState = Weapon->GetAnimState();
-	if (bHasCachedAnimState && NewAnimState == LastAnimState)
+	Super::NativeUpdateAnimation(DeltaSeconds);
+
+	bHasValidWeaponSnapshot = IsValid(Weapon);
+	if (!bHasValidWeaponSnapshot)
 	{
 		return;
 	}
 
-	AnimState = NewAnimState;
-	LastAnimState = NewAnimState;
+	SnapshotAnimState = Weapon->GetAnimState();
+}
+
+void UWeaponTPPAnimation::NativeThreadSafeUpdateAnimation(float DeltaSeconds)
+{
+	Super::NativeThreadSafeUpdateAnimation(DeltaSeconds);
+
+	if (!bHasValidWeaponSnapshot)
+	{
+		return;
+	}
+
+	if (bHasCachedAnimState && SnapshotAnimState == LastAnimState)
+	{
+		return;
+	}
+
+	AnimState = SnapshotAnimState;
+	LastAnimState = SnapshotAnimState;
 	bHasCachedAnimState = true;
 
 	switch (AnimState)
@@ -51,7 +73,7 @@ void UWeaponTPPAnimation::UpdateAnimState()
 
 void UWeaponTPPAnimation::PlayAttackAnimation()
 {
-	FireMontage = PlaySlotAnimationAsDynamicMontage(FireAnimation, FName("DefaultSlot"), 0, 0);
+	FireMontage = DynamicMontageCache.PlayCachedSlotAnimation(*this, FireAnimation, FName("DefaultSlot"), 0.0f, 0.0f);
 }
 
 void UWeaponTPPAnimation::StopAttackAnimation()

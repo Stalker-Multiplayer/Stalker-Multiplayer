@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 #include "StalkerMP/DataClasses/GlobalEnums.h"
+#include "StalkerMP/Pawns/DynamicMontageCache.h"
 
 #include "Animation/AnimInstance.h"
 #include "PlayerHandsAnimation.generated.h"
@@ -27,7 +28,9 @@ class STALKERMP_API UPlayerHandsAnimation : public UAnimInstance
 public:
 
 	virtual void NativeInitializeAnimation() override;
-	virtual void NativeUpdateAnimation(float DeltaTimeX) override;
+	virtual void NativeUninitializeAnimation() override;
+	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
+	virtual void NativeThreadSafeUpdateAnimation(float DeltaSeconds) override;
 
 
 
@@ -36,8 +39,17 @@ public:
 
 private:
 
-	UPROPERTY()
+	UPROPERTY(Transient)
 		TObjectPtr<UAnimMontage> FireMontage;
+
+	UPROPERTY(Transient)
+		FDynamicMontageCache DynamicMontageCache;
+
+	// Thread-safe snapshot gathered on the Game Thread in NativeUpdateAnimation
+	bool bHasValidHandsSnapshot = false;
+	EMovingMode SnapshotMovingMode = EMovingMode::Running;
+	FVector SnapshotHorizontalVelocity = FVector::ZeroVector;
+	EWeaponHoldState SnapshotWeaponHoldState = EWeaponHoldState::Ready;
 
 
 protected:
@@ -89,12 +101,6 @@ protected:
 // ------------------------------------------------------------------------- Functions --------------------------------------------------------------------------
 
 protected:
-
-	UFUNCTION()
-		void UpdateMovingMode();
-
-	UFUNCTION()
-		void UpdateSpeed();
 
 	UFUNCTION()
 		void UpdateWeaponHoldState();

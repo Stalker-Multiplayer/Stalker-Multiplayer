@@ -18,21 +18,57 @@ void UPlayerCharacterAnimation::NativeInitializeAnimation()
 	Super::NativeInitializeAnimation();
 
 	PlayerCharacter = Cast<APlayerCharacter>(TryGetPawnOwner());
+	bHasValidCharacterSnapshot = false;
 }
 
-void UPlayerCharacterAnimation::NativeUpdateAnimation(float DeltaTimeX)
+void UPlayerCharacterAnimation::NativeUninitializeAnimation()
 {
-	if (PlayerCharacter)
+	DynamicMontageCache.Reset();
+	FireMontage = nullptr;
+	bHasValidCharacterSnapshot = false;
+
+	Super::NativeUninitializeAnimation();
+}
+
+void UPlayerCharacterAnimation::NativeUpdateAnimation(float DeltaSeconds)
+{
+	Super::NativeUpdateAnimation(DeltaSeconds);
+
+	bHasValidCharacterSnapshot = IsValid(PlayerCharacter);
+	if (!bHasValidCharacterSnapshot)
 	{
-		UpdateMovingMode();
-		UpdateSpeed();
-		UpdateRotation();
-		UpdateCrouching();
-		UpdateInAir();
-		UpdateAimRotation();
-		UpdateWeaponHoldState();
-		UpdateIsDoingLongAction();
+		return;
 	}
+
+	SnapshotMovingMode = PlayerCharacter->GetMovingMode();
+	SnapshotHorizontalVelocity = PlayerCharacter->GetHorizontalVelocity();
+	SnapshotActorRotation = PlayerCharacter->GetActorRotation();
+	SnapshotIsCrouching = PlayerCharacter->bIsCrouched;
+	SnapshotIsFalling = PlayerCharacter->IsFalling();
+	SnapshotWasJumping = PlayerCharacter->bWasJumping;
+	SnapshotLookPitch = PlayerCharacter->GetLookRotator().Pitch;
+	SnapshotWeaponHoldState = PlayerCharacter->GetWeaponHoldState();
+	SnapshotIsDoingLongAction = PlayerCharacter->IsDoingLongAction();
+}
+
+void UPlayerCharacterAnimation::NativeThreadSafeUpdateAnimation(float DeltaSeconds)
+{
+	Super::NativeThreadSafeUpdateAnimation(DeltaSeconds);
+
+	if (!bHasValidCharacterSnapshot)
+	{
+		return;
+	}
+
+	MovingMode = SnapshotMovingMode;
+	Speed = SnapshotHorizontalVelocity.Size();
+	Rotation = UKismetAnimationLibrary::CalculateDirection(SnapshotHorizontalVelocity, SnapshotActorRotation);
+	IsCrouching = SnapshotIsCrouching;
+	IsInAir = SnapshotIsFalling;
+	PlayerJumped = SnapshotWasJumping;
+	AimRotation.Roll = (SnapshotLookPitch > 180.0f) ? (360.0f - SnapshotLookPitch) : (-1.0f * SnapshotLookPitch);
+	WeaponHoldState = SnapshotWeaponHoldState;
+	IsDoingLongAction = SnapshotIsDoingLongAction;
 }
 
 void UPlayerCharacterAnimation::OnStep()
@@ -85,58 +121,6 @@ FVector UPlayerCharacterAnimation::GetStepSoundLocation()
 
 	return PlayerCharacter->GetCapsuleComponent()->GetComponentLocation()
 		- FVector(0, 0, PlayerCharacter->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
-}
-
-void UPlayerCharacterAnimation::UpdateMovingMode()
-{
-	MovingMode = PlayerCharacter->GetMovingMode();
-}
-
-void UPlayerCharacterAnimation::UpdateSpeed()
-{
-	Speed = PlayerCharacter->GetHorizontalVelocity().Size();
-}
-
-void UPlayerCharacterAnimation::UpdateRotation()
-{
-	const FVector HorizontalVelocity = PlayerCharacter->GetHorizontalVelocity();
-	const FRotator Rotator = PlayerCharacter->GetActorRotation();
-	Rotation = UKismetAnimationLibrary::CalculateDirection(HorizontalVelocity, Rotator);
-}
-
-void UPlayerCharacterAnimation::UpdateCrouching()
-{
-	IsCrouching = PlayerCharacter->bIsCrouched;
-}
-
-void UPlayerCharacterAnimation::UpdateInAir()
-{
-	IsInAir = PlayerCharacter->IsFalling();
-	PlayerJumped = PlayerCharacter->bWasJumping;
-}
-
-void UPlayerCharacterAnimation::UpdateAimRotation()
-{
-	float Roll = PlayerCharacter->GetLookRotator().Pitch;
-
-	if (Roll > 180)
-	{
-		AimRotation.Roll = (360 - Roll);
-	}
-	else
-	{
-		AimRotation.Roll = -1 * Roll;
-	}
-}
-
-void UPlayerCharacterAnimation::UpdateWeaponHoldState()
-{
-	WeaponHoldState = PlayerCharacter->GetWeaponHoldState();
-}
-
-void UPlayerCharacterAnimation::UpdateIsDoingLongAction()
-{
-	IsDoingLongAction = PlayerCharacter->IsDoingLongAction();
 }
 
 void UPlayerCharacterAnimation::SetWeaponTorso(ETorsoAnimation TorsoAnimation, float ReloadTime, float DrawTime, float HolsterTime)
@@ -199,15 +183,17 @@ UAnimMontage* UPlayerCharacterAnimation::PlayAttackAnimationForSlot(UAnimSequenc
 {
 	if (Asset && CurrentSkeleton && CurrentSkeleton == Asset->GetSkeleton())
 	{
-		// create asset using the information
-		UAnimMontage* NewMontage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Asset, SlotNodeName, 0.1f, 0.1f, 1, 1, -1, 0);
-
-		if (NewMontage)
-		{
-			// if playing is successful, return the montage to allow more control if needed
-			float PlayTime = Montage_Play(NewMontage, 1, EMontagePlayReturnType::MontageLength, 0, false);
-			return PlayTime > 0.0f ? NewMontage : nullptr;
-		}
+		return DynamicMontageCache.PlayCachedSlotAnimation(
+			*this,
+			Asset,
+			SlotNodeName,
+			0.1f,
+			0.1f,
+			1.0f,
+			1,
+			-1.0f,
+			0.0f,
+			/*bStopAllMontages=*/false);
 	}
 
 	return nullptr;
