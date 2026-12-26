@@ -2,7 +2,7 @@
 
 Сначала используй стандартные инструменты, рекомендации Epic Games и устоявшиеся практики индустрии. Отклоняйся от них только при подтверждённом ограничении. Зафиксируй версию UE, воспроизводимый сценарий, ожидание, результат и журнал или замер, по которому можно повторить проверку.
 
-Текущее устройство описано в [ARCHITECTURE.md](ARCHITECTURE.md), направление игры — в [DESIGN.md](DESIGN.md). [PHASE2.md](PHASE2.md) (выполнена) и [PHASE3.md](PHASE3.md) описывают поэтапные планы прототипов и системных взаимодействий. После изменений нескольких систем пройди [проверку сборки, Blueprint, Automation и Gauntlet](README.md#проверка-изменений-архитектуры).
+Текущее устройство и инварианты описаны в [ARCHITECTURE.md](ARCHITECTURE.md), направление игры и открытый план — в [DESIGN.md](DESIGN.md). После изменений нескольких систем пройди [проверку сборки, Blueprint, Automation и Gauntlet](README.md#проверка-изменений-архитектуры).
 
 ## Где что менять
 
@@ -15,7 +15,7 @@
 
 ## Архитектура предметов и экипировки
 
-Ориентир для развития инвентаря — [Inventory and Equipment в Lyra](https://dev.epicgames.com/documentation/en-us/unreal-engine/lyra-inventory-and-equipment-in-unreal-engine). Полный переход с живых `AActor`-предметов на `UPrimaryDataAsset` + сериализуемый `FStalkerItemInstance` запланирован **совместно с эвакуацией и сохранением лута** (Шаг 4 [PHASE3.md](PHASE3.md)), чтобы не писать промежуточный сериализатор. Применяй принципы постепенно, с учётом UE 5.9 и существующих Blueprint.
+Ориентир для развития инвентаря — [Inventory and Equipment в Lyra](https://dev.epicgames.com/documentation/en-us/unreal-engine/lyra-inventory-and-equipment-in-unreal-engine). Полный переход с живых `AActor`-предметов на `UPrimaryDataAsset` + сериализуемый `FStalkerItemInstance` запланирован **совместно с эвакуацией и схроном** ([DESIGN.md](DESIGN.md#план-развития-открытые-задачи)), чтобы не писать промежуточный сериализатор. Применяй принципы постепенно, с учётом UE 5.9 и существующих Blueprint.
 
 - Разделяй описание типа предмета, изменяемое состояние экземпляра и его представление в мире или на персонаже. При смене экипировки сохраняй состояние самого предмета.
 - Инвентарь отвечает за владение и хранение. Экипировка отвечает за поведение активного предмета и его отображение. Локальные эффекты обновляй в контексте управляющего персонажа.
@@ -57,8 +57,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\InstallUAssetRea
 
 В [статье автора исходного проекта на Хабре](https://habr.com/ru/articles/598699/) описаны оптимизации Затона в UE4 и эксперимент с UE5 и Nanite. Автор замерял FPS в собранной игре. Для сравнения изменений используй собранный клиент, одинаковые настройки графики, положение и направление камеры, погоду и время суток.
 
-- Существующие 9 секторных подуровней Затона сохранены; 115 устаревших UE4 `ALODActor` и 25 неиспользуемых HLOD `.uasset` удалены, в `Config/DefaultEngine.ini` заданы `r.DistanceCullToSphereEdge=0`, `r.HLOD.MaximumLevel=0` и `r.AllowStaticLighting=False`. При изменении дальности отсечения проверь переходы между секторами и проходы внутри «Скадовска». World Partition отложен до отдельной проверки.
-- При сравнении освещения учитывай, что в `Config/DefaultEngine.ini` включены нативный UE 5.9 рендер (TSR, Lumen GI/Reflections) и автоэкспозиция (`r.DefaultFeature.AutoExposure=True`). Подробности и бэклог профилирования — в [Docs/UE5_Visual_Overhaul_Plan.md](Docs/UE5_Visual_Overhaul_Plan.md).
+- Затон использует 9 секторных подуровней; в `Config/DefaultEngine.ini` заданы `r.DistanceCullToSphereEdge=0`, `r.HLOD.MaximumLevel=0` и `r.AllowStaticLighting=False`. При изменении дальности отсечения проверь переходы между секторами и проходы внутри «Скадовска». World Partition отложен до отдельной проверки.
+- При сравнении освещения учитывай, что включены нативный UE 5.9 рендер (TSR, Lumen GI/Reflections) и автоэкспозиция (`r.DefaultFeature.AutoExposure=True`). Эталонные замеры и визуальный бэклог — в [Docs/UE5_Visual_Overhaul_Plan.md](Docs/UE5_Visual_Overhaul_Plan.md).
 
 ## Исходники и импорт из Assets
 
